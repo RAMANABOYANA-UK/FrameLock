@@ -1,0 +1,4 @@
+# Local endpoint configuration (never commit local.properties)
+# Copy this file to local.properties and set your HTTPS proxy URL and app token.
+# FRAMELOCK_SCRIPT_PROXY_URL=https://framelock-proxy.your-subdomain.workers.dev
+# FRAMELOCK_APP_TOKEN=replace-with-random-app-token
