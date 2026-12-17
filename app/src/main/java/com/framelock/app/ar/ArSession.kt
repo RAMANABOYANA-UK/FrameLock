@@ -1,0 +1,39 @@
+package com.framelock.app.ar
+
+import android.app.Activity
+import com.google.ar.core.ArCoreApk
+import com.google.ar.core.Frame
+import com.google.ar.core.Session
+
+internal class ArSession {
+    private var session: Session? = null
+    private var installRequested = false
+
+    // Lifecycle calls run on the UI thread while the GL thread is paused.
+    fun resume(activity: Activity): Boolean {
+        if (session == null) {
+            val status = ArCoreApk.getInstance().requestInstall(activity, !installRequested)
+            if (status == ArCoreApk.InstallStatus.INSTALL_REQUESTED) {
+                installRequested = true
+                return false
+            }
+            session = Session(activity)
+        }
+        checkNotNull(session).resume()
+        return true
+    }
+
+    fun update(texture: Int, rotation: Int, width: Int, height: Int): Frame {
+        val active = checkNotNull(session)
+        active.setCameraTextureName(texture)
+        active.setDisplayGeometry(rotation, width, height)
+        return active.update()
+    }
+
+    fun pause() = session?.pause()
+
+    fun close() {
+        session?.close()
+        session = null
+    }
+}

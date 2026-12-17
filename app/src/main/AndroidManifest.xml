@@ -8,11 +8,22 @@
 
     <uses-feature android:name="android.hardware.camera.ar" android:required="true" />
     <uses-feature android:name="android.hardware.camera" android:required="true" />
+    <uses-feature android:glEsVersion="0x00020000" android:required="true" />
 
     <application
         android:allowBackup="false"
         android:label="FrameLock"
         android:supportsRtl="true">
+
+        <activity
+            android:name=".ArActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.Material.NoActionBar">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
 
         <!-- Required for Google Play Services for AR (Member 1 verifies on Moto Edge 50) -->
         <meta-data
