@@ -7,12 +7,17 @@ import android.opengl.GLSurfaceView
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
+import android.view.Gravity
+import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import com.framelock.app.ar.ArSession
-import com.framelock.app.ar.CameraPoseMapper
+import androidx.lifecycle.lifecycleScope
+import com.framelock.app.ar.ArCorePoseSource
+import com.framelock.app.ar.PoseSource
+import com.framelock.app.ar.ReplayPoseSource
 import com.framelock.app.ar.PreviewRenderer
 import com.framelock.core.continuity.ContinuityCoordinator
 import com.framelock.core.continuity.ScriptParser
@@ -20,7 +25,9 @@ import java.util.Locale
 
 class ArActivity : ComponentActivity() {
     private val session = ArSession()
-    private val mapper = CameraPoseMapper()
+    private val live = ArCorePoseSource()
+    private var active: PoseSource? = null
+    private var replayButton: Button? = null
     private val coordinator = ContinuityCoordinator(ScriptParser())
     private lateinit var content: FrameLayout
     private lateinit var status: TextView
@@ -47,6 +54,53 @@ class ArActivity : ComponentActivity() {
         }
         content.addView(status, FrameLayout.LayoutParams(-1, -2))
         setContentView(content)
+        if (BuildConfig.DEBUG) {
+            val button = Button(this).apply {
+                text = "Replay"
+                setOnClickListener {
+                    if (active === live || active == null) startReplay() else finishReplay("Replay stopped")
+                }
+            }
+            replayButton = button
+            content.addView(button, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+        }
+    }
+
+    private fun switchSource(source: PoseSource?) {
+        active?.stop()
+        active = source
+        nextDisplayMs = 0L
+        source?.start { pose ->
+            coordinator.onCameraPose(pose)
+            val now = SystemClock.elapsedRealtime()
+            if (now >= nextDisplayMs) {
+                nextDisplayMs = now + 100
+                runOnUiThread {
+                    if (active === source) {
+                        val prefix = if (source === live) "" else "Replay · "
+                        status.text = String.format(
+                            Locale.US, "%s%s\nx %.3f m   z %.3f m\nyaw %+.3f rad",
+                            prefix, pose.trackingState, pose.x, pose.z, pose.yawRad
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun startReplay() {
+        replayButton?.text = "Stop replay"
+        switchSource(ReplayPoseSource(
+            lifecycleScope,
+            openCsv = { assets.open("table_walk.csv").bufferedReader() },
+            onFinished = ::finishReplay
+        ))
+    }
+
+    private fun finishReplay(message: String) {
+        replayButton?.text = "Replay"
+        status.text = message
+        switchSource(if (running) live else null)
     }
 
     override fun onResume() {
@@ -67,6 +121,7 @@ class ArActivity : ComponentActivity() {
                 return
             }
             running = true
+            if (active == null) switchSource(live)
             val view = preview
             if (view != null) {
                 view.onResume()
@@ -77,21 +132,7 @@ class ArActivity : ComponentActivity() {
             surface.setRenderer(PreviewRenderer(
                 session,
                 rotation = { surface.display?.rotation ?: 0 },
-                onFrame = { frame ->
-                    val pose = mapper.fromFrame(frame)
-                    coordinator.onCameraPose(pose)
-                    // Throttle only the readout, never the coordinator.
-                    val now = SystemClock.elapsedRealtime()
-                    if (now >= nextDisplayMs) {
-                        nextDisplayMs = now + 100
-                        runOnUiThread {
-                            if (running) status.text = String.format(
-                                Locale.US, "%s\nx %.3f m   z %.3f m\nyaw %+.3f rad",
-                                pose.trackingState, pose.x, pose.z, pose.yawRad
-                            )
-                        }
-                    }
-                },
+                onFrame = live::onFrame,
                 onError = { runOnUiThread { showError(it) } }
             ))
             preview = surface
@@ -107,6 +148,8 @@ class ArActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        switchSource(null)
+        replayButton?.text = "Replay"
         if (running) {
             running = false
             preview?.onPause()
