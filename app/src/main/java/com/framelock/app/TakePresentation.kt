@@ -5,15 +5,24 @@ import java.util.Locale
 
 internal data class TakeButtons(
     val start: Boolean, val stop: Boolean, val previous: Boolean, val next: Boolean
-)
+) {
+    val reset get() = !stop
+}
 
-internal fun takeButtons(index: Int, count: Int, locked: Boolean, tracking: TrackingState?, recording: Boolean) =
+internal fun takeButtons(index: Int, count: Int, locked: Boolean, tracking: TrackingState?, recording: Boolean,
+                         replay: Boolean = false) =
     TakeButtons(
-        start = !recording && locked && tracking == TrackingState.TRACKING,
+        start = !recording && locked && (tracking == TrackingState.TRACKING || replay),
         stop = recording,
         previous = !recording && index > 0,
         next = !recording && index + 1 < count
     )
+
+internal fun takeHint(locked: Boolean, tracking: TrackingState?, recording: Boolean, replay: Boolean) = when {
+    !locked -> "Lock the shot first"
+    !replay && tracking != TrackingState.TRACKING -> if (recording) "Tracking lost · Stop is available" else "Tracking lost"
+    else -> ""
+}
 
 internal fun verdictColor(verdict: RuleVerdict) = when (verdict) {
     RuleVerdict.PASS -> LineWarning.GREEN.color

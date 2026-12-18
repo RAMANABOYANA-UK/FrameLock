@@ -14,7 +14,6 @@ import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
 import android.widget.Button
-import android.widget.Chronometer
 import android.widget.ScrollView
 import android.view.View
 import android.widget.FrameLayout
@@ -55,7 +54,16 @@ class ArActivity : ComponentActivity() {
     private val liveChecks = LiveShotPanel()
     private lateinit var start: Button
     private lateinit var stop: Button
-    private lateinit var timer: Chronometer
+    private lateinit var timer: TextView
+    private lateinit var hint: TextView
+    private val tick = object : Runnable {
+        override fun run() {
+            if (!recording) return
+            val elapsed = SystemClock.elapsedRealtime() - ShootingSession.startedAt
+            timer.text = "● REC   ${timerText(elapsed)}   ·   Poses only"
+            timer.postDelayed(this, 1000 - elapsed % 1000)
+        }
+    }
     private lateinit var setupPanel: LinearLayout
     private lateinit var setupButton: Button
     private var reviewDialog: AlertDialog? = null
@@ -142,7 +150,6 @@ class ArActivity : ComponentActivity() {
         bindShot()
         if (testActors && !recording) stageReplay()
         if (recording) showTimer()
-        ShootingSession.review?.let(::showReview)
         updateWarning()
     }
 
@@ -165,13 +172,18 @@ class ArActivity : ComponentActivity() {
     }
 
     private fun showTimer() {
-        timer.base = ShootingSession.startedAt
+        timer.removeCallbacks(tick)
         timer.visibility = View.VISIBLE
-        timer.start()
+        tick.run()
     }
 
     private fun startTake() {
-        if (currentPose?.trackingState != TrackingState.TRACKING || !coordinator.startTakeRecording()) return
+        if (!start.isEnabled || recording) return
+        if (!coordinator.startTakeRecording()) {
+            Toast.makeText(this, "Cannot start. Check actors and lock the shot.", Toast.LENGTH_SHORT).show()
+            updateWarning()
+            return
+        }
         ShootingSession.startedAt = SystemClock.elapsedRealtime()
         ShootingSession.replayUsed = active is ReplayPoseSource
         setupPanel.visibility = View.GONE
@@ -179,13 +191,20 @@ class ArActivity : ComponentActivity() {
         updateWarning()
     }
 
-    private fun stopTake() {
-        if (active is ReplayPoseSource) finishReplay("Replay stopped")
-        val review = coordinator.stopTakeAndAnalyze(emptyList()) ?: return
-        timer.stop()
+    private fun stopTake(show: Boolean = true) {
+        if (!recording) return
+        if (active is ReplayPoseSource) {
+            replayButton?.text = "Replay"
+            switchSource(null)
+        }
+        val review = coordinator.stopTakeAndAnalyze(emptyList())
+        timer.removeCallbacks(tick)
         timer.visibility = View.GONE
         updateWarning()
-        showReview(review)
+        if (review != null) {
+            ShootingSession.review = review
+            if (show) showReview(review)
+        }
     }
 
     private fun showReview(review: TakeReview) {
@@ -201,11 +220,15 @@ class ArActivity : ComponentActivity() {
     private fun updateWarning() {
         val tracking = currentPose?.trackingState
         val locked = coordinator.lockedSpotForShot(coordinator.currentShot().shotNumber) != null
+        val replay = active is ReplayPoseSource
         val buttons = takeButtons(coordinator.activeShotIndex.value, coordinator.scenePlan.value.shots.size,
-            locked, tracking, recording)
+            locked, tracking, recording, replay)
+        val message = takeHint(locked, tracking, recording, replay)
+        if (hint.text != message) hint.text = message
+        hint.visibility = if (message.isEmpty()) View.GONE else View.VISIBLE
         start.isEnabled = buttons.start
         stop.isEnabled = buttons.stop
-        setupButton.isEnabled = !recording
+        setupButton.isEnabled = buttons.reset
         shotPanel.buttons(buttons)
         replayButton?.isEnabled = active is ReplayPoseSource || (testActors && (!recording || !ShootingSession.replayUsed))
         masterButton.isEnabled = !recording && tracking == TrackingState.TRACKING && coordinator.actorSetup.value != null
@@ -328,8 +351,13 @@ class ArActivity : ComponentActivity() {
         if (BuildConfig.DEBUG) replayButton = action("Replay") {
             if (active is ReplayPoseSource) finishReplay("Replay stopped") else chooseReplay()
         }
-        timer = Chronometer(this).apply {
-            format = "● Recording poses only   %s"
+        hint = TextView(this).apply {
+            gravity = Gravity.CENTER
+            setTextColor(LineWarning.GREY.color)
+        }
+        controls.addView(hint)
+        timer = TextView(this).apply {
+            setTypeface(null, Typeface.BOLD)
             setTextColor(LineWarning.RED.color)
             gravity = Gravity.CENTER
             visibility = View.GONE
@@ -338,7 +366,7 @@ class ArActivity : ComponentActivity() {
         val takes = LinearLayout(this)
         controls.addView(takes)
         start = action("Start take", takes, ::startTake)
-        stop = action("Stop take", takes, ::stopTake)
+        stop = action("Stop take", takes) { stopTake() }
         displayActors()
     }
 
@@ -417,11 +445,12 @@ class ArActivity : ComponentActivity() {
         replayButton?.text = "Replay"
         status.text = message
         switchSource(if (cameraReady && !testActors) live else null)
-        if (testActors && !recording) stageReplay()
+        if (recording) stopTake() else if (testActors) stageReplay()
     }
 
     override fun onResume() {
         super.onResume()
+        if (reviewDialog?.isShowing != true) ShootingSession.review?.let(::showReview)
         if (testActors && !recording && currentPose == null) stageReplay()
         if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
             startCamera()
@@ -485,6 +514,8 @@ class ArActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        // Do not bridge an unknown interval with a continuous pose log.
+        if (recording) stopTake(show = false)
         cameraReady = false
         switchSource(null)
         replayButton?.text = "Replay"
@@ -497,6 +528,7 @@ class ArActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        timer.removeCallbacks(tick)
         reviewDialog?.dismiss()
         // onPause releases the camera. Only explicit Reset discards process-owned marks.
         content.removeCallbacks(poseTimeout)
