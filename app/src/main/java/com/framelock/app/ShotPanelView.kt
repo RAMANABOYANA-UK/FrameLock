@@ -18,6 +18,11 @@ internal class ShotPanelView(context: Context, select: (Int) -> Unit) : LinearLa
     }
     private val title = label(15f, true)
     private val description = label(13f)
+    private val darkWarning = label(13f, true).apply {
+        text = "Light · too dark for stable tracking"
+        setTextColor(LineWarning.AMBER.color)
+        visibility = GONE
+    }
     private val badge = label(12f, true).apply {
         setTextColor(Color.BLACK)
         setPadding(16, 6, 16, 6)
@@ -73,6 +78,7 @@ internal class ShotPanelView(context: Context, select: (Int) -> Unit) : LinearLa
             addView(title, LayoutParams(0, -2, 1f))
             addView(badge)
         })
+        addView(darkWarning)
         addView(description)
         addView(LinearLayout(context).apply {
             addView(previous, LayoutParams(0, -2, 1f))
@@ -106,6 +112,10 @@ internal class ShotPanelView(context: Context, select: (Int) -> Unit) : LinearLa
         expand(false)
         waiting = false
         clearChecks()
+    }
+
+    fun showLight(light: AmbientLight) {
+        darkWarning.visibility = if (light == AmbientLight.DARK) VISIBLE else GONE
     }
 
     fun buttons(state: TakeButtons) {

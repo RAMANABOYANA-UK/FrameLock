@@ -40,6 +40,7 @@ import com.framelock.core.continuity.LockResult
 import com.framelock.core.model.CameraPose
 import com.framelock.core.model.TrackingState
 import com.framelock.app.ar.PreviewRenderer
+import com.google.ar.core.LightEstimate
 import com.framelock.app.ar.gl.FloorScene
 import com.framelock.core.model.GuidanceLevel
 import com.framelock.core.model.ShotType
@@ -78,6 +79,7 @@ class ArActivity : ComponentActivity() {
     private lateinit var actorText: TextView
     private var displayedActors: ActorPositions? = null
     private var nextActorDisplayMs = 0L
+    private var nextLightMs = 0L
     private lateinit var content: FrameLayout
     private lateinit var status: TextView
     private var preview: GLSurfaceView? = null
@@ -93,6 +95,7 @@ class ArActivity : ComponentActivity() {
     private var cameraReady = false
     private val poseTimeout = Runnable {
         currentPose = null
+        shotPanel.showLight(AmbientLight.UNAVAILABLE)
         status.text = "Waiting for camera pose…"
         updateWarning()
     }
@@ -444,6 +447,7 @@ class ArActivity : ComponentActivity() {
 
     private fun switchSource(source: PoseSource?) {
         active?.stop()
+        shotPanel.showLight(AmbientLight.UNAVAILABLE)
         gyro.setActive(false)
         coordinator.clearLiveMotion()
         content.removeCallbacks(poseTimeout)
@@ -551,6 +555,15 @@ class ArActivity : ComponentActivity() {
                     val hint = actors.onFrame(frame)
                     live.onFrame(frame)
                     val now = SystemClock.elapsedRealtime()
+                    if (now >= nextLightMs) {
+                        nextLightMs = now + 200
+                        val estimate = frame.lightEstimate
+                        val light = ambientLight(if (estimate.state == LightEstimate.State.VALID)
+                            estimate.pixelIntensity else null)
+                        runOnUiThread {
+                            if (active === live && !testActors) shotPanel.showLight(light)
+                        }
+                    }
                     if (hint != null || now >= nextActorDisplayMs) {
                         nextActorDisplayMs = now + 100
                         runOnUiThread {
