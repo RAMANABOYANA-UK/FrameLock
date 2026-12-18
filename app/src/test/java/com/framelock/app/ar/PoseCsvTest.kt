@@ -21,10 +21,23 @@ class PoseCsvTest {
         assertEquals(listOf(TrackingState.PAUSED, TrackingState.LOST), poses.drop(1).map { it.trackingState })
     }
 
+    @Test fun optionalColumnsAreIndependentAndReadByName() {
+        fun read(extra: String, values: String) = parsePoseCsv(
+            ("${header.trim()}$extra\n100,1,99,2,0.4,TRACKING$values").reader()
+        ).single()
+        val legacy = CameraPose(100, 1.0, 2.0, 0.4)
+        assertEquals(legacy, read("", ""))
+        assertEquals(legacy.copy(pitchRad = -0.3), read(",pitchRad", ",-0.3"))
+        assertEquals(legacy.copy(heightM = 1.6), read(",heightM", ",1.6"))
+        assertEquals(legacy.copy(heightM = 1.6, pitchRad = 0.2), read(",heightM,pitchRad", ",1.6,0.2"))
+    }
+
     @Test fun rejectsInvalidInput() {
         val valid = "10,1,2,3,0,TRACKING"
         for (csv in listOf(
             "", header, "x,y,z\n$valid", header + "1,2,3", header + "$valid,extra",
+            "${header.trim()},heightM\n$valid,NaN", "${header.trim()},pitchRad\n$valid,Infinity",
+            "${header.trim()},heightM,heightM\n$valid,1,2",
             header + "-1,1,2,3,0,TRACKING", header + "$valid\n9,1,2,3,0,TRACKING",
             header + "0,1,NaN,3,0,TRACKING", header + "0,1,2,3,Infinity,TRACKING",
             header + "0,1,2,3,0,UNKNOWN", header + "0,,2,3,0,LOST"

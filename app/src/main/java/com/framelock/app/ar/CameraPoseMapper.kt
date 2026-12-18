@@ -6,7 +6,7 @@ import com.google.ar.core.Frame
 import com.google.ar.core.TrackingState as ArTracking
 
 internal class CameraPoseMapper {
-    private var lastYaw = 0.0
+    private var angles = CameraAngles(0.0, 0.0)
 
     fun fromFrame(frame: Frame): CameraPose {
         val camera = frame.camera
@@ -17,12 +17,13 @@ internal class CameraPoseMapper {
             else -> TrackingState.LOST
         }
         if (state == TrackingState.TRACKING) {
-            lastYaw = cameraAngles(pose.rotationQuaternion, lastYaw).yawRad
+            angles = cameraAngles(pose.rotationQuaternion, angles.yawRad)
         }
-        val position = groundPlane(pose.translation)
+        val translation = pose.translation
+        val position = groundPlane(translation)
         return CameraPose(
             frame.timestamp / 1_000_000L, position.x, position.z,
-            lastYaw, state
+            angles.yawRad, state, pitchRad = angles.pitchRad, heightM = translation[1].toDouble()
         )
     }
 }

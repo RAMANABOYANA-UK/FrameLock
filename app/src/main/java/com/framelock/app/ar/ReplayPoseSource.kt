@@ -50,25 +50,34 @@ internal fun parsePoseCsv(reader: Reader): List<CameraPose> {
     val poses = mutableListOf<CameraPose>()
     val input = reader.buffered()
     val header = input.readLine()?.removePrefix("\uFEFF")?.split(',')?.map { it.trim() }
-    require(header == listOf("timestampMs", "x", "y", "z", "yawRad", "tracking")) {
-        "Expected timestampMs,x,y,z,yawRad,tracking"
+    val required = setOf("timestampMs", "x", "y", "z", "yawRad", "tracking")
+    val allowed = required + setOf("pitchRad", "heightM")
+    require(header != null && header.containsAll(required) &&
+        header.all { it in allowed } && header.distinct().size == header.size) {
+        "Expected timestampMs,x,y,z,yawRad,tracking with optional pitchRad and heightM"
     }
+    val columns = header.withIndex().associate { it.value to it.index }
     input.lineSequence().forEachIndexed { index, line ->
         if (line.isBlank()) return@forEachIndexed
         val row = index + 2
         val fields = line.split(',').map { it.trim() }
-        require(fields.size == 6) { "Row $row requires six fields" }
-        val timestamp = fields[0].toLongOrNull()
+        require(fields.size == header.size) { "Row $row requires ${header.size} fields" }
+        val timestamp = fields[columns.getValue("timestampMs")].toLongOrNull()
         require(timestamp != null && timestamp >= (poses.lastOrNull()?.timestampMs ?: 0L)) {
             "Row $row requires a nonnegative, nondecreasing timestamp"
         }
         fun number(column: Int) = fields[column].toDoubleOrNull()?.takeIf { it.isFinite() }
             ?: throw IllegalArgumentException("Invalid number at row $row, column ${column + 1}")
 
-        number(2) // Validate height even though CameraPose only stores ground-plane coordinates.
-        val tracking = TrackingState.values().firstOrNull { it.name == fields[5] }
+        number(columns.getValue("y")) // Legacy y was validated but never used as heightM.
+        val tracking = TrackingState.values().firstOrNull { it.name == fields[columns.getValue("tracking")] }
             ?: throw IllegalArgumentException("Invalid tracking state at row $row")
-        poses += CameraPose(timestamp, number(1), number(3), number(4), tracking)
+        poses += CameraPose(
+            timestamp, number(columns.getValue("x")), number(columns.getValue("z")),
+            number(columns.getValue("yawRad")), tracking,
+            pitchRad = columns["pitchRad"]?.let(::number) ?: 0.0,
+            heightM = columns["heightM"]?.let(::number) ?: 0.0
+        )
     }
     require(poses.isNotEmpty()) { "No poses in CSV" }
     return poses
