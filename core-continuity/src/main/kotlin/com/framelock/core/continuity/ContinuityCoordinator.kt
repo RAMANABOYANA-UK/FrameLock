@@ -39,7 +39,8 @@ class ContinuityCoordinator(
         val previousShot: ShotPlan?,
         val previousLockedSpot: Vec2?,
         val lockedSpot: Vec2?,
-        val motionSamples: List<MotionSample> = emptyList()
+        val motionSamples: List<MotionSample> = emptyList(),
+        val measuredDistance: MeasuredDistance? = null
     )
 
     private val stateLock = Any()
@@ -76,6 +77,7 @@ class ContinuityCoordinator(
     private val lastTakeSnapshotByShot = mutableMapOf<Int, TakeSnapshot>()
     private var latestCameraPose: CameraPose? = null
     private val takeMotion = mutableListOf<MotionSample>()
+    private val takeDepth = mutableListOf<MeasuredDistance>()
     private val liveMotion = ArrayDeque<MotionSample>()
     private var activeRecordingShotNumber: Int? = null
     private var sceneGeneration: Long = 0L
@@ -136,6 +138,7 @@ class ContinuityCoordinator(
         synchronized(stateLock) {
             sceneGeneration++
             _sceneSetup.value = setup
+            takeDepth.clear()
             takeMotion.clear()
             liveMotion.clear()
             _actorSetup.value = setup.dialoguePair()
@@ -246,12 +249,15 @@ class ContinuityCoordinator(
     fun clearLiveMotion() = synchronized(stateLock) { liveMotion.clear() }
 
     /** Called by Member 1 on every ARCore pose update (safe from any thread). */
-    fun onCameraPose(pose: CameraPose) {
+    fun onCameraPose(pose: CameraPose) = onCameraPose(pose, null)
+
+    fun onCameraPose(pose: CameraPose, depth: MeasuredDistance?) {
         synchronized(stateLock) {
             latestCameraPose = pose
             val recShot = activeRecordingShotNumber
             if (recShot != null) {
                 activeTakePosesByShot.getOrPut(recShot) { mutableListOf() }.add(pose)
+                if (depth != null && pose.trackingState == TrackingState.TRACKING) takeDepth.add(depth)
             }
             val currentShotNumber = currentShotLocked().shotNumber
             _liveEvaluation.value = monitorsByShot[currentShotNumber]?.evaluate(pose)
@@ -273,6 +279,7 @@ class ContinuityCoordinator(
             if (_sceneSetup.value == null || shotNumber !in _lockedSpots.value) return false
             _activeShotIndex.value = idx
             activeTakePosesByShot[shotNumber] = mutableListOf()
+            takeDepth.clear()
             takeMotion.clear()
             activeRecordingShotNumber = shotNumber
             _recordingShotNumber.value = shotNumber
@@ -316,8 +323,10 @@ class ContinuityCoordinator(
                 previousShot = previous,
                 previousLockedSpot = previous?.let { _lockedSpots.value[it.shotNumber] },
                 lockedSpot = _lockedSpots.value[shotNumber],
-                motionSamples = takeMotion.toList()
+                motionSamples = takeMotion.toList(),
+                measuredDistance = takeDepth.takeDistance()
             )
+            takeDepth.clear()
             takeMotion.clear()
             lastTakeSnapshotByShot[shotNumber] = snapshot
         }
@@ -331,7 +340,8 @@ class ContinuityCoordinator(
             previousShot = snapshot.previousShot,
             previousLockedSpot = snapshot.previousLockedSpot,
             lockedSpot = snapshot.lockedSpot,
-            motionSamples = snapshot.motionSamples
+            motionSamples = snapshot.motionSamples,
+            measuredDistance = snapshot.measuredDistance
         )
 
         synchronized(stateLock) {
@@ -363,7 +373,8 @@ class ContinuityCoordinator(
             previousShot = snapshot.previousShot,
             previousLockedSpot = snapshot.previousLockedSpot,
             lockedSpot = snapshot.lockedSpot,
-            motionSamples = snapshot.motionSamples
+            motionSamples = snapshot.motionSamples,
+            measuredDistance = snapshot.measuredDistance
         )
 
         synchronized(stateLock) {
@@ -398,6 +409,7 @@ class ContinuityCoordinator(
         _recordingShotNumber.value = null
         activeRecordingShotNumber = null
         activeTakePosesByShot.clear()
+        takeDepth.clear()
         takeMotion.clear()
         liveMotion.clear()
         lastTakeSnapshotByShot.clear()

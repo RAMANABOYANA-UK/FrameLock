@@ -14,7 +14,8 @@ data class RuleContext(
     val lockedSpot: Vec2? = null,
     val hasPitch: Boolean = poses.any { it.trackingState == TrackingState.TRACKING && it.pitchRad != 0.0 },
     val hasHeight: Boolean = poses.any { it.trackingState == TrackingState.TRACKING && it.heightM != 0.0 },
-    val motionSamples: List<MotionSample> = emptyList()
+    val motionSamples: List<MotionSample> = emptyList(),
+    val measuredDistance: MeasuredDistance? = null
 ) {
     internal fun pair(): ActorSetup? = setup.dialoguePair()
 

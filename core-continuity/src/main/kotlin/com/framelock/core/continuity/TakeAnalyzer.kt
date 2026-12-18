@@ -50,9 +50,10 @@ class TakeAnalyzer(
         previousShot: ShotPlan? = null,
         previousLockedSpot: Vec2? = null,
         lockedSpot: Vec2? = null,
-        motionSamples: List<MotionSample> = emptyList()
+        motionSamples: List<MotionSample> = emptyList(),
+        measuredDistance: MeasuredDistance? = null
     ): TakeReview = analyzeTake(setup.toSceneSetup(), shot, poseLog, visionObservations,
-        intentionalCrossOverride, previousShot, previousLockedSpot, lockedSpot, motionSamples)
+        intentionalCrossOverride, previousShot, previousLockedSpot, lockedSpot, motionSamples, measuredDistance)
 
     fun analyzeTake(
         setup: SceneSetup,
@@ -63,7 +64,8 @@ class TakeAnalyzer(
         previousShot: ShotPlan? = null,
         previousLockedSpot: Vec2? = null,
         lockedSpot: Vec2? = null,
-        motionSamples: List<MotionSample> = emptyList()
+        motionSamples: List<MotionSample> = emptyList(),
+        measuredDistance: MeasuredDistance? = null
     ): TakeReview {
         val single = setup.isSingleSubject
         val pair = setup.dialoguePair()
@@ -125,7 +127,8 @@ class TakeAnalyzer(
             crossingEvents = crossingEvents,
             extraChecks = RuleRegistry.advisory(RuleContext(
                 setup, shot, poseLog.filter { it.trackingState == TrackingState.TRACKING },
-                previousShot, previousLockedSpot, lockedSpot, motionSamples = motionSamples
+                previousShot, previousLockedSpot, lockedSpot, motionSamples = motionSamples,
+                measuredDistance = measuredDistance
             ))
         )
     }
