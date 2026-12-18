@@ -82,6 +82,21 @@ class ContinuityCoordinator(
     private var activeRecordingShotNumber: Int? = null
     private var sceneGeneration: Long = 0L
 
+    data class SampleCounts(val poses: Int, val tracked: Int, val gyro: Int)
+
+    /** Count the actual buffers under the same lock as Start, Stop and sample delivery. */
+    fun recordingCounts(): SampleCounts? = synchronized(stateLock) {
+        val number = activeRecordingShotNumber ?: return@synchronized null
+        counts(activeTakePosesByShot[number].orEmpty(), takeMotion)
+    }
+
+    fun snapshotCounts(shotNumber: Int): SampleCounts? = synchronized(stateLock) {
+        lastTakeSnapshotByShot[shotNumber]?.let { counts(it.poses, it.motionSamples) }
+    }
+
+    private fun counts(poses: List<CameraPose>, motion: List<MotionSample>) =
+        SampleCounts(poses.size, poses.count { it.trackingState == TrackingState.TRACKING }, motion.size)
+
     fun currentShot(): ShotPlan = synchronized(stateLock) {
         currentShotLocked()
     }
