@@ -1170,16 +1170,14 @@
     "id": "tilt",
     "name": "Tilt",
     "category": "MOVEMENT",
-    "description": "A vertical pivot reveals height while live guidance measures pitch change.",
+    "description": "A vertical pivot reveals height by shifting the frame between two views.",
     "howToShoot": [
       "Frame one end of the subject",
       "Pivot upward or downward",
       "Hold the final view"
     ],
-    "guidanceLevel": "LIVE",
-    "rules": [
-      "tilt"
-    ],
+    "guidanceLevel": "FRAMING_GUIDE",
+    "rules": [],
     "defaults": {
       "shotNumber": 1,
       "title": "Tilt",
@@ -1438,10 +1436,8 @@
       "Raise the phone smoothly",
       "Keep the horizon at the same tilt"
     ],
-    "guidanceLevel": "LIVE",
-    "rules": [
-      "pedestal"
-    ],
+    "guidanceLevel": "FRAMING_GUIDE",
+    "rules": [],
     "defaults": {
       "shotNumber": 1,
       "title": "Pedestal",
