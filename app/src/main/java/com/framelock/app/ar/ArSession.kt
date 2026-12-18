@@ -2,6 +2,7 @@ package com.framelock.app.ar
 
 import android.app.Activity
 import com.google.ar.core.ArCoreApk
+import com.google.ar.core.Config
 import com.google.ar.core.Frame
 import com.google.ar.core.Session
 
@@ -17,7 +18,17 @@ internal class ArSession {
                 installRequested = true
                 return false
             }
-            session = Session(activity.applicationContext)
+            val created = Session(activity.applicationContext)
+            try {
+                created.configure(created.config.apply {
+                    lightEstimationMode = Config.LightEstimationMode.AMBIENT_INTENSITY
+                    instantPlacementMode = Config.InstantPlacementMode.LOCAL_Y_UP
+                })
+                session = created
+            } catch (e: Exception) {
+                created.close()
+                throw e
+            }
         }
         val active = checkNotNull(session)
         active.resume()

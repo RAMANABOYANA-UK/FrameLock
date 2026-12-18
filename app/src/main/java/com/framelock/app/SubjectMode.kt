@@ -11,14 +11,15 @@ internal enum class SubjectMode(val title: String) {
     fun placement(positions: ActorPositions): String {
         fun label(name: String, point: Vec2?) = if (point == null) "$name · not placed"
             else String.format(Locale.US, "%s   x %.2f m   z %.2f m", name, point.x, point.z)
+        val refinement = if (positions.refining) "\nApproximate · Move slowly to refine placement" else ""
         if (this == SINGLE) return if (positions.a == null) "Tap the floor once to place the subject"
-            else label("Subject", positions.a)
+            else label("Subject", positions.a) + refinement
         val hint = when {
             positions.a == null -> "\nTap the floor to place Actor A"
             positions.b == null -> "\nTap the floor to place Actor B"
             else -> ""
         }
-        return label("Actor A", positions.a) + "\n" + label("Actor B", positions.b) + hint
+        return label("Actor A", positions.a) + "\n" + label("Actor B", positions.b) + hint + refinement
     }
 
     fun ready(setup: SceneSetup?) = when (this) {
