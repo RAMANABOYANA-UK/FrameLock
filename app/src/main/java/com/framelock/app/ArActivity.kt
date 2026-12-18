@@ -3,6 +3,9 @@ package com.framelock.app
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.opengl.GLSurfaceView
 import android.os.Bundle
 import android.os.SystemClock
@@ -24,6 +27,10 @@ import androidx.lifecycle.lifecycleScope
 import com.framelock.app.ar.ArCorePoseSource
 import com.framelock.app.ar.PoseSource
 import com.framelock.app.ar.ReplayPoseSource
+import com.framelock.app.ar.parsePoseCsv
+import com.framelock.core.continuity.LockResult
+import com.framelock.core.model.CameraPose
+import com.framelock.core.model.TrackingState
 import com.framelock.app.ar.PreviewRenderer
 import com.framelock.core.continuity.ContinuityCoordinator
 import com.framelock.core.continuity.ScriptParser
@@ -46,6 +53,19 @@ class ArActivity : ComponentActivity() {
     private var requested = false
     private var running = false
     private var nextDisplayMs = 0L
+    private lateinit var masterButton: Button
+    private lateinit var warningLabel: TextView
+    private lateinit var miniMap: MiniMapView
+    private val border = GradientDrawable().apply { setColor(android.graphics.Color.TRANSPARENT) }
+    private var warning: LineWarning? = null
+    private var currentPose: CameraPose? = null
+    private var testActors = false
+    private var cameraReady = false
+    private val poseTimeout = Runnable {
+        currentPose = null
+        status.text = "Waiting for camera pose…"
+        updateWarning()
+    }
 
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         if (!it) status.text = "Camera permission denied. Enable Camera in app settings, then return."
@@ -66,13 +86,56 @@ class ArActivity : ComponentActivity() {
             setBackgroundColor(0xB0000000.toInt())
             setTextColor(android.graphics.Color.WHITE)
             typeface = Typeface.MONOSPACE
-            textSize = 17f
+            textSize = 14f
             setPadding(32, 32, 32, 32)
             text = "Starting AR…"
         }
-        content.addView(status, FrameLayout.LayoutParams(-1, -2))
+        content.foreground = border
+        warningLabel = TextView(this).apply {
+            gravity = Gravity.CENTER
+            setTextColor(android.graphics.Color.BLACK)
+            setTypeface(null, Typeface.BOLD)
+            textSize = 18f
+            setPadding(0, 24, 0, 12)
+        }
+        val density = resources.displayMetrics.density
+        val inset = (10 * density).toInt()
+        val mapSize = (minOf(164f, resources.configuration.screenWidthDp * 0.40f) * density).toInt()
+        miniMap = MiniMapView(this)
+        val telemetry = LinearLayout(this).apply {
+            addView(status, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(miniMap, LinearLayout.LayoutParams(mapSize, mapSize).apply {
+                marginEnd = inset
+                topMargin = inset
+            })
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(warningLabel)
+            addView(telemetry)
+        }
+        content.addView(header, FrameLayout.LayoutParams(-1, -2))
         setContentView(content)
         addActorControls()
+        updateWarning()
+    }
+
+    private fun updateWarning() {
+        val tracking = currentPose?.trackingState
+        masterButton.isEnabled = tracking == TrackingState.TRACKING && coordinator.actorSetup.value != null
+        val evaluation = coordinator.liveEvaluation.value
+        val next = lineWarning(evaluation?.state, tracking)
+        miniMap.update(actors.positions, currentPose, evaluation?.legalSide, next)
+        if (warning == next) return
+        warning = next
+        border.setStroke((6 * resources.displayMetrics.density).toInt(), next.color)
+        warningLabel.setBackgroundColor(next.color)
+        warningLabel.text = next.label
+        if (next == LineWarning.RED) {
+            getSystemService(Vibrator::class.java)?.vibrate(
+                VibrationEffect.createOneShot(160L, VibrationEffect.DEFAULT_AMPLITUDE)
+            )
+        }
     }
 
     private fun addActorControls() {
@@ -89,6 +152,20 @@ class ArActivity : ComponentActivity() {
         val heights = LinearLayout(this)
         val actions = LinearLayout(this)
         panel.addView(heights)
+        masterButton = Button(this).apply {
+            text = "Lock from master"
+            isAllCaps = false
+            setOnClickListener {
+                when (coordinator.lockAllFromMaster()) {
+                    is LockResult.Locked -> updateWarning()
+                    LockResult.TooCloseToLine -> Toast.makeText(
+                        this@ArActivity, "Move more than 25 cm from the line.", Toast.LENGTH_SHORT
+                    ).show()
+                    else -> Toast.makeText(this@ArActivity, "Check actors and tracking.", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+        panel.addView(masterButton)
         panel.addView(actions)
         content.addView(panel, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
 
@@ -108,17 +185,27 @@ class ArActivity : ComponentActivity() {
             actions.addView(this, LinearLayout.LayoutParams(0, -2, 1f))
         }
         action("Reset") {
+            testActors = false
+            replayButton?.text = "Replay"
             actors.reset()
             // The coordinator has no clearActorSetup API.
             coordinator = ContinuityCoordinator(ScriptParser())
+            switchSource(if (cameraReady) live else null)
+            status.text = "Waiting for camera pose…"
             heightA.isChecked = true
             heightB.isChecked = true
             displayActors()
         }
         if (BuildConfig.DEBUG) {
             action("Test actors") {
+                testActors = true
+                replayButton?.text = "Replay"
+                switchSource(null)
                 actors.placeTestActors()
                 displayActors()
+                // Hold the actual master sample until Replay starts, even with a live camera.
+                val first = assets.open("table_walk.csv").bufferedReader().use(::parsePoseCsv).first()
+                acceptPose(first, "Replay ready · ")
             }
             replayButton = action("Replay") {
                 if (active === live || active == null) startReplay() else finishReplay("Replay stopped")
@@ -131,6 +218,7 @@ class ArActivity : ComponentActivity() {
         val positions = actors.positions
         if (positions == displayedActors) return
         displayedActors = positions
+        updateWarning()
         fun label(name: String, point: Vec2?) = if (point == null) "Actor $name · not placed"
             else String.format(Locale.US, "Actor %s   x %.2f m   z %.2f m", name, point.x, point.z)
         val hint = when {
@@ -143,23 +231,33 @@ class ArActivity : ComponentActivity() {
 
     private fun switchSource(source: PoseSource?) {
         active?.stop()
+        content.removeCallbacks(poseTimeout)
         active = source
+        currentPose = null
+        updateWarning()
         nextDisplayMs = 0L
         source?.start { pose ->
-            coordinator.onCameraPose(pose)
-            val now = SystemClock.elapsedRealtime()
-            if (now >= nextDisplayMs) {
-                nextDisplayMs = now + 100
-                runOnUiThread {
-                    if (active === source) {
-                        val prefix = if (source === live) "" else "Replay · "
-                        status.text = String.format(
-                            Locale.US, "%s%s\nx %.3f m   z %.3f m\nyaw %+.3f rad",
-                            prefix, pose.trackingState, pose.x, pose.z, pose.yawRad
-                        )
-                    }
-                }
+            runOnUiThread {
+                if (active === source) acceptPose(pose, if (source === live) "" else "Replay · ")
             }
+        }
+    }
+
+    private fun acceptPose(pose: CameraPose, prefix: String) {
+        currentPose = pose
+        coordinator.onCameraPose(pose)
+        updateWarning()
+        if (active === live) {
+            content.removeCallbacks(poseTimeout)
+            content.postDelayed(poseTimeout, 1000L)
+        }
+        val now = SystemClock.elapsedRealtime()
+        if (now >= nextDisplayMs) {
+            nextDisplayMs = now + 100
+            status.text = String.format(
+                Locale.US, "%s%s\nx %.3f m\nz %.3f m\nyaw %+.3f rad",
+                prefix, pose.trackingState, pose.x, pose.z, pose.yawRad
+            )
         }
     }
 
@@ -175,7 +273,7 @@ class ArActivity : ComponentActivity() {
     private fun finishReplay(message: String) {
         replayButton?.text = "Replay"
         status.text = message
-        switchSource(if (running) live else null)
+        switchSource(if (cameraReady && !testActors) live else null)
     }
 
     override fun onResume() {
@@ -196,7 +294,8 @@ class ArActivity : ComponentActivity() {
                 return
             }
             running = true
-            if (active == null) switchSource(live)
+            cameraReady = true
+            if (active == null && !testActors) switchSource(live)
             val view = preview
             if (view != null) {
                 view.onResume()
@@ -234,10 +333,14 @@ class ArActivity : ComponentActivity() {
 
     private fun showError(error: Exception) {
         Log.e("ArActivity", "AR camera failed", error)
+        cameraReady = false
+        if (active === live) switchSource(null)
+        if (testActors || active is ReplayPoseSource) return
         status.text = "AR unavailable (${error.javaClass.simpleName}). Check Google Play Services for AR and reopen the app."
     }
 
     override fun onPause() {
+        cameraReady = false
         switchSource(null)
         replayButton?.text = "Replay"
         if (running) {
