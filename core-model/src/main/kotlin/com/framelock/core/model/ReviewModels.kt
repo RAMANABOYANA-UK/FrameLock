@@ -66,5 +66,24 @@ data class TakeReview(
     val weights: ScoreWeights,
     val recommendRetake: Boolean,
     val summaryHeadline: String,
-    val crossingEvents: List<LineCrossingEvent> = emptyList()
+    val crossingEvents: List<LineCrossingEvent> = emptyList(),
+    val extraChecks: List<CheckOutcome> = emptyList()
 )
+
+@Serializable
+enum class RuleVerdict { PASS, FAIL, UNVERIFIED }
+
+@Serializable
+data class RuleResult(
+    val ruleId: String,
+    val shotNumber: Int,
+    val verdict: RuleVerdict,
+    val reason: String,
+    val thresholdNote: String = ""
+) {
+    fun toCheckOutcome() = CheckOutcome(
+        checkName = ruleId, passed = verdict == RuleVerdict.PASS,
+        weight = 0, earnedPoints = 0, reason = reason,
+        inconclusive = verdict == RuleVerdict.UNVERIFIED
+    )
+}
