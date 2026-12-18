@@ -10,6 +10,10 @@ FrameLock has two separate camera paths. **AR guide** uses spatial tracking for 
 
 [Demo and phone checklist](docs/phone-validation.md) · [Architecture and audit](docs/phase1-architecture.md) · [Device support and measurement](docs/compatibility.md)
 
+## Phase 3 progress
+
+P3.1 adds a shared, bounded on-device camera-frame analysis pipeline for ARCore and the existing Camera2 preview. It currently carries timestamped grayscale frames and available camera/pose metadata; no visual detector or composition guidance is connected yet. Camera2 falls back to its existing stream configuration if the optional YUV output is rejected. See the [Phase 1/2 audit and P3.1 architecture](docs/visual-intelligence-audit.md). Physical-device stream support and performance are unverified.
+
 ## Modules
 
 - `:core-model` contains serializable shot, scene, pose and review types and the JVM shot library.

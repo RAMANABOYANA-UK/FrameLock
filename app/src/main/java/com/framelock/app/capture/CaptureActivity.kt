@@ -16,6 +16,7 @@ import java.io.File
 import java.util.Locale
 import com.framelock.app.memory.RecreatePanel
 import com.framelock.app.memory.ReferenceInput
+import com.framelock.app.vision.VisualAnalysisRuntime
 
 internal fun ComponentActivity.cameraRoot() = LinearLayout(this).apply {
     orientation = LinearLayout.VERTICAL
@@ -61,7 +62,7 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
     private lateinit var memory: RecreatePanel
     private lateinit var captureModes: LinearLayout
     private lateinit var captureActions: LinearLayout
-    private var recreate = false
+    @Volatile private var recreate = false
     private var mode = Mode.PHOTO
     private var option = 0
     private var audio = false
@@ -193,7 +194,7 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
         }
         waitingSince = 0L
         lateinit var current: CaptureEngine
-        current = CaptureEngine(applicationContext, mode) { next, config, error, file ->
+        current = CaptureEngine(applicationContext, mode, analysisEnabled = { !recreate }) { next, config, error, file ->
             runOnUiThread {
                 if (engine === current && foreground) {
                     stage = next
@@ -288,10 +289,12 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
     override fun onResume() {
         super.onResume()
         foreground = true
+        VisualAnalysisRuntime.pipeline.start()
         connect()
     }
 
     override fun onPause() {
+        VisualAnalysisRuntime.pipeline.stop()
         exitRecreate()
         foreground = false
         disconnect()

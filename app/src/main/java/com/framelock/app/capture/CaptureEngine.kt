@@ -14,6 +14,7 @@ import android.os.HandlerThread
 import android.util.Log
 import android.view.Surface
 import java.io.File
+import com.framelock.app.vision.VisualAnalysisRuntime
 
 /** A single camera queue serializes capture, interruption and resource teardown. */
 internal object CaptureQueue {
@@ -33,6 +34,7 @@ internal object CaptureQueue {
 internal class CaptureEngine(
     private val context: Context,
     private val mode: Mode,
+    private val analysisEnabled: () -> Boolean = { true },
     private val update: (Stage, CameraPlan?, String?, File?) -> Unit
 ) {
     private val handler = CaptureQueue.worker
@@ -43,6 +45,10 @@ internal class CaptureEngine(
     private var stream: CameraCaptureSession? = null
     private var preview: Surface? = null
     private var jpeg: ImageReader? = null
+    private var analysisReader: ImageReader? = null
+    private var analysisImageThread: HandlerThread? = null
+    private var analysisImageHandler: Handler? = null
+    private val analysisSource by lazy { Camera2AnalysisSource(VisualAnalysisRuntime.pipeline) }
     private var recorder: MediaRecorder? = null
     private var video: Surface? = null
     private var plan: CameraPlan? = null
@@ -92,7 +98,18 @@ internal class CaptureEngine(
                     reader.setOnImageAvailableListener(::savePhoto, handler)
                     outputs.add(reader.surface)
                 }
-                configure(outputs, recording = false)
+                config.analysis?.let { size ->
+                    val reader = ImageReader.newInstance(size.width, size.height, ImageFormat.YUV_420_888, 2)
+                    analysisReader = reader
+                    val analysisHandler = analysisImageHandler()
+                    reader.setOnImageAvailableListener({ source ->
+                        runCatching {
+                            if (analysisEnabled()) analysisSource.onImage(source, config)
+                            else analysisSource.discard(source)
+                        }.onFailure { Log.w("FrameLock", "Analysis image skipped", it) }
+                    }, analysisHandler)
+                }
+                configure(recording = false)
             }
         }
 
@@ -109,8 +126,11 @@ internal class CaptureEngine(
         override fun onClosed(device: CameraDevice) = CaptureQueue.release()
     }
 
-    private fun configure(outputs: List<Surface>, recording: Boolean) {
+    private fun configure(recording: Boolean, includeAnalysis: Boolean = analysisReader != null) {
         val device = checkNotNull(camera)
+        val outputs = mutableListOf(checkNotNull(preview))
+        if (recording) outputs.add(checkNotNull(video)) else jpeg?.let { outputs.add(it.surface) }
+        if (includeAnalysis) analysisReader?.let { outputs.add(it.surface) }
         device.createCaptureSession(outputs, object : CameraCaptureSession.StateCallback() {
             override fun onConfigured(session: CameraCaptureSession) {
                 if (state.stage == Stage.CLOSED) return session.close()
@@ -120,12 +140,19 @@ internal class CaptureEngine(
                     val template = if (recording) CameraDevice.TEMPLATE_RECORD else CameraDevice.TEMPLATE_PREVIEW
                     val request = device.createCaptureRequest(template).apply {
                         addTarget(checkNotNull(preview))
+                        if (includeAnalysis) analysisReader?.surface?.let(::addTarget)
                         if (recording) {
                             addTarget(checkNotNull(video))
                             plan?.fpsRange?.let { set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it) }
                         }
                     }
-                    session.setRepeatingRequest(request.build(), null, handler)
+                    session.setRepeatingRequest(request.build(), object : CameraCaptureSession.CaptureCallback() {
+                        override fun onCaptureCompleted(
+                            session: CameraCaptureSession,
+                            request: CaptureRequest,
+                            result: TotalCaptureResult
+                        ) = analysisSource.onCaptureResult(result)
+                    }, handler)
                     if (recording) checkNotNull(recorder).start()
                     handler.removeCallbacks(timeout)
                     check(state.transition(if (recording) Stage.RECORDING else Stage.READY))
@@ -135,7 +162,14 @@ internal class CaptureEngine(
 
             override fun onConfigureFailed(session: CameraCaptureSession) {
                 session.close()
-                fail("Unsupported camera stream combination. Try a smaller format.")
+                if (state.stage == Stage.CLOSED) return
+                if (includeAnalysis && analysisReader != null) {
+                    Log.i("FrameLock", "Camera analysis stream unsupported; continuing without analysis")
+                    closeAnalysisReader()
+                    configure(recording, includeAnalysis = false)
+                } else {
+                    fail("Unsupported camera stream combination. Try a smaller format.")
+                }
             }
         }, handler)
     }
@@ -204,7 +238,7 @@ internal class CaptureEngine(
             prepare()
         }
         video = encoder.surface
-        configure(listOf(checkNotNull(preview), checkNotNull(video)), recording = true)
+        configure(recording = true)
     }
 
     fun stop() {
@@ -230,6 +264,7 @@ internal class CaptureEngine(
         runCatching { camera?.close() }
         if (!openRequested) CaptureQueue.release()
         runCatching { jpeg?.close() }
+        closeAnalysisReader()
         runCatching { recorder?.release() }
         video?.release()
         preview?.release()
@@ -238,5 +273,21 @@ internal class CaptureEngine(
         if (file == null && media.pending.exists()) media.pending.delete()
         val notice = if (recording && file == null) "Video could not be finalized. Check storage or try a longer clip." else message
         update(Stage.CLOSED, plan, notice, file)
+    }
+
+    private fun closeAnalysisReader() {
+        analysisReader?.setOnImageAvailableListener(null, null)
+        runCatching { analysisReader?.close() }
+        analysisReader = null
+        analysisImageThread?.quitSafely()
+        analysisImageThread = null
+        analysisImageHandler = null
+    }
+
+    private fun analysisImageHandler(): Handler {
+        analysisImageHandler?.let { return it }
+        val thread = HandlerThread("FrameLock analysis images").apply { start() }
+        analysisImageThread = thread
+        return Handler(thread.looper).also { analysisImageHandler = it }
     }
 }

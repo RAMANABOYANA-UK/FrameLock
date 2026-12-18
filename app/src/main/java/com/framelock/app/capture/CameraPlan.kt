@@ -10,11 +10,14 @@ import android.media.CamcorderProfile
 import android.media.MediaRecorder
 import android.util.Range
 import android.util.Size
+import com.framelock.app.vision.AnalysisIntrinsics
 import kotlin.math.abs
 
 internal data class CameraPlan(
     val id: String, val preview: Size, val output: Format, val rotation: Int,
-    val fpsRange: Range<Int>?, val hasSmaller: Boolean
+    val fpsRange: Range<Int>?, val hasSmaller: Boolean,
+    val analysis: Size? = null,
+    val intrinsics: AnalysisIntrinsics? = null
 )
 
 internal fun CameraManager.plan(mode: Mode, display: Int, option: Int): CameraPlan {
@@ -43,8 +46,23 @@ internal fun CameraManager.plan(mode: Mode, display: Int, option: Int): CameraPl
     val preview = previews.minByOrNull {
         abs(it.width.toDouble() / it.height - format.ratio) * 10000 + abs(it.width - minOf(1280, format.width))
     } ?: error("No compatible preview")
+    val analysis = map.getOutputSizes(ImageFormat.YUV_420_888).orEmpty()
+        .filter { it.width <= 640 && it.height <= 480 }
+        .maxByOrNull { it.width.toLong() * it.height }
+    val calibration = info[C.LENS_INTRINSIC_CALIBRATION]
+    val pixelArray = info[C.SENSOR_INFO_PIXEL_ARRAY_SIZE]
+    val intrinsics = if (analysis != null && calibration != null && calibration.size >= 4 &&
+        pixelArray != null && pixelArray.width > 0 && pixelArray.height > 0) {
+        val scaleX = analysis.width.toDouble() / pixelArray.width
+        val scaleY = analysis.height.toDouble() / pixelArray.height
+        AnalysisIntrinsics(
+            calibration[0] * scaleX, calibration[1] * scaleY,
+            calibration[2] * scaleX, calibration[3] * scaleY,
+            analysis.width, analysis.height
+        )
+    } else null
     val range = info[C.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES].orEmpty()
         .filter { it.upper == format.fps }.maxByOrNull { it.lower }
     return CameraPlan(id, preview, format, outputRotation(checkNotNull(info[C.SENSOR_ORIENTATION]), display),
-        range, option + 1 < formats.size)
+        range, option + 1 < formats.size, analysis, intrinsics)
 }

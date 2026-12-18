@@ -1,6 +1,8 @@
 package com.framelock.app.ar
 
 import android.app.Activity
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
 import com.google.ar.core.ArCoreApk
 import com.google.ar.core.Config
 import com.google.ar.core.Frame
@@ -8,11 +10,14 @@ import com.google.ar.core.Session
 
 internal class ArSession {
     private var session: Session? = null
+    val activeSession: Session? get() = session
     private var installRequested = false
     @Volatile var frameMemorySessionId = java.util.UUID.randomUUID().toString()
         private set
     private var wasTracking = false
     @Volatile var frameMemoryCameraId: String? = null
+        private set
+    @Volatile var sensorOrientationDegrees: Int? = null
         private set
     var depthEnabled = false
         private set
@@ -46,6 +51,11 @@ internal class ArSession {
         val active = checkNotNull(session)
         active.resume()
         frameMemoryCameraId = active.cameraConfig.cameraId
+        sensorOrientationDegrees = runCatching {
+            activity.getSystemService(CameraManager::class.java)
+                .getCameraCharacteristics(active.cameraConfig.cameraId)
+                .get(CameraCharacteristics.SENSOR_ORIENTATION)
+        }.getOrNull()
         frameMemorySessionId = java.util.UUID.randomUUID().toString()
         wasTracking = false
         onReady(active)

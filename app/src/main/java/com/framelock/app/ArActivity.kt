@@ -47,6 +47,8 @@ import com.framelock.core.continuity.MeasuredDistance
 import com.framelock.core.model.CameraPose
 import com.framelock.core.model.TrackingState
 import com.framelock.app.ar.PreviewRenderer
+import com.framelock.app.ar.ArCoreAnalysisSource
+import com.framelock.app.vision.VisualAnalysisRuntime
 import com.google.ar.core.LightEstimate
 import com.framelock.app.ar.gl.FloorScene
 import com.framelock.core.model.GuidanceLevel
@@ -61,6 +63,7 @@ import java.util.Locale
 class ArActivity : ComponentActivity() {
     private val benchmark = com.framelock.app.vision.BenchmarkPanel(this)
     private val live = ArCorePoseSource()
+    private val analysisSource = ArCoreAnalysisSource(VisualAnalysisRuntime.pipeline)
     private val gyro by lazy { GyroRecorder(this) { coordinator.onMotionSample(it) } }
     private var active: PoseSource? = null
     private val sourceKind get() = takeSource(cameraReady && active === live, active is ReplayPoseSource, testActors)
@@ -609,6 +612,7 @@ class ArActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        VisualAnalysisRuntime.pipeline.start()
         if (recording) showTimer()
         if (reviewDialog?.isShowing != true) ShootingSession.review?.let(::showReview)
         if (testActors && !recording && currentPose == null) stageReplay()
@@ -653,6 +657,12 @@ class ArActivity : ComponentActivity() {
                 onFrame = { frame ->
                     if (BuildConfig.DEBUG) arFrames++
                     if (recreate) memory.trackingEpoch(session.frameMemorySessionId)
+                    if (active === live && !recreate) {
+                        session.activeSession?.let {
+                            analysisSource.onFrame(frame, it, surface.display?.rotation ?: 0,
+                                session.sensorOrientationDegrees)
+                        }
+                    }
                     if (recreate) memory.offer {
                         val shot = coordinator.currentShot()
                         val scene = coordinator.scenePlan.value
@@ -706,6 +716,7 @@ class ArActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        VisualAnalysisRuntime.pipeline.stop()
         if (recreate) exitRecreate()
         content.removeCallbacks(waitForCapture)
         if (recording) logTake("onPause retaining take")
