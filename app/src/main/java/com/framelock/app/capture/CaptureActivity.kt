@@ -21,7 +21,8 @@ import com.framelock.app.vision.VisualAnalysisRuntime
 
 internal fun ComponentActivity.cameraRoot() = LinearLayout(this).apply {
     orientation = LinearLayout.VERTICAL
-    setBackgroundColor(0xff090e16.toInt())
+    setBackgroundColor(com.framelock.app.FrameLockStyle.background)
+    com.framelock.app.FrameLockStyle.init(this@cameraRoot)
     ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->
         val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
         view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
@@ -34,18 +35,21 @@ internal fun LinearLayout.control(title: String, click: () -> Unit) = Button(con
     isAllCaps = false
     text = title
     textSize = 14f
-    setTextColor(Color.WHITE)
-    setBackgroundColor(0xff172435.toInt())
+    setTextColor(com.framelock.app.FrameLockStyle.white)
+    background = com.framelock.app.FrameLockStyle.rounded(com.framelock.app.FrameLockStyle.raised, 14f)
+    minHeight = (48 * resources.displayMetrics.density).toInt()
+    setPadding((8 * resources.displayMetrics.density).toInt(), 0, (8 * resources.displayMetrics.density).toInt(), 0)
     setOnClickListener { click() }
     this@control.addView(this, LinearLayout.LayoutParams(0, -2, 1f))
 }
 
 internal fun LinearLayout.caption(title: String) = TextView(context).also {
     it.text = title
-    it.gravity = Gravity.CENTER
-    it.textSize = 14f
-    it.setTextColor(0xff96caff.toInt())
-    it.setPadding(16, 16, 16, 16)
+    it.gravity = Gravity.CENTER_VERTICAL
+    it.textSize = 13f
+    it.setTextColor(com.framelock.app.FrameLockStyle.white)
+    it.setPadding((14 * resources.displayMetrics.density).toInt(), (10 * resources.displayMetrics.density).toInt(), (14 * resources.displayMetrics.density).toInt(), (10 * resources.displayMetrics.density).toInt())
+    it.background = com.framelock.app.FrameLockStyle.rounded(com.framelock.app.FrameLockStyle.surface, 12f)
     addView(it, LinearLayout.LayoutParams(-1, -2))
 }
 
@@ -113,8 +117,8 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
         val nav = LinearLayout(this)
         root.addView(nav)
         guide = nav.control("‹ Back") { finish() }
-        review = nav.control("Review") { openLibrary(null) }
-        nav.control("Recreate") {
+        review = nav.control("Gallery") { openLibrary(null) }
+        nav.control("Match a frame") {
             if (stage == Stage.READY && !recreate) {
                 recreate = true
                 captureModes.visibility = View.GONE
@@ -122,13 +126,28 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
                 memory.show()
             }
         }
-        coachHint = root.caption(coach?.prepare.orEmpty()).apply { visibility = if (coach != null) View.VISIBLE else View.GONE }
         frame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         root.addView(frame, LinearLayout.LayoutParams(-1, 0, 1f))
         preview = TextureView(this).apply { surfaceTextureListener = this@CaptureActivity }
         frame.addView(preview)
+        coachHint = TextView(this).apply {
+            text = coach?.prepare.orEmpty()
+            textSize = 15f
+            setTextColor(Color.WHITE)
+            setPadding((16 * resources.displayMetrics.density).toInt(), (13 * resources.displayMetrics.density).toInt(), (16 * resources.displayMetrics.density).toInt(), (13 * resources.displayMetrics.density).toInt())
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xdd101923.toInt())
+                cornerRadius = 18f * resources.displayMetrics.density
+            }
+            visibility = if (coach != null) View.VISIBLE else View.GONE
+            contentDescription = text
+        }
+        frame.addView(coachHint, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply {
+            val margin = (12 * resources.displayMetrics.density).toInt()
+            setMargins(margin, margin, margin, margin)
+        })
         frame.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> fitPreview() }
-        status = root.caption("Waiting for camera")
+        status = root.caption("Getting your camera ready")
         val modes = LinearLayout(this)
         captureModes = modes
         root.addView(modes)
@@ -147,7 +166,7 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
             textSize = 18f
             minimumHeight = (72 * resources.displayMetrics.density).toInt()
         }
-        smaller = actions.control("Lower size") { option++; restart() }
+        smaller = actions.control("Smaller file") { option++; restart() }
         memory = RecreatePanel(this, ::exitRecreate, {
             if (stage == Stage.READY) {
                 trigger()
@@ -195,7 +214,7 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
         if (!granted(Manifest.permission.RECORD_AUDIO)) audio = false
         val texture = preview.surfaceTexture ?: return
         stage = Stage.OPENING
-        status.text = "Opening rear camera…"
+        status.text = "Getting your camera ready…"
         controls()
         if (CaptureQueue.busy) {
             val now = SystemClock.elapsedRealtime()
@@ -223,13 +242,14 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
                         coachHint.text = coach?.let { "Ready when you are. " + it.movement }.orEmpty()
                         val f = config.output
                         if (intent.getBooleanExtra("recreate", false)) { intent.removeExtra("recreate"); recreate = true; captureModes.visibility = View.GONE; captureActions.visibility = View.GONE; memory.show() }
-                        status.text = if (experience() != Experience.PRO) "Camera ready" else "${f.width} × ${f.height}" +
+                        status.text = if (experience() != Experience.PRO) "Ready when you are" else "${f.width} × ${f.height}" +
                             if (mode == Mode.VIDEO) "   ·   ${f.fps} fps target" else "   ·   JPEG"
                     } else if (next == Stage.RECORDING) {
                         started = SystemClock.elapsedRealtime()
                         motion.clear()
                         if (coach?.id == "static") { gyro.setActive(true); gyro.align(started, SystemClock.elapsedRealtimeNanos()) }
                         coachHint.text = coach?.movement.orEmpty()
+                        coachHint.contentDescription = coachHint.text
                         tick.run()
                     }
                     controls()
@@ -285,15 +305,15 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
             it.isEnabled = idle
             it.alpha = if (idle) 1f else 0.45f
         }
-        val blue = 0xff2074dc.toInt()
-        val dark = 0xff172435.toInt()
-        photo.setBackgroundColor(if (mode == Mode.PHOTO) blue else dark)
-        video.setBackgroundColor(if (mode == Mode.VIDEO) blue else dark)
+        val blue = com.framelock.app.FrameLockStyle.blue
+        val dark = com.framelock.app.FrameLockStyle.raised
+        photo.background = com.framelock.app.FrameLockStyle.rounded(if (mode == Mode.PHOTO) blue else dark, 14f)
+        video.background = com.framelock.app.FrameLockStyle.rounded(if (mode == Mode.VIDEO) blue else dark, 14f)
         mic.visibility = if (mode == Mode.VIDEO) View.VISIBLE else View.GONE
         mic.text = if (audio) "Mic on" else "Mic off"
         smaller.visibility = if (idle && plan?.hasSmaller == true) View.VISIBLE else View.GONE
         shutter.isEnabled = idle || stage == Stage.RECORDING
-        shutter.setBackgroundColor(if (stage == Stage.RECORDING) 0xffbd3048.toInt() else blue)
+        shutter.background = com.framelock.app.FrameLockStyle.rounded(if (stage == Stage.RECORDING) 0xffdc4260.toInt() else blue, 18f)
         shutter.text = when (stage) {
             Stage.CLOSED -> "Retry"
             Stage.READY -> if (mode == Mode.PHOTO) "Take photo" else "Record video"

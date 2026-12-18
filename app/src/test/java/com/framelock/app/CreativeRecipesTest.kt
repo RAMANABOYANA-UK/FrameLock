@@ -24,6 +24,12 @@ class CreativeRecipesTest {
         assertEquals("Return to the original side of the conversation.", guidance(listOf(shake,line), "Continue"))
         assertEquals("Continue", guidance(listOf(line.copy(verdict = RuleVerdict.UNVERIFIED)), "Continue"))
     }
+    @Test fun shotBrowserFiltersByCategoryDifficultyGuidanceAndPlainLanguageSearch() {
+        val shots = ShotLibrary.load()
+        assertEquals(listOf("pan"), filterShots(shots, "turn your phone", ShotCategory.MOVEMENT, "Beginner", "Live guided").map { it.id })
+        assertTrue(filterShots(shots, "", null, "All levels", "Learn only").isNotEmpty())
+        assertTrue(filterShots(shots, "not a real shot", null, "All levels", "Any guidance").isEmpty())
+    }
     @Test fun interruptedPracticeCannotComplete() {
         val progress = PracticeProgress()
         val shot = ShotLibrary["pan"]!!.defaults

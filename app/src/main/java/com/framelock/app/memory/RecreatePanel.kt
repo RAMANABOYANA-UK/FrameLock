@@ -9,6 +9,8 @@ import android.view.Gravity
 import android.view.View
 import android.widget.*
 import androidx.activity.ComponentActivity
+import com.framelock.app.Experience
+import com.framelock.app.experience
 import com.framelock.app.capture.LocalMedia
 import com.framelock.app.capture.Mode
 import com.framelock.core.continuity.*
@@ -65,9 +67,9 @@ internal class RecreatePanel(
         setPadding(8,8,8,8)
         visibility = View.GONE
     }
-    private val title = TextView(activity).apply { text = "RECREATE · Frame Memory"; setTextColor(Color.WHITE); textSize=15f }
+    private val title = TextView(activity).apply { text = "Frame Memory"; setTextColor(Color.WHITE); textSize=16f }
     private val thumbnail = ImageView(activity).apply { scaleType=ImageView.ScaleType.FIT_CENTER }
-    private val status = TextView(activity).apply { textSize=16f; setTextColor(Color.LTGRAY); text="Lock or open a reference" }
+    private val status = TextView(activity).apply { textSize=16f; setTextColor(Color.LTGRAY); text="Save this view or open a saved frame" }
     private val opacity = SeekBar(activity).apply {
         max=100; progress=45
         setOnSeekBarChangeListener(object: SeekBar.OnSeekBarChangeListener {
@@ -93,18 +95,20 @@ internal class RecreatePanel(
             addView(title, LinearLayout.LayoutParams(0,-2,1f))
         })
         panel.addView(status)
-        row("Exit" to exit,"References" to ::library,"Lock Frame" to { request("lock") })
-        row("Live" to { ghost.alpha=0f }, "Blend" to { ghost.alpha=ghostOpacity },
-            "Reference" to { ghost.alpha=1f })
+        row("Done" to exit,"Saved frames" to ::library,"Save this view" to { request("lock") })
+        row("Live view" to { ghost.alpha=0f }, "Blend" to { ghost.alpha=ghostOpacity },
+            "Saved frame" to { ghost.alpha=1f })
         panel.addView(opacity)
         panel.addView(CheckBox(activity).apply {
-            text="Haptic when aligned"
+            text="Vibrate when aligned"
             setTextColor(Color.LTGRAY)
             setOnCheckedChangeListener { _, enabled -> vibrateOnMatch=enabled }
         })
-        row("Mark subject" to ::markSubject, (if(cleanShutter==null) "Save analysis image" else "Shutter") to {
+        val stillAction = (if(cleanShutter==null) "Save a still" else "Take photo") to {
             if(cleanShutter==null) request("save") else cleanShutter.invoke()
-        })
+        }
+        if (activity.experience() == Experience.PRO) row("Mark subject" to ::markSubject, stillAction)
+        else row(stillAction)
     }
     fun show() {
         if(active) return
@@ -239,15 +243,21 @@ internal class RecreatePanel(
                                         filtered.score!=null -> 0xffffba32.toInt()
                                         else -> Color.LTGRAY
                                     })
-                                    status.text=listOfNotNull(filtered.mode,
-                                        filtered.score?.let { "Match $it% · ${filtered.confidence} confidence" },
-                                        filtered.instruction,
-                                        frame.spatial?.let { "Tracking · ${it.tracking.name.lowercase()}" },
-                                        visual?.let { "${it.inliers}/${it.matches} verified feature matches" },
-                                        if(reference.subject!=null) if(subject!=null) "Marked region measured" else "Marked region unverified" else null,
-                                        if(line!=null) if(line>=0) "Saved action line · legal side" else "Saved action line · crossed" else null,
-                                        if(spatial==null) "Spatial tracking unavailable for this reference" else null
-                                    ).joinToString("\n")
+                                    status.text = if (activity.experience() == Experience.PRO) {
+                                        listOfNotNull(filtered.mode,
+                                            filtered.score?.let { "Match $it% · ${filtered.confidence} confidence" },
+                                            filtered.instruction,
+                                            frame.spatial?.let { "Tracking · ${it.tracking.name.lowercase()}" },
+                                            visual?.let { "${it.inliers}/${it.matches} verified feature matches" },
+                                            if(reference.subject!=null) if(subject!=null) "Marked region measured" else "Marked region unverified" else null,
+                                            if(line!=null) if(line>=0) "Saved action line · legal side" else "Saved action line · crossed" else null,
+                                            if(spatial==null) "Spatial tracking unavailable for this reference" else null
+                                        ).joinToString("\n")
+                                    } else when {
+                                        filtered.withinTolerance -> "This view is close to your saved frame."
+                                        filtered.score != null -> filtered.instruction ?: "Move slowly until the saved frame lines up."
+                                        else -> "Alignment not verified yet. Hold steady and try again."
+                                    }
                                 }
                             }
                         }
@@ -285,7 +295,7 @@ internal class RecreatePanel(
         val wrapper=FrameLayout(activity).apply {
             addView(selection,FrameLayout.LayoutParams(-1,(activity.resources.displayMetrics.heightPixels*0.45).toInt()))
         }
-        AlertDialog.Builder(activity).setTitle("Drag around the subject").setView(wrapper)
+        AlertDialog.Builder(activity).setTitle("Mark the subject").setView(wrapper)
             .setPositiveButton("Save region") { _,_->
                 val region=selection.region
                 if(region==null || !region.valid()) status.text="Select a region at least 10% of image width and height"
@@ -296,8 +306,8 @@ internal class RecreatePanel(
     }
     private fun library() {
         val entries=store.list()
-        if(entries.isEmpty()) { status.text="No saved references. Tap Lock Frame."; return }
-        AlertDialog.Builder(activity).setTitle("Saved references").setItems(entries.map { it.name }.toTypedArray()) { _, index ->
+        if(entries.isEmpty()) { status.text="No saved frames yet. Save the current view to start."; return }
+        AlertDialog.Builder(activity).setTitle("Saved frames").setItems(entries.map { it.name }.toTypedArray()) { _, index ->
             val item=entries[index]
             AlertDialog.Builder(activity).setTitle(item.name).setItems(arrayOf("Open","Rename","Delete")) { _, action ->
                 when(action) {
@@ -312,7 +322,7 @@ internal class RecreatePanel(
                     2 -> AlertDialog.Builder(activity).setMessage("Delete this saved reference?")
                         .setPositiveButton("Delete") { _,_-> runCatching { store.delete(item.id) }.onSuccess {
                             if(selected?.id==item.id) { selected=null; descriptors=emptyList(); ghost.visibility=View.GONE
-                                thumbnail.setImageDrawable(null); title.text="RECREATE · Frame Memory"; status.text="Reference deleted" }
+                                thumbnail.setImageDrawable(null); title.text="Frame Memory"; status.text="Saved frame removed" }
                         }.onFailure { status.text="Delete failed" } }.setNegativeButton("Cancel",null).show()
                 }
             }.show()

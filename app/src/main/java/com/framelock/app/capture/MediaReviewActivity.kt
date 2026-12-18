@@ -39,13 +39,13 @@ class MediaReviewActivity : ComponentActivity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         val root = cameraRoot()
-        title = root.caption("REVIEW    /    On this phone")
-        viewer = FrameLayout(this)
+        title = root.caption("Your captures")
+        viewer = FrameLayout(this).apply { setBackgroundColor(com.framelock.app.FrameLockStyle.background) }
         root.addView(viewer, LinearLayout.LayoutParams(-1, 0, 1f))
-        status = root.caption("Clean capture · AR and continuity were not measured")
+        status = root.caption("Saved on this phone")
         val controls = LinearLayout(this)
         root.addView(controls)
-        older = controls.control("Older") { show(index + 1) }
+        older = controls.control("Previous") { show(index + 1) }
         play = controls.control("Play") {
             video?.let {
                 if (it.isPlaying) {
@@ -57,11 +57,11 @@ class MediaReviewActivity : ComponentActivity() {
                 }
             }
         }
-        newer = controls.control("Newer") { show(index - 1) }
+        newer = controls.control("Next") { show(index - 1) }
         val actions = LinearLayout(this)
         root.addView(actions)
-        actions.control("Retake") { finish() }
-        actions.control("Done") { finish() }
+        actions.control("Try again") { finish() }
+        actions.control("Keep shot") { finish() }
         lifecycleScope.launch {
             files = withContext(Dispatchers.IO) {
                 captureFolder().listFiles().orEmpty().filter { it.extension in setOf("jpg", "mp4") }
@@ -87,7 +87,7 @@ class MediaReviewActivity : ComponentActivity() {
         }
         val date = DateFormat.getDateTimeInstance().format(Date(file.lastModified()))
         title.text = "${index + 1} / ${files.size}    ·    $date"
-        status.text = "Saved locally · No AR measurements"
+        status.text = "Saved on this phone · No coaching feedback was collected."
         if (file.extension == "mp4") {
             val player = VideoView(this)
             video = player
@@ -96,7 +96,7 @@ class MediaReviewActivity : ComponentActivity() {
             player.setOnPreparedListener {
                 if (generation == token) {
                     play.visibility = View.VISIBLE
-                    status.text = "${it.duration / 1000.0} s   ·   Saved locally   ·   No AR measurements"
+                    status.text = "${it.duration / 1000.0} s  ·  Saved on this phone · No coaching feedback was collected."
                     player.seekTo(1)
                 }
             }
