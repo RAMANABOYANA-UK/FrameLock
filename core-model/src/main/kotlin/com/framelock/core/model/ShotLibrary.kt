@@ -23,11 +23,25 @@ data class ShotType(
 )
 
 object ShotLibrary {
-    private val byId: Map<String, ShotType> by lazy {
+    @Volatile private var suppliedIndex: Map<String, ShotType>? = null
+    private val byId get() = suppliedIndex ?: classpathIndex
+
+    private val classpathIndex: Map<String, ShotType> by lazy {
         val stream = checkNotNull(ShotLibrary::class.java.getResourceAsStream("/shot_library.json")) {
             "Missing shot_library.json"
         }
-        val entries = stream.bufferedReader().use { Json.decodeFromString<List<ShotType>>(it.readText()) }
+        stream.bufferedReader().use { parseIndex(it.readText()) }
+    }
+
+    /** Validate the supplied library and use it for subsequent load() and ID lookups. */
+    fun fromJson(json: String): List<ShotType> {
+        val index = parseIndex(json)
+        suppliedIndex = index
+        return index.values.toList()
+    }
+
+    private fun parseIndex(json: String): Map<String, ShotType> {
+        val entries = Json.decodeFromString<List<ShotType>>(json)
         val index = entries.associateBy { it.id }
         require(index.size == entries.size) { "Duplicate shot type ID" }
         for (entry in entries) {
@@ -38,7 +52,7 @@ object ShotLibrary {
                 "Only live entries should specify sensor rules: ${entry.id}"
             }
         }
-        index
+        return index
     }
 
     fun load(): List<ShotType> = byId.values.toList()

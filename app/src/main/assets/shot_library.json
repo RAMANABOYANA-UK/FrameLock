@@ -1,0 +1,2240 @@
+[
+  {
+    "id": "extreme_wide",
+    "name": "Extreme wide",
+    "category": "SIZE",
+    "description": "A small figure gives a vast landscape a sense of scale.",
+    "howToShoot": [
+      "Find a distant viewpoint",
+      "Place the figure against a clear patch of ground",
+      "Leave the surrounding terrain visible"
+    ],
+    "guidanceLevel": "FRAMING_GUIDE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Extreme wide",
+      "shotTypeId": "extreme_wide",
+      "shotSize": "EXTREME_WIDE",
+      "angle": "EYE_LEVEL",
+      "subject": "BOTH",
+      "subjectName": "Both",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "CENTER",
+      "expectedEyeline": "CENTER",
+      "movement": "STATIC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "wide",
+    "name": "Wide shot",
+    "category": "SIZE",
+    "description": "A wide view shows the full subject in relation to the setting.",
+    "howToShoot": [
+      "Frame the subject from head to toe",
+      "Include the nearest landmark",
+      "Leave room for the next move"
+    ],
+    "guidanceLevel": "FRAMING_GUIDE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Wide shot",
+      "shotTypeId": "wide",
+      "shotSize": "WIDE",
+      "angle": "EYE_LEVEL",
+      "subject": "BOTH",
+      "subjectName": "Both",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "CENTER",
+      "expectedEyeline": "CENTER",
+      "movement": "STATIC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "full",
+    "name": "Full shot",
+    "category": "SIZE",
+    "description": "The entire body fills most of the frame while the feet remain visible.",
+    "howToShoot": [
+      "Start with the feet inside the frame",
+      "Raise the top edge just above the head",
+      "Check the reach of both hands"
+    ],
+    "guidanceLevel": "FRAMING_GUIDE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Full shot",
+      "shotTypeId": "full",
+      "shotSize": "WIDE",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "STATIC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "medium_wide",
+    "name": "Medium wide",
+    "category": "SIZE",
+    "description": "A knee-up view keeps body language and nearby objects readable together.",
+    "howToShoot": [
+      "Set the lower edge above the knees",
+      "Include the hands at rest",
+      "Rehearse the broadest gesture"
+    ],
+    "guidanceLevel": "FRAMING_GUIDE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Medium wide",
+      "shotTypeId": "medium_wide",
+      "shotSize": "MEDIUM_WIDE",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "STATIC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "cowboy",
+    "name": "Cowboy shot",
+    "category": "SIZE",
+    "description": "A mid-thigh crop draws attention to the hands and waist.",
+    "howToShoot": [
+      "Face the subject at a slight angle",
+      "Place the bottom edge below the pockets",
+      "Keep both elbows clear"
+    ],
+    "guidanceLevel": "FRAMING_GUIDE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Cowboy shot",
+      "shotTypeId": "cowboy",
+      "shotSize": "MEDIUM_WIDE",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "STATIC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "medium",
+    "name": "Medium shot",
+    "category": "SIZE",
+    "description": "A waist-up frame balances expression with gestures.",
+    "howToShoot": [
+      "Choose a waist-level crop",
+      "Leave space toward the gaze",
+      "Check that moving hands stay visible"
+    ],
+    "guidanceLevel": "FRAMING_GUIDE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Medium shot",
+      "shotTypeId": "medium",
+      "shotSize": "MEDIUM",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "STATIC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "medium_close_up",
+    "name": "Medium close-up",
+    "category": "SIZE",
+    "description": "A chest-up portrait gives the face prominence while retaining the shoulders.",
+    "howToShoot": [
+      "Set the bottom edge near the chest",
+      "Leave a narrow band of headroom",
+      "Focus on the nearer eye"
+    ],
+    "guidanceLevel": "FRAMING_GUIDE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Medium close-up",
+      "shotTypeId": "medium_close_up",
+      "shotSize": "MEDIUM_CLOSE_UP",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "STATIC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "close_up",
+    "name": "Close-up",
+    "category": "SIZE",
+    "description": "A face fills the frame so a small change in expression carries the scene.",
+    "howToShoot": [
+      "Choose the eye that holds attention",
+      "Frame from chin to forehead",
+      "Wait for the expression to settle"
+    ],
+    "guidanceLevel": "FRAMING_GUIDE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Close-up",
+      "shotTypeId": "close_up",
+      "shotSize": "CLOSE_UP",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "STATIC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "extreme_close_up",
+    "name": "Extreme close-up",
+    "category": "SIZE",
+    "description": "A single feature such as an eye fills the picture.",
+    "howToShoot": [
+      "Pick one detail",
+      "Move within the lens focus range",
+      "Check sharpness at full magnification"
+    ],
+    "guidanceLevel": "FRAMING_GUIDE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Extreme close-up",
+      "shotTypeId": "extreme_close_up",
+      "shotSize": "CLOSE_UP",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "STATIC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "over_the_shoulder",
+    "name": "Over-the-shoulder",
+    "category": "SIZE",
+    "description": "A foreground shoulder connects the speaker to the listener while live guidance checks only the dialogue line.",
+    "howToShoot": [
+      "Mark both speakers",
+      "Lock the master side",
+      "Frame the far face past the near shoulder",
+      "Keep the camera on the locked side"
+    ],
+    "guidanceLevel": "LIVE",
+    "rules": [
+      "line"
+    ],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Over-the-shoulder",
+      "shotTypeId": "over_the_shoulder",
+      "shotSize": "OVER_THE_SHOULDER",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "STATIC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "insert",
+    "name": "Insert",
+    "category": "SIZE",
+    "description": "A small object fills the frame to reveal a story detail.",
+    "howToShoot": [
+      "Choose the detail the audience needs",
+      "Remove glare from its surface",
+      "Match the hand position from the wider view"
+    ],
+    "guidanceLevel": "FRAMING_GUIDE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Insert",
+      "shotTypeId": "insert",
+      "shotSize": "CLOSE_UP",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "STATIC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "environmental_portrait",
+    "name": "Environmental portrait",
+    "category": "SIZE",
+    "description": "A portrait includes clues about the subject’s surroundings.",
+    "howToShoot": [
+      "Choose a meaningful location",
+      "Separate the face from busy shapes",
+      "Include one object that explains the setting"
+    ],
+    "guidanceLevel": "FRAMING_GUIDE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Environmental portrait",
+      "shotTypeId": "environmental_portrait",
+      "shotSize": "MEDIUM_WIDE",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "STATIC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "eye_level",
+    "name": "Eye level",
+    "category": "ANGLE",
+    "description": "The lens meets the subject at eye height for a direct view.",
+    "howToShoot": [
+      "Match the subject’s eye height",
+      "Keep the phone level",
+      "Check the gaze against the lens"
+    ],
+    "guidanceLevel": "FRAMING_GUIDE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Eye level",
+      "shotTypeId": "eye_level",
+      "shotSize": "MEDIUM",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "STATIC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "high_angle",
+    "name": "High angle",
+    "category": "ANGLE",
+    "description": "A downward view reveals ground around the subject and live guidance measures lens pitch.",
+    "howToShoot": [
+      "Choose a view above the subject",
+      "Aim down about thirty degrees",
+      "Check the top of the head remains visible"
+    ],
+    "guidanceLevel": "LIVE",
+    "rules": [
+      "pitch"
+    ],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "High angle",
+      "shotTypeId": "high_angle",
+      "shotSize": "MEDIUM",
+      "angle": "HIGH_ANGLE",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "STATIC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": -0.5235987755982988,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "low_angle",
+    "name": "Low angle",
+    "category": "ANGLE",
+    "description": "An upward view emphasizes height and live guidance measures lens pitch.",
+    "howToShoot": [
+      "Lower the phone below the subject",
+      "Aim up about thirty degrees",
+      "Clear distractions above the head"
+    ],
+    "guidanceLevel": "LIVE",
+    "rules": [
+      "pitch"
+    ],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Low angle",
+      "shotTypeId": "low_angle",
+      "shotSize": "MEDIUM",
+      "angle": "LOW_ANGLE",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "STATIC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": 0.5235987755982988,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "birds_eye",
+    "name": "Bird’s-eye view",
+    "category": "ANGLE",
+    "description": "A nearly vertical downward view turns a scene into a pattern of shapes.",
+    "howToShoot": [
+      "Arrange the scene on a flat surface",
+      "Point the lens straight down",
+      "Align the frame edges with the layout"
+    ],
+    "guidanceLevel": "LIVE",
+    "rules": [
+      "pitch"
+    ],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Bird’s-eye view",
+      "shotTypeId": "birds_eye",
+      "shotSize": "MEDIUM",
+      "angle": "HIGH_ANGLE",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "STATIC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": -1.5707963267948966,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "dutch",
+    "name": "Dutch angle",
+    "category": "ANGLE",
+    "description": "A slanted horizon creates deliberate visual imbalance.",
+    "howToShoot": [
+      "Pick a strong horizontal edge",
+      "Roll the phone until the diagonal is clear",
+      "Keep the tilt consistent between cuts"
+    ],
+    "guidanceLevel": "FRAMING_GUIDE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Dutch angle",
+      "shotTypeId": "dutch",
+      "shotSize": "MEDIUM",
+      "angle": "DUTCH",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "STATIC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "ground_level",
+    "name": "Ground level",
+    "category": "ANGLE",
+    "description": "A low viewpoint makes foreground textures prominent.",
+    "howToShoot": [
+      "Select a textured foreground",
+      "Bring the lens close to the ground",
+      "Focus on the subject beyond it"
+    ],
+    "guidanceLevel": "FRAMING_GUIDE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Ground level",
+      "shotTypeId": "ground_level",
+      "shotSize": "MEDIUM",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "STATIC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "worm_eye",
+    "name": "Worm’s-eye view",
+    "category": "ANGLE",
+    "description": "Looking nearly straight up makes vertical shapes converge overhead.",
+    "howToShoot": [
+      "Choose a tall subject",
+      "Point upward along its length",
+      "Place the convergence inside the frame"
+    ],
+    "guidanceLevel": "FRAMING_GUIDE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Worm’s-eye view",
+      "shotTypeId": "worm_eye",
+      "shotSize": "MEDIUM",
+      "angle": "LOW_ANGLE",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "STATIC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "profile",
+    "name": "Profile",
+    "category": "ANGLE",
+    "description": "A side view isolates the outline of the face.",
+    "howToShoot": [
+      "Turn the subject sideways",
+      "Separate the nose from the background",
+      "Leave space in front of the gaze"
+    ],
+    "guidanceLevel": "FRAMING_GUIDE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Profile",
+      "shotTypeId": "profile",
+      "shotSize": "MEDIUM",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "STATIC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "three_quarter",
+    "name": "Three-quarter view",
+    "category": "ANGLE",
+    "description": "An oblique portrait shows both eyes and one side of the face.",
+    "howToShoot": [
+      "Turn the shoulders away slightly",
+      "Bring the face back toward the lens",
+      "Keep the far eye visible"
+    ],
+    "guidanceLevel": "FRAMING_GUIDE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Three-quarter view",
+      "shotTypeId": "three_quarter",
+      "shotSize": "MEDIUM",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "STATIC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "rear_view",
+    "name": "Rear view",
+    "category": "ANGLE",
+    "description": "A view from behind shares the subject’s direction of attention.",
+    "howToShoot": [
+      "Stand behind the subject",
+      "Show the destination beyond them",
+      "Separate the head from the horizon"
+    ],
+    "guidanceLevel": "FRAMING_GUIDE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Rear view",
+      "shotTypeId": "rear_view",
+      "shotSize": "MEDIUM",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "STATIC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "single",
+    "name": "Single",
+    "category": "FRAMING",
+    "description": "One person occupies the frame without another performer sharing the image.",
+    "howToShoot": [
+      "Choose the primary face",
+      "Trim distractions at the edges",
+      "Leave room toward the gaze"
+    ],
+    "guidanceLevel": "FRAMING_GUIDE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Single",
+      "shotTypeId": "single",
+      "shotSize": "MEDIUM",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "STATIC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "two_shot",
+    "name": "Two-shot",
+    "category": "FRAMING",
+    "description": "Two people share the frame and the live check tracks the camera side of their axis.",
+    "howToShoot": [
+      "Place both actor marks",
+      "Lock the master from a clear side",
+      "Balance both faces inside the frame"
+    ],
+    "guidanceLevel": "LIVE",
+    "rules": [
+      "line"
+    ],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Two-shot",
+      "shotTypeId": "two_shot",
+      "shotSize": "MEDIUM",
+      "angle": "EYE_LEVEL",
+      "subject": "BOTH",
+      "subjectName": "Both",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "CENTER",
+      "expectedEyeline": "CENTER",
+      "movement": "STATIC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "group",
+    "name": "Group shot",
+    "category": "FRAMING",
+    "description": "A group portrait shows the relationship between several people.",
+    "howToShoot": [
+      "Arrange faces at varied heights",
+      "Check for hidden eyes",
+      "Leave space around the outside figures"
+    ],
+    "guidanceLevel": "FRAMING_GUIDE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Group shot",
+      "shotTypeId": "group",
+      "shotSize": "WIDE",
+      "angle": "EYE_LEVEL",
+      "subject": "BOTH",
+      "subjectName": "Both",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "CENTER",
+      "expectedEyeline": "CENTER",
+      "movement": "STATIC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "pov",
+    "name": "Point of view",
+    "category": "FRAMING",
+    "description": "The camera adopts the view a character would see.",
+    "howToShoot": [
+      "Match the character’s eye height",
+      "Aim toward their point of attention",
+      "Match the preceding look"
+    ],
+    "guidanceLevel": "FRAMING_GUIDE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Point of view",
+      "shotTypeId": "pov",
+      "shotSize": "MEDIUM",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "STATIC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "master",
+    "name": "Dialogue master",
+    "category": "FRAMING",
+    "description": "A shared view establishes the dialogue axis for a live side check.",
+    "howToShoot": [
+      "Mark both actors",
+      "Frame the full interaction",
+      "Lock the camera side before coverage"
+    ],
+    "guidanceLevel": "LIVE",
+    "rules": [
+      "line"
+    ],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Dialogue master",
+      "shotTypeId": "master",
+      "shotSize": "WIDE",
+      "angle": "EYE_LEVEL",
+      "subject": "BOTH",
+      "subjectName": "Both",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "CENTER",
+      "expectedEyeline": "CENTER",
+      "movement": "STATIC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "reverse",
+    "name": "Reverse angle",
+    "category": "FRAMING",
+    "description": "The return view favors the opposite speaker while preserving the locked side.",
+    "howToShoot": [
+      "Start from a locked master",
+      "Move toward the other speaker’s end",
+      "Check the line before matching headroom"
+    ],
+    "guidanceLevel": "LIVE",
+    "rules": [
+      "line"
+    ],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Reverse angle",
+      "shotTypeId": "reverse",
+      "shotSize": "MEDIUM_CLOSE_UP",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_B",
+      "subjectName": "Actor B",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "RIGHT_TO_LEFT",
+      "expectedEyeline": "RIGHT_TO_LEFT",
+      "movement": "STATIC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "reaction",
+    "name": "Reaction shot",
+    "category": "FRAMING",
+    "description": "A listener’s response becomes the main action.",
+    "howToShoot": [
+      "Identify the listener",
+      "Keep the speaker outside the frame",
+      "Hold through the end of the reaction"
+    ],
+    "guidanceLevel": "FRAMING_GUIDE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Reaction shot",
+      "shotTypeId": "reaction",
+      "shotSize": "CLOSE_UP",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "STATIC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "dirty_single",
+    "name": "Dirty single",
+    "category": "FRAMING",
+    "description": "A soft fragment of another person gives a single portrait depth.",
+    "howToShoot": [
+      "Place the listener near one edge",
+      "Focus on the speaker",
+      "Keep the foreground clear of the eyes"
+    ],
+    "guidanceLevel": "FRAMING_GUIDE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Dirty single",
+      "shotTypeId": "dirty_single",
+      "shotSize": "MEDIUM_CLOSE_UP",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "STATIC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "clean_single",
+    "name": "Clean single",
+    "category": "FRAMING",
+    "description": "A portrait excludes the conversation partner entirely.",
+    "howToShoot": [
+      "Find a clear view past the partner",
+      "Match the previous eye height",
+      "Leave looking room toward the partner"
+    ],
+    "guidanceLevel": "FRAMING_GUIDE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Clean single",
+      "shotTypeId": "clean_single",
+      "shotSize": "MEDIUM_CLOSE_UP",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "STATIC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "cutaway",
+    "name": "Cutaway",
+    "category": "FRAMING",
+    "description": "A separate view of the surroundings gives the edit a visual pause.",
+    "howToShoot": [
+      "Pick a related object",
+      "Give it an uncluttered outline",
+      "Hold a steady composition"
+    ],
+    "guidanceLevel": "FRAMING_GUIDE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Cutaway",
+      "shotTypeId": "cutaway",
+      "shotSize": "MEDIUM",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "STATIC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "vertical_safe_zones",
+    "name": "Vertical safe zones",
+    "category": "FRAMING",
+    "description": "A portrait frame reserves space for captions and interface controls.",
+    "howToShoot": [
+      "Choose a vertical canvas",
+      "Keep faces away from the top and right edges",
+      "Leave the lower band free for captions",
+      "Preview the destination crop"
+    ],
+    "guidanceLevel": "FRAMING_GUIDE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Vertical safe zones",
+      "shotTypeId": "vertical_safe_zones",
+      "shotSize": "MEDIUM",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "STATIC",
+      "format": "PORTRAIT_9_16",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "square_portrait",
+    "name": "Square portrait",
+    "category": "FRAMING",
+    "description": "A square crop balances headroom and shoulder width.",
+    "howToShoot": [
+      "Select a square frame",
+      "Center the eyes horizontally",
+      "Check both shoulder edges"
+    ],
+    "guidanceLevel": "FRAMING_GUIDE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Square portrait",
+      "shotTypeId": "square_portrait",
+      "shotSize": "MEDIUM_CLOSE_UP",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "STATIC",
+      "format": "SQUARE_1_1",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "photo_4_3",
+    "name": "Four-thirds photo",
+    "category": "FRAMING",
+    "description": "A four-to-three frame gives still subjects extra vertical room.",
+    "howToShoot": [
+      "Choose the photo crop",
+      "Arrange foreground and background layers",
+      "Check all four corners"
+    ],
+    "guidanceLevel": "FRAMING_GUIDE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Four-thirds photo",
+      "shotTypeId": "photo_4_3",
+      "shotSize": "MEDIUM",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "STATIC",
+      "format": "PHOTO_4_3",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "static",
+    "name": "Static shot",
+    "category": "MOVEMENT",
+    "description": "A fixed view lets movement inside the frame draw attention while pose data measures camera drift.",
+    "howToShoot": [
+      "Choose a clear frame",
+      "Brace the phone",
+      "Compare its position with the starting mark"
+    ],
+    "guidanceLevel": "LIVE",
+    "rules": [
+      "drift"
+    ],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Static shot",
+      "shotTypeId": "static",
+      "shotSize": "MEDIUM",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "STATIC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "pan",
+    "name": "Pan",
+    "category": "MOVEMENT",
+    "description": "A horizontal turn shifts attention between two points while live guidance measures yaw change.",
+    "howToShoot": [
+      "Choose start and end frames",
+      "Turn smoothly about one point",
+      "Settle at the end frame"
+    ],
+    "guidanceLevel": "LIVE",
+    "rules": [
+      "pan"
+    ],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Pan",
+      "shotTypeId": "pan",
+      "shotSize": "MEDIUM",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "PAN",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "tilt",
+    "name": "Tilt",
+    "category": "MOVEMENT",
+    "description": "A vertical pivot reveals height while live guidance measures pitch change.",
+    "howToShoot": [
+      "Frame one end of the subject",
+      "Pivot upward or downward",
+      "Hold the final view"
+    ],
+    "guidanceLevel": "LIVE",
+    "rules": [
+      "tilt"
+    ],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Tilt",
+      "shotTypeId": "tilt",
+      "shotSize": "MEDIUM",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "TILT",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "dolly",
+    "name": "Dolly",
+    "category": "MOVEMENT",
+    "description": "Moving the camera through space changes perspective while live guidance measures travel along the starting heading.",
+    "howToShoot": [
+      "Choose a straight route",
+      "Face along the route",
+      "Move at a steady pace"
+    ],
+    "guidanceLevel": "LIVE",
+    "rules": [
+      "dolly"
+    ],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Dolly",
+      "shotTypeId": "dolly",
+      "shotSize": "MEDIUM",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "DOLLY_IN",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "dolly_in",
+    "name": "Dolly in",
+    "category": "MOVEMENT",
+    "description": "Forward camera travel brings distant layers apart in the frame.",
+    "howToShoot": [
+      "Choose a foreground edge",
+      "Aim down the travel direction",
+      "Advance without changing zoom"
+    ],
+    "guidanceLevel": "LIVE",
+    "rules": [
+      "dolly"
+    ],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Dolly in",
+      "shotTypeId": "dolly_in",
+      "shotSize": "MEDIUM",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "DOLLY_IN",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "dolly_out",
+    "name": "Dolly out",
+    "category": "MOVEMENT",
+    "description": "Backward camera travel reveals surroundings beyond the starting frame.",
+    "howToShoot": [
+      "Plan a clear route",
+      "Frame the initial detail",
+      "Retreat along the viewing axis"
+    ],
+    "guidanceLevel": "LIVE",
+    "rules": [
+      "dolly"
+    ],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Dolly out",
+      "shotTypeId": "dolly_out",
+      "shotSize": "MEDIUM",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "DOLLY_OUT",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "tracking",
+    "name": "Tracking shot",
+    "category": "MOVEMENT",
+    "description": "The camera travels with a moving subject to maintain a chosen composition.",
+    "howToShoot": [
+      "Rehearse the route together",
+      "Match the subject’s pace",
+      "Keep the subject aligned with the frame guide"
+    ],
+    "guidanceLevel": "FRAMING_GUIDE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Tracking shot",
+      "shotTypeId": "tracking",
+      "shotSize": "MEDIUM",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "TRACKING",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "arc",
+    "name": "Arc shot",
+    "category": "MOVEMENT",
+    "description": "A curved camera move changes the viewing angle around a marked subject.",
+    "howToShoot": [
+      "Mark a stationary subject",
+      "Choose a starting radius",
+      "Travel around the mark while keeping it in view"
+    ],
+    "guidanceLevel": "LIVE",
+    "rules": [
+      "arc"
+    ],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Arc shot",
+      "shotTypeId": "arc",
+      "shotSize": "MEDIUM",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "ARC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "push_in",
+    "name": "Push-in",
+    "category": "MOVEMENT",
+    "description": "A gradual approach focuses attention on a detail or expression.",
+    "howToShoot": [
+      "Choose an endpoint",
+      "Start with a wider view",
+      "Advance along the original heading"
+    ],
+    "guidanceLevel": "LIVE",
+    "rules": [
+      "dolly"
+    ],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Push-in",
+      "shotTypeId": "push_in",
+      "shotSize": "MEDIUM",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "DOLLY_IN",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "pull_out",
+    "name": "Pull-out",
+    "category": "MOVEMENT",
+    "description": "A retreat changes a private detail into a wider view of the scene.",
+    "howToShoot": [
+      "Begin on a detail",
+      "Keep the lens direction steady",
+      "Move back until the setting appears"
+    ],
+    "guidanceLevel": "LIVE",
+    "rules": [
+      "dolly"
+    ],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Pull-out",
+      "shotTypeId": "pull_out",
+      "shotSize": "MEDIUM",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "DOLLY_OUT",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "pedestal",
+    "name": "Pedestal",
+    "category": "MOVEMENT",
+    "description": "A vertical camera move changes lens height while the viewing angle stays steady.",
+    "howToShoot": [
+      "Choose two lens heights",
+      "Raise the phone smoothly",
+      "Keep the horizon at the same tilt"
+    ],
+    "guidanceLevel": "LIVE",
+    "rules": [
+      "pedestal"
+    ],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Pedestal",
+      "shotTypeId": "pedestal",
+      "shotSize": "MEDIUM",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "PEDESTAL",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "handheld",
+    "name": "Handheld",
+    "category": "MOVEMENT",
+    "description": "An unsupported camera follows the operator’s body motion.",
+    "howToShoot": [
+      "Brace both elbows",
+      "Practice a short move",
+      "Review the result for distracting bumps"
+    ],
+    "guidanceLevel": "REFERENCE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Handheld",
+      "shotTypeId": "handheld",
+      "shotSize": "MEDIUM",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "HANDHELD",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "whip_pan",
+    "name": "Whip pan",
+    "category": "MOVEMENT",
+    "description": "A fast sideways pivot links two views with a streak of motion blur.",
+    "howToShoot": [
+      "Pick two clear endpoints",
+      "Rehearse the stop",
+      "Sweep quickly and settle"
+    ],
+    "guidanceLevel": "REFERENCE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Whip pan",
+      "shotTypeId": "whip_pan",
+      "shotSize": "MEDIUM",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "PAN",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "zoom",
+    "name": "Zoom",
+    "category": "MOVEMENT",
+    "description": "Changing the lens setting alters the field of view from one position.",
+    "howToShoot": [
+      "Choose the final crop",
+      "Hold the camera still",
+      "Change magnification smoothly"
+    ],
+    "guidanceLevel": "REFERENCE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Zoom",
+      "shotTypeId": "zoom",
+      "shotSize": "MEDIUM",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "ZOOM",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "truck",
+    "name": "Lateral truck",
+    "category": "MOVEMENT",
+    "description": "A sideways move separates foreground and background by parallax.",
+    "howToShoot": [
+      "Pick a nearby foreground object",
+      "Face across the route",
+      "Slide sideways while holding direction"
+    ],
+    "guidanceLevel": "REFERENCE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Lateral truck",
+      "shotTypeId": "truck",
+      "shotSize": "MEDIUM",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "TRACKING",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "thirds",
+    "name": "Rule of thirds",
+    "category": "COMPOSITION",
+    "description": "A three-by-three grid gives the subject an off-center anchor.",
+    "howToShoot": [
+      "Choose a grid intersection",
+      "Align the main detail with it",
+      "Place the horizon on a horizontal third"
+    ],
+    "guidanceLevel": "FRAMING_GUIDE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Rule of thirds",
+      "shotTypeId": "thirds",
+      "shotSize": "MEDIUM",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "STATIC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "centered",
+    "name": "Centered composition",
+    "category": "COMPOSITION",
+    "description": "A central subject creates a direct visual focus.",
+    "howToShoot": [
+      "Locate the visual center of the subject",
+      "Match it to the frame center",
+      "Compare the margins"
+    ],
+    "guidanceLevel": "FRAMING_GUIDE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Centered composition",
+      "shotTypeId": "centered",
+      "shotSize": "MEDIUM",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "STATIC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "symmetry",
+    "name": "Symmetry",
+    "category": "COMPOSITION",
+    "description": "Matching forms balance each other across a central axis.",
+    "howToShoot": [
+      "Find a natural dividing line",
+      "Align it with the frame center",
+      "Compare corresponding edges"
+    ],
+    "guidanceLevel": "FRAMING_GUIDE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Symmetry",
+      "shotTypeId": "symmetry",
+      "shotSize": "MEDIUM",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "STATIC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "leading_lines",
+    "name": "Leading lines",
+    "category": "COMPOSITION",
+    "description": "Visible edges guide the eye toward the subject.",
+    "howToShoot": [
+      "Find converging edges",
+      "Change viewpoint to aim them",
+      "Place the subject near their meeting point"
+    ],
+    "guidanceLevel": "FRAMING_GUIDE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Leading lines",
+      "shotTypeId": "leading_lines",
+      "shotSize": "MEDIUM",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "STATIC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "negative_space",
+    "name": "Negative space",
+    "category": "COMPOSITION",
+    "description": "A quiet area of the frame isolates the subject.",
+    "howToShoot": [
+      "Choose a simple background",
+      "Move the subject to one side",
+      "Remove bright details from the open area"
+    ],
+    "guidanceLevel": "FRAMING_GUIDE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Negative space",
+      "shotTypeId": "negative_space",
+      "shotSize": "MEDIUM",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "STATIC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "frame_within_frame",
+    "name": "Frame within a frame",
+    "category": "COMPOSITION",
+    "description": "An opening surrounds the subject with a second border.",
+    "howToShoot": [
+      "Find a doorway or gap",
+      "Align the subject inside it",
+      "Check that edges clear the face"
+    ],
+    "guidanceLevel": "FRAMING_GUIDE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Frame within a frame",
+      "shotTypeId": "frame_within_frame",
+      "shotSize": "MEDIUM",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "STATIC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "golden_ratio",
+    "name": "Golden ratio",
+    "category": "COMPOSITION",
+    "description": "A split near thirty-eight percent of the frame creates an asymmetric balance.",
+    "howToShoot": [
+      "Choose a dominant detail",
+      "Place it near the tighter grid intersection",
+      "Balance the larger region with quieter shapes"
+    ],
+    "guidanceLevel": "FRAMING_GUIDE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Golden ratio",
+      "shotTypeId": "golden_ratio",
+      "shotSize": "MEDIUM",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "STATIC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "diagonal",
+    "name": "Diagonal composition",
+    "category": "COMPOSITION",
+    "description": "A sloping element carries attention across the image.",
+    "howToShoot": [
+      "Choose a strong edge",
+      "Align it between opposite corners",
+      "Place the subject along the slope"
+    ],
+    "guidanceLevel": "FRAMING_GUIDE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Diagonal composition",
+      "shotTypeId": "diagonal",
+      "shotSize": "MEDIUM",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "STATIC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "layers",
+    "name": "Layered depth",
+    "category": "COMPOSITION",
+    "description": "Distinct foreground and background planes give a flat picture depth.",
+    "howToShoot": [
+      "Choose three distances",
+      "Separate overlapping outlines",
+      "Focus on the main layer"
+    ],
+    "guidanceLevel": "FRAMING_GUIDE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Layered depth",
+      "shotTypeId": "layers",
+      "shotSize": "MEDIUM",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "STATIC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "headroom",
+    "name": "Headroom",
+    "category": "COMPOSITION",
+    "description": "The space above a face affects how tightly a portrait feels framed.",
+    "howToShoot": [
+      "Set the eye line",
+      "Adjust the gap above the head",
+      "Match that gap across related portraits"
+    ],
+    "guidanceLevel": "FRAMING_GUIDE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Headroom",
+      "shotTypeId": "headroom",
+      "shotSize": "MEDIUM",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "STATIC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "lead_room",
+    "name": "Lead room",
+    "category": "COMPOSITION",
+    "description": "Open space in front of a moving subject suggests its destination.",
+    "howToShoot": [
+      "Identify the travel direction",
+      "Place the subject behind center",
+      "Reserve the forward region"
+    ],
+    "guidanceLevel": "FRAMING_GUIDE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Lead room",
+      "shotTypeId": "lead_room",
+      "shotSize": "MEDIUM",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "STATIC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "horizon",
+    "name": "Horizon placement",
+    "category": "COMPOSITION",
+    "description": "A deliberate horizon height controls the balance of sky and ground.",
+    "howToShoot": [
+      "Choose the stronger region",
+      "Place the horizon near the opposite third",
+      "Check the edges for tilt"
+    ],
+    "guidanceLevel": "FRAMING_GUIDE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Horizon placement",
+      "shotTypeId": "horizon",
+      "shotSize": "MEDIUM",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "STATIC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "dolly_zoom",
+    "name": "Dolly zoom",
+    "category": "SPECIAL",
+    "description": "Opposing camera travel and zoom change background perspective while subject size appears steady.",
+    "howToShoot": [
+      "Mark two camera positions",
+      "Match subject size at both ends with zoom",
+      "Rehearse the two changes together"
+    ],
+    "guidanceLevel": "REFERENCE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Dolly zoom",
+      "shotTypeId": "dolly_zoom",
+      "shotSize": "MEDIUM",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "ZOOM",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "drone_orbit",
+    "name": "Drone orbit",
+    "category": "SPECIAL",
+    "description": "An aerial circle reveals the setting around a central landmark.",
+    "howToShoot": [
+      "Choose a visual center",
+      "Plan the orbit radius and altitude",
+      "Preview the path in the flight controller"
+    ],
+    "guidanceLevel": "REFERENCE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Drone orbit",
+      "shotTypeId": "drone_orbit",
+      "shotSize": "EXTREME_WIDE",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "ARC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "time_lapse",
+    "name": "Time-lapse",
+    "category": "SPECIAL",
+    "description": "Spaced captures condense a long change into a short sequence.",
+    "howToShoot": [
+      "Choose a scene with gradual motion",
+      "Fix the camera position",
+      "Set a capture interval",
+      "Review the assembled sequence"
+    ],
+    "guidanceLevel": "REFERENCE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Time-lapse",
+      "shotTypeId": "time_lapse",
+      "shotSize": "MEDIUM",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "STATIC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "slow_motion",
+    "name": "Slow motion",
+    "category": "SPECIAL",
+    "description": "A high capture rate stretches brief movement during playback.",
+    "howToShoot": [
+      "Choose a supported high frame rate",
+      "Provide enough light",
+      "Play the clip at a lower rate"
+    ],
+    "guidanceLevel": "REFERENCE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Slow motion",
+      "shotTypeId": "slow_motion",
+      "shotSize": "MEDIUM",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "STATIC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "long_exposure",
+    "name": "Long exposure",
+    "category": "SPECIAL",
+    "description": "A prolonged exposure records moving objects as trails or soft textures.",
+    "howToShoot": [
+      "Stabilize the phone",
+      "Select a longer exposure if available",
+      "Compare trail length across exposures"
+    ],
+    "guidanceLevel": "REFERENCE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Long exposure",
+      "shotTypeId": "long_exposure",
+      "shotSize": "MEDIUM",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "STATIC",
+      "format": "PHOTO_4_3",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "rack_focus",
+    "name": "Rack focus",
+    "category": "SPECIAL",
+    "description": "A shift in focus moves attention between subjects at different depths.",
+    "howToShoot": [
+      "Arrange two focal planes",
+      "Set focus on the first detail",
+      "Transfer focus to the second"
+    ],
+    "guidanceLevel": "REFERENCE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Rack focus",
+      "shotTypeId": "rack_focus",
+      "shotSize": "MEDIUM",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "STATIC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "macro",
+    "name": "Macro",
+    "category": "SPECIAL",
+    "description": "Close focusing reveals small surface details at high magnification.",
+    "howToShoot": [
+      "Choose a lens that focuses close",
+      "Light the surface from the side",
+      "Adjust distance until the texture resolves"
+    ],
+    "guidanceLevel": "REFERENCE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Macro",
+      "shotTypeId": "macro",
+      "shotSize": "CLOSE_UP",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "STATIC",
+      "format": "PHOTO_4_3",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "silhouette",
+    "name": "Silhouette",
+    "category": "SPECIAL",
+    "description": "A bright background turns a darker subject into a graphic outline.",
+    "howToShoot": [
+      "Place the subject against a bright area",
+      "Expose for the background",
+      "Separate limbs from the torso"
+    ],
+    "guidanceLevel": "REFERENCE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Silhouette",
+      "shotTypeId": "silhouette",
+      "shotSize": "MEDIUM",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "STATIC",
+      "format": "LANDSCAPE_16_9",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  },
+  {
+    "id": "panorama",
+    "name": "Panorama",
+    "category": "SPECIAL",
+    "description": "Overlapping views combine into a wider still image.",
+    "howToShoot": [
+      "Choose panorama mode",
+      "Keep the phone upright",
+      "Sweep with even overlap"
+    ],
+    "guidanceLevel": "REFERENCE",
+    "rules": [],
+    "defaults": {
+      "shotNumber": 1,
+      "title": "Panorama",
+      "shotTypeId": "panorama",
+      "shotSize": "MEDIUM",
+      "angle": "EYE_LEVEL",
+      "subject": "ACTOR_A",
+      "subjectName": "Actor A",
+      "legalSide": "RIGHT",
+      "expectedScreenDirection": "LEFT_TO_RIGHT",
+      "expectedEyeline": "LEFT_TO_RIGHT",
+      "movement": "STATIC",
+      "format": "PHOTO_4_3",
+      "targetPitchRad": null,
+      "targetDistanceM": null,
+      "targetHeightM": null,
+      "plannedPath": null
+    }
+  }
+]

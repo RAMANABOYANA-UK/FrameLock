@@ -27,7 +27,6 @@ import com.framelock.app.ar.ReplayPoseSource
 import com.framelock.app.ar.PreviewRenderer
 import com.framelock.core.continuity.ContinuityCoordinator
 import com.framelock.core.continuity.ScriptParser
-import com.framelock.core.model.ShotLibrary
 import com.framelock.core.model.Vec2
 import java.util.Locale
 
@@ -56,7 +55,7 @@ class ArActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         try {
-            val count = ShotLibrary.load().size
+            val count = AssetShotLibrary.load(assets).size
             Log.i("FrameLock", "Shot library entries: $count")
             check(count == 71) { "Expected 71 entries, found $count" }
         } catch (e: Exception) {
