@@ -6,7 +6,8 @@ import com.framelock.core.continuity.ContinuityCoordinator
 import com.framelock.core.continuity.ScriptParser
 import com.framelock.core.model.TakeReview
 
-/** Process-scoped. Keep the same AR coordinate system as the anchors across recreation. */
+/** Process-scoped. No Activity references. The paused session preserves the anchors' world
+ * frame across Activity restarts. Explicit reset or process death ends this setup. */
 internal object ShootingSession {
     val session = ArSession()
     @Volatile var coordinator = ContinuityCoordinator(ScriptParser())

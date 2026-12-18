@@ -495,10 +495,8 @@ class ArActivity : ComponentActivity() {
 
     override fun onDestroy() {
         reviewDialog?.dismiss()
-        if (isFinishing) {
-            ShootingSession.reset()
-            session.close()
-        }
+        // onPause releases the camera. Only explicit Reset discards process-owned marks.
+        content.removeCallbacks(poseTimeout)
         super.onDestroy()
     }
 }
