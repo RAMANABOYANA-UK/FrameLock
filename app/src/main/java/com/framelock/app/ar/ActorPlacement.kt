@@ -1,5 +1,8 @@
 package com.framelock.app.ar
 
+import com.framelock.app.ar.gl.FloorAnchors
+import com.framelock.app.ar.gl.FloorPoint
+
 import com.framelock.core.continuity.ActionLine
 import com.framelock.core.model.ActorSetup
 import com.framelock.core.model.SceneSetup
@@ -31,6 +34,10 @@ internal class ActorPlacement(private val publish: (ActorSetup) -> Unit) {
     var positions = ActorPositions()
         private set
 
+    @Volatile
+    var floorAnchors: FloorAnchors? = null
+        private set
+
     @Synchronized
     fun tap(x: Float, y: Float) {
         if (!published) tap = x to y
@@ -43,6 +50,7 @@ internal class ActorPlacement(private val publish: (ActorSetup) -> Unit) {
         tap = null
         published = false
         positions = ActorPositions()
+        floorAnchors = null
     }
 
     @Synchronized
@@ -58,8 +66,16 @@ internal class ActorPlacement(private val publish: (ActorSetup) -> Unit) {
         val pending = tap
         tap = null
         val hint = if (pending != null) place(frame, pending.first, pending.second) else null
-        if (anchors.isNotEmpty()) {
-            updatePositions(anchors.first().pose.translation, anchors.getOrNull(1)?.pose?.translation)
+        // Never project simulated positions or stale poses from paused anchors into the preview.
+        if (anchors.isEmpty() || frame.camera.trackingState != TrackingState.TRACKING ||
+            anchors.any { it.trackingState != TrackingState.TRACKING }) {
+            floorAnchors = null
+        } else {
+            val first = anchors.first().pose.translation
+            val second = anchors.getOrNull(1)?.pose?.translation
+            updatePositions(first, second)
+            floorAnchors = FloorAnchors(FloorPoint(groundPlane(first), first[1]),
+                second?.let { FloorPoint(groundPlane(it), it[1]) })
         }
         return hint
     }

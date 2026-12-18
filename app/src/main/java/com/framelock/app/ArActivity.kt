@@ -40,6 +40,7 @@ import com.framelock.core.continuity.LockResult
 import com.framelock.core.model.CameraPose
 import com.framelock.core.model.TrackingState
 import com.framelock.app.ar.PreviewRenderer
+import com.framelock.app.ar.gl.FloorScene
 import com.framelock.core.model.GuidanceLevel
 import com.framelock.core.model.ShotType
 import com.framelock.core.model.TakeReview
@@ -556,7 +557,14 @@ class ArActivity : ComponentActivity() {
                         }
                     }
                 },
-                onError = { runOnUiThread { showError(it) } }
+                onError = { runOnUiThread { showError(it) } },
+                floorScene = {
+                    actors.floorAnchors?.let { anchors ->
+                        val shot = coordinator.currentShot()
+                        val target = coordinator.lockedSpotForShot(shot.shotNumber)
+                        FloorScene(anchors, target, if (target != null) shot.legalSide else null)
+                    }
+                }
             ))
             preview = surface
             content.addView(surface, 0)
