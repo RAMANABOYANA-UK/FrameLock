@@ -315,16 +315,6 @@ class TakeAnalyzer(
         )
     }
 
-    private fun expectedFaceHeightRange(shotSize: ShotSize): Pair<Double, Double> = when (shotSize) {
-        ShotSize.EXTREME_WIDE -> 0.02 to 0.12
-        ShotSize.WIDE -> 0.03 to 0.18
-        ShotSize.MEDIUM_WIDE -> 0.07 to 0.24
-        ShotSize.MEDIUM -> 0.11 to 0.32
-        ShotSize.OVER_THE_SHOULDER -> 0.14 to 0.42
-        ShotSize.MEDIUM_CLOSE_UP -> 0.18 to 0.45
-        ShotSize.CLOSE_UP -> 0.28 to 0.72
-    }
-
     private fun formatDirection(direction: ScreenDirection): String = when (direction) {
         ScreenDirection.LEFT_TO_RIGHT -> "left-to-right"
         ScreenDirection.RIGHT_TO_LEFT -> "right-to-left"
@@ -365,4 +355,14 @@ class TakeAnalyzer(
             }
         }
     }
+}
+
+fun expectedFaceHeightRange(shotSize: ShotSize): Pair<Double, Double> = when (shotSize) {
+    ShotSize.EXTREME_WIDE -> 0.02 to 0.12
+    ShotSize.WIDE -> 0.03 to 0.18
+    ShotSize.MEDIUM_WIDE -> 0.07 to 0.24
+    ShotSize.MEDIUM -> 0.11 to 0.32
+    ShotSize.OVER_THE_SHOULDER -> 0.14 to 0.42
+    ShotSize.MEDIUM_CLOSE_UP -> 0.18 to 0.45
+    ShotSize.CLOSE_UP -> 0.28 to 0.72
 }

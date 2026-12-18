@@ -18,7 +18,8 @@ class LineWarningTest {
         assertEquals(LineWarning.GREEN, lineWarning(LineState.SAFE, good))
         assertEquals(LineWarning.AMBER, lineWarning(LineState.APPROACHING_LINE, good))
         assertEquals(LineWarning.RED, lineWarning(LineState.CROSSED_LINE, good))
-        for (state in listOf(null, LineState.TRACKING_LOST, LineState.AXIS_TOO_SHORT, LineState.INTENTIONAL_CROSS)) {
+        assertEquals(LineWarning.PLANNED, lineWarning(LineState.INTENTIONAL_CROSS, good))
+        for (state in listOf(null, LineState.TRACKING_LOST, LineState.AXIS_TOO_SHORT)) {
             assertEquals(LineWarning.GREY, lineWarning(state, good))
         }
         for (tracking in listOf(null, TrackingState.PAUSED, TrackingState.LOST)) {
@@ -30,7 +31,7 @@ class LineWarningTest {
     @Test fun replayFromMasterEntersRedOnce() {
         val coordinator = ContinuityCoordinator(ScriptParser())
         ActorPlacement(coordinator::setActorSetup).placeTestActors()
-        val poses = File("src/debug/assets/table_walk.csv").bufferedReader().use(::parsePoseCsv)
+        val poses = File("src/main/assets/table_walk.csv").bufferedReader().use(::parsePoseCsv)
         coordinator.onCameraPose(poses.first())
         assertTrue(coordinator.lockAllFromMaster() is LockResult.Locked)
         val transitions = mutableListOf<Pair<Long, LineWarning>>()

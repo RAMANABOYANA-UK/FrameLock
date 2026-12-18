@@ -4,39 +4,31 @@ import com.framelock.core.model.CameraPose
 import com.framelock.core.model.TrackingState
 import java.io.Reader
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlin.time.TimeSource
 
 internal class ReplayPoseSource(
     private val scope: CoroutineScope,
-    private val openCsv: () -> Reader,
-    private val onFinished: (String) -> Unit
+    private val poses: List<CameraPose>,
+    private val onFinished: () -> Unit
 ) : PoseSource {
     private var playback: Job? = null
 
     override fun start(emit: (CameraPose) -> Unit) {
         stop()
         playback = scope.launch {
-            val poses = try {
-                withContext(Dispatchers.IO) { openCsv().use(::parsePoseCsv) }
-            } catch (e: Exception) {
-                ensureActive()
-                onFinished("Replay failed: ${e.message}")
-                return@launch
-            }
             val start = TimeSource.Monotonic.markNow()
-            for (pose in poses) {
+            // The first sample is already the locked starting point.
+            for (pose in poses.drop(1)) {
                 val offset = pose.timestampMs - poses.first().timestampMs
                 delay(offset - start.elapsedNow().inWholeMilliseconds)
                 ensureActive()
                 emit(pose)
             }
-            onFinished("Replay complete")
+            onFinished()
         }
     }
 

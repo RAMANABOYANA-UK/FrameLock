@@ -1,9 +1,9 @@
 package com.framelock.app.vision
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
-import android.util.Log
 import com.framelock.core.model.FrameVisionObservation
 import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.tasks.core.BaseOptions
@@ -11,7 +11,6 @@ import com.google.mediapipe.tasks.vision.core.RunningMode
 import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.util.Locale
 import kotlin.math.atan2
 
 /**
@@ -25,8 +24,6 @@ class MediaPipeEyelineAnalyzer(
     private val modelAssetPath: String = "face_landmarker.task"
 ) {
     companion object {
-        private const val TAG = "MediaPipeEyeline"
-
         /**
          * Sign calibration multiplier for Moto Edge 50:
          * +1.0 assumes positive atan2(r02, r22) means looking toward frame-right.
@@ -35,10 +32,7 @@ class MediaPipeEyelineAnalyzer(
         private const val YAW_SIGN = 1.0
     }
 
-    suspend fun analyzeVideoFrames(
-        videoUri: Uri,
-        sampleCount: Int = 8
-    ): List<FrameVisionObservation> = withContext(Dispatchers.Default) {
+    internal fun createLandmarker(): FaceLandmarker {
         val options = FaceLandmarker.FaceLandmarkerOptions.builder()
             .setBaseOptions(
                 BaseOptions.builder()
@@ -50,9 +44,15 @@ class MediaPipeEyelineAnalyzer(
             .setOutputFacialTransformationMatrixes(true)
             .build()
 
-        val retriever = MediaMetadataRetriever()
-        val landmarker = FaceLandmarker.createFromOptions(context, options)
+        return FaceLandmarker.createFromOptions(context, options)
+    }
 
+    suspend fun analyzeVideoFrames(
+        videoUri: Uri,
+        sampleCount: Int = 8
+    ): List<FrameVisionObservation> = withContext(Dispatchers.Default) {
+        val landmarker = createLandmarker()
+        val retriever = MediaMetadataRetriever()
         try {
             retriever.setDataSource(context, videoUri)
             val durationMs = retriever
@@ -71,60 +71,45 @@ class MediaPipeEyelineAnalyzer(
                     MediaMetadataRetriever.OPTION_CLOSEST
                 ) ?: return@mapNotNull null
 
-                try {
-                    val mpImage = BitmapImageBuilder(bitmap).build()
-                    val result = landmarker.detect(mpImage)
-                    val landmarks = result.faceLandmarks().firstOrNull()
-                    if (landmarks.isNullOrEmpty()) {
-                        Log.d(TAG, "Frame ${timestampMs}ms: no face detected")
-                        FrameVisionObservation(
-                            timestampMs = timestampMs,
-                            faceDetected = false
-                        )
-                    } else {
-                        var minX = 1.0
-                        var maxX = 0.0
-                        var minY = 1.0
-                        var maxY = 0.0
-                        for (pt in landmarks) {
-                            val x = pt.x().toDouble()
-                            val y = pt.y().toDouble()
-                            if (x < minX) minX = x
-                            if (x > maxX) maxX = x
-                            if (y < minY) minY = y
-                            if (y > maxY) maxY = y
-                        }
-
-                        val matrix = result.facialTransformationMatrixes()
-                            .orElse(emptyList())
-                            .firstOrNull()
-                        val yawDegrees = matrix?.let { extractHeadYawDegrees(it) }
-                        Log.d(
-                            TAG,
-                            String.format(
-                                Locale.US,
-                                "Frame %dms: yaw=%s",
-                                timestampMs,
-                                yawDegrees?.let { String.format(Locale.US, "%+.1f deg", it) } ?: "null"
-                            )
-                        )
-
-                        FrameVisionObservation(
-                            timestampMs = timestampMs,
-                            faceDetected = true,
-                            headYawDegrees = yawDegrees,
-                            faceHeightRatio = (maxY - minY).coerceIn(0.0, 1.0),
-                            faceCenterX = ((minX + maxX) / 2.0).coerceIn(0.0, 1.0),
-                            faceCenterY = ((minY + maxY) / 2.0).coerceIn(0.0, 1.0)
-                        )
-                    }
-                } finally {
-                    bitmap.recycle()
-                }
+                observe(landmarker, timestampMs, bitmap)
             }
         } finally {
             runCatching { retriever.release() }
             runCatching { landmarker.close() }
+        }
+    }
+
+    suspend fun analyzeSamples(frames: List<Pair<Long, Bitmap>>): List<FrameVisionObservation> =
+        withContext(Dispatchers.Default) {
+            if (frames.isEmpty()) return@withContext emptyList()
+            val model = createLandmarker()
+            try {
+                frames.map { (time, bitmap) -> observe(model, time, bitmap) }
+            } finally {
+                model.close()
+            }
+        }
+
+    internal fun observe(model: FaceLandmarker, time: Long, bitmap: Bitmap): FrameVisionObservation {
+        val image = BitmapImageBuilder(bitmap).build()
+        try {
+            val result = model.detect(image)
+            // Multiple faces are ambiguous in a single-subject shot. Never guess the target.
+            val face = result.faceLandmarks().singleOrNull()
+            if (face.isNullOrEmpty()) return FrameVisionObservation(time, false)
+            val left = face.minOf { it.x() }.toDouble()
+            val right = face.maxOf { it.x() }.toDouble()
+            val top = face.minOf { it.y() }.toDouble()
+            val bottom = face.maxOf { it.y() }.toDouble()
+            return FrameVisionObservation(
+                time, true,
+                result.facialTransformationMatrixes().orElse(emptyList()).firstOrNull()?.let(::extractHeadYawDegrees),
+                (bottom - top).coerceIn(0.0, 1.0),
+                ((left + right) / 2).coerceIn(0.0, 1.0),
+                ((top + bottom) / 2).coerceIn(0.0, 1.0)
+            )
+        } finally {
+            image.close()
         }
     }
 

@@ -1,0 +1,198 @@
+package com.framelock.app
+
+import com.framelock.app.ar.ActorPositions
+import com.framelock.core.continuity.ContinuityCoordinator
+import com.framelock.core.continuity.LockResult
+import com.framelock.core.continuity.ScriptParser
+import com.framelock.core.model.ActorSetup
+import com.framelock.core.model.CameraPose
+import com.framelock.core.model.FrameVisionObservation
+import com.framelock.core.model.LegalSide
+import com.framelock.core.model.LineEvaluation
+import com.framelock.core.model.ScenePlan
+import com.framelock.core.model.TakeReview
+import com.framelock.core.model.TrackingState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
+
+internal data class Take(
+    val review: TakeReview,
+    val number: Int,
+    val actors: ActorPositions,
+    val legalSide: LegalSide,
+    val path: List<CameraPose>,
+    val rehearsal: Boolean,
+    val framesChecked: Int
+) {
+    val startMs = path.firstOrNull()?.timestampMs ?: 0L
+    val durationMs = (path.lastOrNull()?.timestampMs ?: startMs) - startMs
+
+    fun poseAt(fraction: Float): CameraPose? {
+        if (path.isEmpty()) return null
+        val time = startMs + (durationMs * fraction.coerceIn(0f, 1f)).toLong()
+        val index = path.binarySearchBy(time) { it.timestampMs }
+        return path[if (index >= 0) index else (-index - 2).coerceAtLeast(0)]
+    }
+}
+
+internal data class FinderState(
+    val scene: ScenePlan,
+    val shotIndex: Int = 0,
+    val actors: ActorPositions = ActorPositions(),
+    val locked: Set<Int> = emptySet(),
+    val pose: CameraPose? = null,
+    val evaluation: LineEvaluation? = null,
+    val recording: Boolean = false,
+    val elapsedMs: Long = 0,
+    val replayDurationMs: Long = 0,
+    val busy: Boolean = false,
+    val takes: List<Take> = emptyList()
+) {
+    val shot get() = scene.shots[shotIndex]
+    val ready get() = pose?.trackingState == TrackingState.TRACKING
+    val hasLock get() = shot.shotNumber in locked
+    val warning get() = lineWarning(evaluation?.state, pose?.trackingState)
+    val idle get() = !recording && !busy
+    val nextTake get() = takes.count { it.review.shotNumber == shot.shotNumber } + 1
+}
+
+/** Each mode owns its own locks and reviews. Rehearsal poses must never enter a live take. */
+internal class ShotSession(val rehearsal: Boolean) {
+    private var engine = ContinuityCoordinator(ScriptParser())
+    private var original = engine.scenePlan.value
+    private val mutable = MutableStateFlow(FinderState(engine.scenePlan.value))
+    val state = mutable.asStateFlow()
+    private val current get() = mutable.value
+    private val samples = mutableListOf<CameraPose>()
+    private var latest: CameraPose? = null
+
+    fun place(positions: ActorPositions) {
+        if (positions.a == null || current.actors.b != null) return
+        positions.b?.let { engine.setActorSetup(ActorSetup(actorA = positions.a, actorB = it)) }
+        mutable.value = current.copy(actors = positions)
+    }
+
+    fun reset() {
+        if (!current.idle) return
+        engine = ContinuityCoordinator(ScriptParser())
+        engine.openPlan(original)
+        latest?.let(engine::onCameraPose)
+        mutable.value = FinderState(engine.scenePlan.value, pose = latest)
+    }
+
+    fun openPlan(plan: ScenePlan) {
+        check(current.idle)
+        val marks = current.actors
+        original = plan
+        reset()
+        if (rehearsal) {
+            place(marks)
+            lock(all = true)
+        }
+    }
+
+    fun select(index: Int) {
+        if (current.idle && engine.selectShot(index)) sync()
+    }
+
+    fun intentional(enabled: Boolean) {
+        if (current.idle && engine.setIntentionalCross(enabled)) sync()
+    }
+
+    fun lock(all: Boolean): LockResult {
+        if (!current.idle) return LockResult.Busy
+        if (latest?.trackingState != TrackingState.TRACKING) return LockResult.NoTracking
+        val result = if (all) engine.lockAllFromMaster() else engine.lockShot(current.shotIndex)
+        if (result is LockResult.Locked) sync()
+        return result
+    }
+
+    private fun sync() {
+        mutable.value = current.copy(
+            scene = engine.scenePlan.value,
+            shotIndex = engine.activeShotIndex.value,
+            locked = engine.lockedSpots.value.keys,
+            evaluation = engine.liveEvaluation.value
+        )
+    }
+
+    fun onPose(pose: CameraPose) {
+        if (current.busy) return
+        latest = pose
+        // The engine receives every frame. Keep a lighter track for scrubbing and UI updates.
+        engine.onCameraPose(pose)
+        val evaluation = engine.liveEvaluation.value
+        val previous = current.pose
+        if (previous != null && pose.timestampMs - previous.timestampMs in 0L..65L &&
+            pose.trackingState == previous.trackingState && evaluation?.state == current.evaluation?.state
+        ) return
+        if (current.recording) samples.add(pose)
+        mutable.value = current.copy(
+            pose = pose, evaluation = evaluation,
+            elapsedMs = samples.firstOrNull()?.let { (pose.timestampMs - it.timestampMs).coerceAtLeast(0) } ?: 0
+        )
+    }
+
+    fun loseTracking() {
+        latest = null
+        mutable.value = current.copy(pose = null, evaluation = null)
+    }
+
+    fun start(replayDurationMs: Long = 0): Boolean {
+        val initial = latest ?: return false
+        if (!current.idle || initial.trackingState != TrackingState.TRACKING ||
+            !engine.startTakeRecording()) return false
+        samples.clear()
+        samples.add(initial)
+        engine.onCameraPose(initial)
+        mutable.value = current.copy(recording = true, elapsedMs = 0, replayDurationMs = replayDurationMs)
+        return true
+    }
+
+    suspend fun finish(analyze: suspend () -> List<FrameVisionObservation> = { emptyList() }): Boolean {
+        if (!current.recording) return false
+        mutable.value = current.copy(recording = false, busy = true)
+        latest?.takeIf { it.timestampMs > samples.last().timestampMs }?.let(samples::add)
+        val path = samples.toList()
+        samples.clear()
+        try {
+            val observations = analyze()
+            val review = withContext(Dispatchers.Default) {
+                engine.stopTakeAndAnalyze(visionObservations = observations)
+            } ?: return false
+            val take = Take(review, current.nextTake, current.actors, current.shot.legalSide, path,
+                rehearsal, observations.size)
+            mutable.value = current.copy(takes = current.takes + take)
+            return true
+        } finally {
+            mutable.value = current.copy(busy = false, elapsedMs = 0, replayDurationMs = 0)
+        }
+    }
+
+    suspend fun keepIntentional(index: Int) {
+        val take = current.takes.getOrNull(index) ?: return
+        val shot = take.review.shotNumber
+        if (!current.idle || index != current.takes.indexOfLast { it.review.shotNumber == shot }) return
+        mutable.value = current.copy(busy = true)
+        try {
+            val updated = withContext(Dispatchers.Default) {
+                engine.keepLatestTakeAsIntentional(shot)
+            } ?: return
+            val takes = current.takes.toMutableList()
+            takes[index] = take.copy(review = updated)
+            mutable.value = current.copy(takes = takes)
+        } finally {
+            mutable.value = current.copy(busy = false)
+        }
+    }
+}
+
+/** Repeat the safe approach in reverse for a second rehearsal that stays on the master side. */
+internal fun safeReturnPath(walk: List<CameraPose>): List<CameraPose> {
+    val approach = walk.takeWhile { it.z > 0.5 }
+    require(approach.size >= 2)
+    val turn = approach.last().timestampMs
+    return approach + approach.dropLast(1).asReversed().map { it.copy(timestampMs = 2 * turn - it.timestampMs) }
+}

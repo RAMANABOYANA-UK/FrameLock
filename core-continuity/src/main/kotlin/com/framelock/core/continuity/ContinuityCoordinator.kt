@@ -89,6 +89,15 @@ class ContinuityCoordinator(
         }
     }
 
+    /** Open a locally authored shot list before locking a new setup. */
+    fun openPlan(plan: ScenePlan) {
+        require(plan.shots.isNotEmpty() && plan.shots.withIndex().all { (i, shot) -> shot.shotNumber == i + 1 })
+        synchronized(stateLock) {
+            check(activeRecordingShotNumber == null)
+            resetSceneLocked(plan)
+        }
+    }
+
     suspend fun parseScript(scriptText: String): ScriptParseResult {
         val result = scriptParser.parseScript(scriptText)
         synchronized(stateLock) {
