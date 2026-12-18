@@ -6,6 +6,7 @@ import com.framelock.core.model.CheckOutcome
 import com.framelock.core.model.FrameVisionObservation
 import com.framelock.core.model.LineCrossingEvent
 import com.framelock.core.model.ScoreWeights
+import com.framelock.core.model.SceneSetup
 import com.framelock.core.model.ScreenDirection
 import com.framelock.core.model.ShotPlan
 import com.framelock.core.model.ShotSize
@@ -48,15 +49,41 @@ class TakeAnalyzer(
         previousShot: ShotPlan? = null,
         previousLockedSpot: Vec2? = null,
         lockedSpot: Vec2? = null
+    ): TakeReview = analyzeTake(setup.toSceneSetup(), shot, poseLog, visionObservations,
+        intentionalCrossOverride, previousShot, previousLockedSpot, lockedSpot)
+
+    fun analyzeTake(
+        setup: SceneSetup,
+        shot: ShotPlan,
+        poseLog: List<CameraPose>,
+        visionObservations: List<FrameVisionObservation>,
+        intentionalCrossOverride: Boolean = shot.intentionalLineCross,
+        previousShot: ShotPlan? = null,
+        previousLockedSpot: Vec2? = null,
+        lockedSpot: Vec2? = null
     ): TakeReview {
-        val (lineOutcome, crossingEvents) = evaluateLineCheck(
-            setup = setup,
+        val single = setup.isSingleSubject
+        val pair = setup.dialoguePair()
+        val (lineOutcome, crossingEvents) = if (single) {
+            CheckOutcome("180° Line Check", false, 0, 0,
+                "Not applicable for 1 subject without an action axis.", inconclusive = true) to emptyList()
+        } else if (pair == null) {
+            CheckOutcome("180° Line Check", false, config.weights.lineWeight, 0,
+                "The line needs 2 marked speakers.", inconclusive = true) to emptyList()
+        } else evaluateLineCheck(
+            setup = pair,
             shot = shot,
             poseLog = poseLog,
             intentionalCross = intentionalCrossOverride
         )
-        val eyelineOutcome = evaluateEyelineCheck(shot, visionObservations)
-        val framingOutcome = evaluateFramingCheck(shot, visionObservations)
+        val eyelineOutcome = if (single && visionObservations.none { it.faceDetected && it.headYawDegrees != null })
+            CheckOutcome("Eyeline Check", false, config.weights.eyelineWeight, 0,
+                "0 usable face angles for this subject.", inconclusive = true)
+        else evaluateEyelineCheck(shot, visionObservations)
+        val framingOutcome = if (single && visionObservations.none { it.faceDetected && it.faceHeightRatio != null && it.faceCenterX != null && it.faceCenterY != null })
+            CheckOutcome("Framing Check", false, config.weights.framingWeight, 0,
+                "0 usable face positions for this subject.", inconclusive = true)
+        else evaluateFramingCheck(shot, visionObservations)
 
         val checks = listOf(lineOutcome, eyelineOutcome, framingOutcome)
         val verified = checks.filter { !it.inconclusive }
@@ -69,7 +96,7 @@ class TakeAnalyzer(
 
         val lineBad = !lineOutcome.passed && !lineOutcome.inconclusive
         val eyelineBad = !eyelineOutcome.passed && !eyelineOutcome.inconclusive
-        val recommendRetake = lineBad || lineOutcome.inconclusive || eyelineBad || totalScore < config.retakeScoreThreshold
+        val recommendRetake = lineBad || (!single && lineOutcome.inconclusive) || eyelineBad || totalScore < config.retakeScoreThreshold
 
         val headline = buildHeadline(
             totalScore = totalScore,
@@ -82,7 +109,7 @@ class TakeAnalyzer(
         return TakeReview(
             shotNumber = shot.shotNumber,
             shotTitle = shot.title,
-            intentionalCross = intentionalCrossOverride,
+            intentionalCross = !single && intentionalCrossOverride,
             lineCheck = lineOutcome,
             eyelineCheck = eyelineOutcome,
             framingCheck = framingOutcome,
@@ -92,7 +119,7 @@ class TakeAnalyzer(
             summaryHeadline = headline,
             crossingEvents = crossingEvents,
             extraChecks = RuleRegistry.advisory(RuleContext(
-                setup.toSceneSetup(), shot, poseLog.filter { it.trackingState == TrackingState.TRACKING },
+                setup, shot, poseLog.filter { it.trackingState == TrackingState.TRACKING },
                 previousShot, previousLockedSpot, lockedSpot
             ))
         )
@@ -343,8 +370,10 @@ class TakeAnalyzer(
         recommendRetake: Boolean
     ): String {
         val issues = buildList {
-            if (lineOutcome.inconclusive) add("180° line not verified")
-            else if (!lineOutcome.passed) add("180° line crossed")
+            if (lineOutcome.weight > 0) {
+                if (lineOutcome.inconclusive) add("180° line not verified")
+                else if (!lineOutcome.passed) add("180° line crossed")
+            }
 
             if (eyelineOutcome.inconclusive) add("eyeline not verified")
             else if (!eyelineOutcome.passed) add("eyeline mismatch")

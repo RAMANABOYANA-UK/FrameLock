@@ -9,7 +9,8 @@ object RuleRegistry {
     operator fun get(id: String): ContinuityRule? = byId[id]
 
     private fun applicable(ctx: RuleContext) = rules.filter {
-        it.applies(ctx.shot) && (it != ThirtyDegreeRule || ThirtyDegreeRule.matches(ctx))
+        it.applies(ctx.shot) && !(ctx.setup.isSingleSubject && (it == LineRule || it == ThirtyDegreeRule)) &&
+            (it != ThirtyDegreeRule || ThirtyDegreeRule.matches(ctx))
     }
 
     fun evaluateAll(ctx: RuleContext): List<RuleResult> = applicable(ctx).map { it.evaluate(ctx) }
@@ -21,7 +22,7 @@ object RuleRegistry {
         val end = ctx.poses.lastOrNull()?.timestampMs ?: 0L
         val window = ctx.copy(poses = ctx.poses.filter { it.timestampMs in (end - LIVE_WINDOW_MS)..end })
         return buildList {
-            add(LineRule.live(window))
+            if (!ctx.setup.isSingleSubject) add(LineRule.live(window))
             if (AngleRule.applies(ctx.shot)) add(AngleRule.evaluate(window))
             if (DistanceRule.applies(ctx.shot)) add(DistanceRule.evaluate(window))
         }

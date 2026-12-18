@@ -22,7 +22,11 @@ object DistanceRule : ContinuityRule {
         val distance = ctx.tracked.map { it.position.distance(subject) }.median()
             ?: return result(ctx, null, "Distance needs at least 1 tracked camera position.")
         val tolerance = max(MIN_TOLERANCE_M, target * RELATIVE_TOLERANCE)
-        val name = if (ctx.shot.subject == SubjectFocus.BOTH) "the midpoint" else ctx.shot.subjectName
+        val name = when {
+            ctx.setup.isSingleSubject -> ctx.setup.subjects.single().name
+            ctx.shot.subject == SubjectFocus.BOTH -> "the midpoint"
+            else -> ctx.shot.subjectName
+        }
         return result(ctx, abs(distance - target) <= tolerance + EPS,
             "Camera was ${distance.f()} m from $name. The plan asks for ${target.f()} m within ${tolerance.f()} m.",
             "Allow 20% or 0.30 m, whichever is larger.")

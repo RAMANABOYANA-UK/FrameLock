@@ -5,6 +5,7 @@ import com.framelock.core.model.CameraPose
 import com.framelock.core.model.FrameVisionObservation
 import com.framelock.core.model.LineEvaluation
 import com.framelock.core.model.ScenePlan
+import com.framelock.core.model.SceneSetup
 import com.framelock.core.model.ShotPlan
 import com.framelock.core.model.TakeReview
 import com.framelock.core.model.TrackingState
@@ -30,7 +31,7 @@ class ContinuityCoordinator(
     private val takeAnalyzer: TakeAnalyzer = TakeAnalyzer()
 ) {
     private data class TakeSnapshot(
-        val setup: ActorSetup,
+        val setup: SceneSetup,
         val shot: ShotPlan,
         val poses: List<CameraPose>,
         val vision: List<FrameVisionObservation>,
@@ -49,6 +50,8 @@ class ContinuityCoordinator(
 
     private val _actorSetup = MutableStateFlow<ActorSetup?>(null)
     val actorSetup: StateFlow<ActorSetup?> = _actorSetup.asStateFlow()
+    private val _sceneSetup = MutableStateFlow<SceneSetup?>(null)
+    val sceneSetup: StateFlow<SceneSetup?> = _sceneSetup.asStateFlow()
 
     private val _lockedSpots = MutableStateFlow<Map<Int, Vec2>>(emptyMap())
     val lockedSpots: StateFlow<Map<Int, Vec2>> = _lockedSpots.asStateFlow()
@@ -89,6 +92,13 @@ class ContinuityCoordinator(
         }
     }
 
+    /** Load a locally selected library plan without a script request. */
+    fun loadScene(plan: ScenePlan) = synchronized(stateLock) {
+        require(plan.shots.isNotEmpty() && plan.shots.distinctBy { it.shotNumber }.size == plan.shots.size)
+        check(activeRecordingShotNumber == null)
+        resetSceneLocked(plan)
+    }
+
     suspend fun parseScript(scriptText: String): ScriptParseResult {
         val result = scriptParser.parseScript(scriptText)
         synchronized(stateLock) {
@@ -116,10 +126,13 @@ class ContinuityCoordinator(
      * Called by Member 1 once Actor A and Actor B floor anchors are placed or moved.
      * Clears previous shot locks because the action line has moved.
      */
-    fun setActorSetup(setup: ActorSetup) {
+    fun setActorSetup(setup: ActorSetup) = setSceneSetup(setup.toSceneSetup())
+
+    fun setSceneSetup(setup: SceneSetup) {
         synchronized(stateLock) {
             sceneGeneration++
-            _actorSetup.value = setup
+            _sceneSetup.value = setup
+            _actorSetup.value = setup.dialoguePair()
             _lockedSpots.value = emptyMap()
             activeRecordingShotNumber = null
             _recordingShotNumber.value = null
@@ -130,10 +143,25 @@ class ContinuityCoordinator(
         }
     }
 
+    private fun lockWithoutAxis(index: Int?, requested: Vec2?): LockResult {
+        val spot = requested ?: latestCameraPose?.takeIf { it.trackingState == TrackingState.TRACKING }?.position
+            ?: return LockResult.NoTracking
+        if (!spot.x.isFinite() || !spot.z.isFinite()) return LockResult.NoTracking
+        val shots = _scenePlan.value.shots
+        if (index == null) {
+            _lockedSpots.value = shots.associate { it.shotNumber to spot }
+            return LockResult.LockedWithoutAxis(0)
+        }
+        val shot = shots.getOrNull(index) ?: return LockResult.UnknownShot
+        _lockedSpots.value = _lockedSpots.value + (shot.shotNumber to spot)
+        return LockResult.LockedWithoutAxis(shot.shotNumber)
+    }
+
     /** Locks a single shot from [cameraPos] (or the latest tracked ARCore pose if omitted). */
     fun lockShot(shotIndex: Int, cameraPos: Vec2? = null): LockResult {
         synchronized(stateLock) {
             if (activeRecordingShotNumber != null) return LockResult.Busy
+            if (_sceneSetup.value?.isSingleSubject == true) return lockWithoutAxis(shotIndex, cameraPos)
             val setup = _actorSetup.value
             if (setup == null || !ActionLine.isValidAxis(setup)) return LockResult.NeedActors
             val spot = cameraPos
@@ -160,6 +188,7 @@ class ContinuityCoordinator(
     fun lockAllFromMaster(masterPos: Vec2? = null): LockResult {
         synchronized(stateLock) {
             if (activeRecordingShotNumber != null) return LockResult.Busy
+            if (_sceneSetup.value?.isSingleSubject == true) return lockWithoutAxis(null, masterPos)
             val setup = _actorSetup.value
             if (setup == null || !ActionLine.isValidAxis(setup)) return LockResult.NeedActors
             val spot = masterPos
@@ -225,7 +254,7 @@ class ContinuityCoordinator(
             val idx = shotIndex ?: _activeShotIndex.value
             if (idx !in shots.indices) return false
             val shotNumber = shots[idx].shotNumber
-            if (_actorSetup.value == null || shotNumber !in _lockedSpots.value) return false
+            if (_sceneSetup.value == null || shotNumber !in _lockedSpots.value) return false
             _activeShotIndex.value = idx
             activeTakePosesByShot[shotNumber] = mutableListOf()
             activeRecordingShotNumber = shotNumber
@@ -252,7 +281,7 @@ class ContinuityCoordinator(
             activeRecordingShotNumber = null
             _recordingShotNumber.value = null
 
-            val setup = _actorSetup.value ?: return null
+            val setup = _sceneSetup.value ?: return null
             val shots = _scenePlan.value.shots
             val index = shots.indexOfFirst { it.shotNumber == shotNumber }
             val shot = shots.getOrNull(index) ?: return null
@@ -301,6 +330,7 @@ class ContinuityCoordinator(
     fun keepLatestTakeAsIntentional(shotNumber: Int): TakeReview? {
         val (snapshot, capturedGeneration) = synchronized(stateLock) {
             val snap = lastTakeSnapshotByShot[shotNumber] ?: return null
+            if (snap.setup.isSingleSubject) return null
             snap to sceneGeneration
         }
 

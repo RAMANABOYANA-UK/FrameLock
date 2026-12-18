@@ -7,6 +7,7 @@ import com.framelock.core.model.ShotPlan
 import com.framelock.core.model.Vec2
 
 sealed interface LockResult {
+    data class LockedWithoutAxis(val shotNumber: Int) : LockResult
     data class Locked(val shotNumber: Int, val side: LegalSide) : LockResult
     data object NeedActors : LockResult        // UI: "Mark both actors first"
     data object TooCloseToLine : LockResult    // UI: "Stand at least 25 cm away from the line"

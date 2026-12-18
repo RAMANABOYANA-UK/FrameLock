@@ -15,14 +15,10 @@ data class RuleContext(
     val hasPitch: Boolean = poses.any { it.trackingState == TrackingState.TRACKING && it.pitchRad != 0.0 },
     val hasHeight: Boolean = poses.any { it.trackingState == TrackingState.TRACKING && it.heightM != 0.0 }
 ) {
-    internal fun pair(): ActorSetup? {
-        val axis = setup.axes.firstOrNull() as? DialogueAxis ?: return null
-        val a = setup.subjects.singleOrNull { it.id == axis.subjectA } ?: return null
-        val b = setup.subjects.singleOrNull { it.id == axis.subjectB } ?: return null
-        return ActorSetup(a.name, a.position, b.name, b.position)
-    }
+    internal fun pair(): ActorSetup? = setup.dialoguePair()
 
     internal fun subjectPosition(): Vec2? {
+        if (setup.isSingleSubject) return setup.subjects.single().position
         val pair = pair()
         if (pair == null) {
             // A missing dialogue endpoint must never silently become the other subject.
