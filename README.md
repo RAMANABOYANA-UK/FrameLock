@@ -112,3 +112,11 @@ Read the summary dialog or filter Logcat by `EyelineBenchmark`. The dialog shows
 
 ## Phase 4 creative experience
 Choose a creative goal, explore shots and follow the preparation instructions. Pro settings exposes diagnostics. See [experience and validation](docs/phase4-experience.md).
+
+## Phase 5 camera compatibility and projects
+
+The legacy video selector required an exact H.264 CamcorderProfile and recorder-size match. Empty or incompatible profiles stopped camera initialization before preview creation. The selector now considers recorder-advertised sizes, frame durations, AE ranges and AVC surface encoder capabilities. Recording initialization retries are bounded and can drop audio or analysis. Pro settings provide shareable camera diagnostic logs.
+
+Open **Cinematic projects**, choose a template, capture each shot, select preferred takes, reorder or trim, and choose **Create My Film**. The current export is a silent keyframe-aligned remux for matching video formats; incompatible takes require retaking at matching quality and orientation. Projects persist locally. Spatial continuity review is unverified for ordinary recordings.
+
+Device regression checklist: open Quick Camera, take a photo, record silent and microphone video, replay, repeat five takes, switch modes, background/resume, record a guided shot, recreate a frame, and export a project. Phone and emulator playback, device-specific compatibility, thermal behavior and first-time user testing remain pending. No actual hardware performance measurements are available.

@@ -52,8 +52,13 @@ internal class CaptureEngine(
     private var recorder: MediaRecorder? = null
     private var video: Surface? = null
     private var plan: CameraPlan? = null
+    private var requestedAudio = false
+    private var currentOption = 0
+    private var displayRotation = 0
+    private var attempts = 0
+    private var recovering = false
     private val media = LocalMedia(context, mode)
-    private val timeout = Runnable { fail("Camera did not respond. Retry or select a smaller format.") }
+    private val timeout = Runnable { if (state.stage == Stage.STARTING) recoverVideo() else fail("Camera did not respond. Retry or select a smaller format.") }
 
     private fun guarded(block: () -> Unit) {
         if (state.stage == Stage.CLOSED) return
@@ -61,7 +66,8 @@ internal class CaptureEngine(
             block()
         } catch (e: Exception) {
             Log.e("FrameLock", "Capture failed at ${state.stage}", e)
-            fail(e.message ?: "Camera unavailable. Try a smaller format.")
+            CameraDiagnostics.record("Failure at ${state.stage}: ${e.javaClass.simpleName}: ${e.message}")
+            if (state.stage == Stage.STARTING) recoverVideo() else fail(e.message ?: "Camera unavailable. Try a smaller format.")
         }
     }
 
@@ -72,6 +78,8 @@ internal class CaptureEngine(
             guarded {
                 if (cancelled) return@guarded finish()
                 val manager = checkNotNull(context.getSystemService(CameraManager::class.java))
+                currentOption = option
+                displayRotation = display
                 val config = manager.plan(mode, display, option)
                 plan = config
                 texture.setDefaultBufferSize(config.preview.width, config.preview.height)
@@ -156,7 +164,8 @@ internal class CaptureEngine(
                     if (recording) checkNotNull(recorder).start()
                     handler.removeCallbacks(timeout)
                     check(state.transition(if (recording) Stage.RECORDING else Stage.READY))
-                    update(state.stage, plan, null, null)
+                    CameraDiagnostics.record("Session ${state.stage} preview=${preview?.isValid} recording=${video?.isValid}")
+                    update(state.stage, plan, if (!recording && plan?.output?.fps == 0 && mode == Mode.VIDEO) "Video unavailable with detected settings. Switch to Photo." else if (!recording && attempts > 0) "Video could not start. Preview restored; try a smaller quality or Photo." else if (recording && !requestedAudio) "Silent recording" else null, null)
                 }
             }
 
@@ -168,7 +177,7 @@ internal class CaptureEngine(
                     closeAnalysisReader()
                     configure(recording, includeAnalysis = false)
                 } else {
-                    fail("Unsupported camera stream combination. Try a smaller format.")
+                    if (recording) recoverVideo() else fail("Camera preview could not start. Try a smaller quality or close other camera apps.")
                 }
             }
         }, handler)
@@ -188,6 +197,13 @@ internal class CaptureEngine(
                     checkNotNull(stream).capture(request.build(), null, handler)
                 } else {
                     check(state.transition(Stage.STARTING))
+                    if (checkNotNull(plan).output.fps == 0) {
+                        state.transition(Stage.READY)
+                        update(Stage.READY, plan, "No supported video setting was found. Switch to Photo or try another device.", null)
+                        return@guarded
+                    }
+                    requestedAudio = audio
+                    attempts = 0
                     startVideo(checkNotNull(plan), audio)
                 }
             }
@@ -207,7 +223,43 @@ internal class CaptureEngine(
         finish(saved = media.finish())
     }
 
+    private fun recoverVideo() {
+        if (cancelled || state.stage != Stage.STARTING || recovering) return
+        recovering = true
+        try {
+            handler.removeCallbacks(timeout)
+            runCatching { stream?.close() }
+            stream = null
+            runCatching { recorder?.release() }
+            recorder = null
+            video?.release()
+            video = null
+            CameraDiagnostics.record("Recording candidate rejected: ${plan?.output}; audio=$requestedAudio")
+            if (attempts++ < 5) {
+                if (requestedAudio) requestedAudio = false
+                else {
+                    val manager = checkNotNull(context.getSystemService(CameraManager::class.java))
+                    val next = runCatching { manager.plan(mode, displayRotation, ++currentOption) }.getOrNull()?.takeIf { it.output.fps > 0 }
+                    if (next == null) {
+                        configure(false, false)
+                        return
+                    }
+                    plan = next.copy(preview = checkNotNull(plan).preview)
+                }
+                handler.post {
+                    guarded {
+                        if (!cancelled && state.stage == Stage.STARTING) {
+                            handler.postDelayed(timeout, 10000)
+                            startVideo(checkNotNull(plan), requestedAudio)
+                        }
+                    }
+                }
+            } else configure(false, false)
+        } finally { recovering = false }
+    }
+
     private fun startVideo(config: CameraPlan, audio: Boolean) {
+        CameraDiagnostics.record("Preparing AVC ${config.output}, audio=$audio")
         val format = config.output
         val budget = recordingBudget(media.available, format.bitrate)
         check(budget > 0) { "Free up storage before recording." }

@@ -91,7 +91,7 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
             if (stage != Stage.RECORDING) return
             val seconds = (SystemClock.elapsedRealtime() - started) / 1000
             status.text = String.format(Locale.US, "● REC   %02d:%02d   ·   %s", seconds / 60, seconds % 60,
-                if (audio) "Mic on" else "Silent")
+                if (audio) "Mic requested" else "Silent")
             if (coach?.id == "static") {
                 val shot = staticCoachShot
                 val result = com.framelock.core.continuity.ShakeRule.evaluate(com.framelock.core.continuity.RuleContext(com.framelock.core.model.SceneSetup(emptyList()), shot, emptyList(), motionSamples = motion.toList()))
@@ -242,7 +242,7 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
                         coachHint.text = coach?.let { "Ready when you are. " + it.movement }.orEmpty()
                         val f = config.output
                         if (intent.getBooleanExtra("recreate", false)) { intent.removeExtra("recreate"); recreate = true; captureModes.visibility = View.GONE; captureActions.visibility = View.GONE; memory.show() }
-                        status.text = if (experience() != Experience.PRO) "Ready when you are" else "${f.width} × ${f.height}" +
+                        status.text = error ?: if (experience() != Experience.PRO) "Ready when you are" else "${f.width} × ${f.height}" +
                             if (mode == Mode.VIDEO) "   ·   ${f.fps} fps target" else "   ·   JPEG"
                     } else if (next == Stage.RECORDING) {
                         started = SystemClock.elapsedRealtime()
@@ -312,7 +312,7 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
         mic.visibility = if (mode == Mode.VIDEO) View.VISIBLE else View.GONE
         mic.text = if (audio) "Mic on" else "Mic off"
         smaller.visibility = if (idle && plan?.hasSmaller == true) View.VISIBLE else View.GONE
-        shutter.isEnabled = idle || stage == Stage.RECORDING
+        shutter.isEnabled = (idle && !(stage == Stage.READY && mode == Mode.VIDEO && plan?.output?.fps == 0)) || stage == Stage.RECORDING
         shutter.background = com.framelock.app.FrameLockStyle.rounded(if (stage == Stage.RECORDING) 0xffdc4260.toInt() else blue, 18f)
         shutter.text = when (stage) {
             Stage.CLOSED -> "Retry"

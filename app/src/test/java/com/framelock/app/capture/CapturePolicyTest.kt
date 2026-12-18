@@ -50,6 +50,23 @@ class CapturePolicyTest {
         assertEquals(20_000_000L, recordingBudget(RESERVE_BYTES + 20_000_000, 10_000_000))
     }
 
+    @Test fun emptyProfilesCanStillUseVerifiedAvcOutputs() {
+        val outputs = setOf(1920 to 1080, 1280 to 720, 640 to 480)
+        val options = adaptiveVideoOptions(emptyList(), outputs, listOf(30, 24)) {
+            it.width <= 1280 && it.fps == 24
+        }
+        assertEquals(listOf(1280, 640), options.map { it.width })
+        assertTrue(adaptiveVideoOptions(emptyList(), outputs, listOf(30)) { false }.isEmpty())
+    }
+
+    @Test fun failedRecordingCanRestorePreview() {
+        val state = CaptureState()
+        assertTrue(state.transition(Stage.READY))
+        assertTrue(state.transition(Stage.STARTING))
+        assertTrue(state.transition(Stage.READY))
+        assertTrue(state.transition(Stage.STARTING))
+    }
+
     @Test fun rearSensorRotationWraps() {
         assertEquals(90, outputRotation(90, 0))
         assertEquals(270, outputRotation(90, 180))

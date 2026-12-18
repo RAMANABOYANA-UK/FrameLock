@@ -141,6 +141,7 @@ class CreativeActivity : ComponentActivity() {
         recommended.forEach { shot ->
             card(shot.name, "${friendlyDescription(shot)}  ·  ${shotDifficulty(shot)}", shot.id) { coach(shot) }
         }
+        action("Cinematic projects", true) { startActivity(Intent(this, com.framelock.app.capture.FilmProjectActivity::class.java)) }
         action("Browse all shots", true) { catalog() }
         action("Conversation practice") { startActivity(Intent(this, ArActivity::class.java)) }
         action("Settings · ${experience().name.lowercase().replaceFirstChar(Char::uppercase)}") { settings() }
@@ -151,6 +152,14 @@ class CreativeActivity : ComponentActivity() {
         Experience.entries.forEach { level -> action(level.name.lowercase().replaceFirstChar(Char::uppercase), experience() == level) {
             prefs.edit().putString("level", level.name).apply(); home()
         } }
+        if (experience() == Experience.PRO) action("Camera diagnostics") {
+            val report = com.framelock.app.capture.CameraDiagnostics.report()
+            android.app.AlertDialog.Builder(this).setTitle("Camera diagnostics").setMessage(report)
+                .setPositiveButton("Close", null).setNeutralButton("Share report") { _, _ ->
+                    startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(Intent.EXTRA_TEXT, report), "Share camera diagnostics"))
+                }.show()
+        }
         action("Show introduction") { welcome(0) }
         action("Back") { home() }
     }

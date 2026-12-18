@@ -8,6 +8,8 @@ import android.hardware.camera2.CameraCharacteristics as C
 import android.hardware.camera2.CameraManager
 import android.media.CamcorderProfile
 import android.media.MediaRecorder
+import android.media.MediaCodecList
+import android.media.MediaCodecInfo
 import android.util.Range
 import android.util.Size
 import com.framelock.app.vision.AnalysisIntrinsics
@@ -21,26 +23,54 @@ internal data class CameraPlan(
 )
 
 internal fun CameraManager.plan(mode: Mode, display: Int, option: Int): CameraPlan {
+    CameraDiagnostics.record("Available camera IDs: ${cameraIdList.joinToString()}")
     val id = cameraIdList.firstOrNull { getCameraCharacteristics(it)[C.LENS_FACING] == C.LENS_FACING_BACK }
         ?: error("No rear camera available")
     val info = getCameraCharacteristics(id)
+    CameraDiagnostics.record("Selected camera=$id hardware=${info[C.INFO_SUPPORTED_HARDWARE_LEVEL]}")
     val map = checkNotNull(info[C.SCALER_STREAM_CONFIGURATION_MAP]) { "Camera formats unavailable" }
     val formats = if (mode == Mode.PHOTO) {
         val sizes = map.getOutputSizes(ImageFormat.JPEG).orEmpty().map { Format(it.width, it.height, 0, 0) }
         sizes.filter { it.pixels <= 12_600_000 }.sortedByDescending { it.pixels }
             .ifEmpty { listOfNotNull(sizes.minByOrNull { it.pixels }) }
     } else {
-        val camera = id.toIntOrNull() ?: error("No compatible camera profile ID")
+        val camera = id.toIntOrNull()
         val profiles = listOf(CamcorderProfile.QUALITY_1080P, CamcorderProfile.QUALITY_720P,
             CamcorderProfile.QUALITY_480P, CamcorderProfile.QUALITY_LOW).mapNotNull { quality ->
-            if (!CamcorderProfile.hasProfile(camera, quality)) return@mapNotNull null
+            if (camera == null || !CamcorderProfile.hasProfile(camera, quality)) return@mapNotNull null
             val p = runCatching { CamcorderProfile.get(camera, quality) }.getOrNull() ?: return@mapNotNull null
             if (p.videoCodec != MediaRecorder.VideoEncoder.H264) return@mapNotNull null
             Format(p.videoFrameWidth, p.videoFrameHeight, p.videoFrameRate, p.videoBitRate)
         }
-        videoOptions(profiles, map.getOutputSizes(MediaRecorder::class.java).orEmpty().map { it.width to it.height }.toSet())
+        val sizes = map.getOutputSizes(MediaRecorder::class.java).orEmpty()
+        val ranges = info[C.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES].orEmpty()
+        val encoders = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { it.isEncoder }
+            .mapNotNull { codec ->
+                runCatching {
+                    val caps = codec.getCapabilitiesForType("video/avc")
+                    if (MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface !in caps.colorFormats) null
+                    else codec.name to caps.videoCapabilities
+                }.getOrNull()
+            }
+        CameraDiagnostics.record("camera=$id recorderSizes=${sizes.joinToString()} profiles=$profiles AVC=${encoders.map { it.first }}")
+        adaptiveVideoOptions(profiles, sizes.map { it.width to it.height }.toSet(),
+            listOf(30, 25, 24, 20, 15).filter { fps -> ranges.any { fps in it } }) { format ->
+            val size = Size(format.width, format.height)
+            val minimum = runCatching { map.getOutputMinFrameDuration(MediaRecorder::class.java, size) }.getOrDefault(0L)
+            val supported = (minimum == 0L || minimum <= 1_000_000_000.0 / format.fps * 1.01) &&
+                encoders.any { (_, caps) ->
+                    runCatching { caps.areSizeAndRateSupported(format.width, format.height, format.fps.toDouble()) &&
+                        format.bitrate in caps.bitrateRange }.getOrDefault(false)
+                }
+            if (!supported) CameraDiagnostics.record("Rejected $format: camera duration or AVC encoder limits")
+            supported
+        }
     }
-    val format = formats.getOrNull(option) ?: error("No compatible ${mode.name.lowercase()} format")
+    val format = formats.getOrNull(option) ?: if (mode == Mode.VIDEO && option == 0) {
+        val fallback = map.getOutputSizes(SurfaceTexture::class.java).orEmpty().minByOrNull { it.width.toLong() * it.height }
+            ?: error("Camera preview unavailable")
+        Format(fallback.width, fallback.height, 0, 0)
+    } else error("No additional recording quality available")
     val previews = map.getOutputSizes(SurfaceTexture::class.java).orEmpty()
         .filter { it.width <= 1920 && it.height <= 1080 }
     val preview = previews.minByOrNull {
