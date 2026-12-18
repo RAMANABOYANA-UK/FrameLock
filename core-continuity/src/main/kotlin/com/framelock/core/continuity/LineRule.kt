@@ -8,6 +8,10 @@ object LineRule : ContinuityRule {
 
     override fun evaluate(ctx: RuleContext): RuleResult {
         val actors = ctx.pair() ?: return result(ctx, null, "The line needs 2 marked subjects.")
+        if (!ActionLine.isValidAxis(actors) || !ActionLine.axisLengthMeters(actors).isFinite())
+            return result(ctx, null, "Place the 2 actors at least 0.30 m apart.")
+        if (ctx.tracked.isEmpty() || ctx.tracked.any { !it.x.isFinite() || !it.z.isFinite() })
+            return result(ctx, null, "The line needs at least 1 valid tracked position.")
         if (ctx.shot.legalSide == LegalSide.ON_LINE)
             return result(ctx, null, "Choose 1 side before checking the line.")
         val (check, _) = TakeAnalyzer().evaluateLineCheck(

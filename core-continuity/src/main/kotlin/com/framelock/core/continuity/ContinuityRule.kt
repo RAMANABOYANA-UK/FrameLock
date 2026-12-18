@@ -24,7 +24,11 @@ data class RuleContext(
 
     internal fun subjectPosition(): Vec2? {
         val pair = pair()
-        if (pair == null) return setup.subjects.singleOrNull()?.position
+        if (pair == null) {
+            // A missing dialogue endpoint must never silently become the other subject.
+            if (setup.axes.firstOrNull() is DialogueAxis || shot.subject == SubjectFocus.ACTOR_B) return null
+            return setup.subjects.singleOrNull()?.position
+        }
         return when (shot.subject) {
             SubjectFocus.ACTOR_A -> pair.actorA
             SubjectFocus.ACTOR_B -> pair.actorB

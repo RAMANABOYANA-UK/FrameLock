@@ -28,6 +28,10 @@ class RuleIntegrationTest {
         val poses = PoseGenerator.hold(0.9, 1.2)
         val analyzer = TakeAnalyzer()
         val review = analyzer.analyzeTake(actors, shot, poses, vision)
+        // Same scored inputs, with no applicable advisory rules.
+        val baseline = analyzer.analyzeTake(actors, shot.copy(angle = ShotAngle.DUTCH, movement = Movement.TILT), poses, vision)
+        assertTrue(baseline.extraChecks.isEmpty())
+        assertEquals(baseline, review.copy(extraChecks = emptyList()))
         val failed = analyzer.analyzeTake(actors, shot.copy(targetDistanceM = 9.0), poses, vision)
         assertEquals(100, review.totalScore)
         assertFalse(review.recommendRetake)
@@ -40,6 +44,14 @@ class RuleIntegrationTest {
         val ctx = RuleContext(actors.toSceneSetup(), shot, poses)
         assertFalse(ctx.hasPitch)
         assertFalse(ctx.hasHeight)
+    }
+
+    @Test fun missingDialogueEndpointAndInvalidCoordinatesCannotPass() {
+        val setup = ActorSetup(actorA = Vec2(0.0, 0.0), actorB = Vec2(2.0, 0.0)).toSceneSetup()
+        val shot = DemoSceneProvider.cafeScene().shots[2].copy(targetDistanceM = 1.0)
+        val ctx = RuleContext(setup.copy(subjects = setup.subjects.take(1)), shot, PoseGenerator.hold())
+        assertEquals(RuleVerdict.UNVERIFIED, DistanceRule.evaluate(ctx).verdict)
+        assertEquals(RuleVerdict.UNVERIFIED, LineRule.evaluate(ctx.copy(setup = setup, poses = PoseGenerator.hold(x = Double.NaN))).verdict)
     }
 
     @Test fun intentionalReviewRetainsOriginalPreviousLock() = runBlocking {
