@@ -1,29 +1,37 @@
 # FrameLock
 
-FrameLock is a portrait Android prototype for planning camera shots, checking camera motion and reviewing takes. The View-based shooting screen reads ARCore poses and gyroscope samples or debug CSV poses. It records no video or audio. The bundled library has **71 shots** including **16 LIVE**, **43 FRAMING_GUIDE** and **12 REFERENCE** entries. Live guidance checks only measurable properties. Guide and reference shots provide instructions.
+**The continuity-aware camera** · Every shot remembers the last.
+
+Changing camera position between cuts can reverse the apparent relationship between two people. FrameLock locks a legal side from a master shot, follows the phone relative to placed subjects and shows when a move threatens that relationship. A sensor take records evidence for review. The bundled library has **71 shots** including **16 LIVE**, **43 FRAMING_GUIDE** and **12 REFERENCE** entries.
+
+Phase 1 has two separate camera paths. **AR guide** uses spatial tracking for rehearsal, motion feedback and timed continuity review. **Photo / Video** opens the rear camera for clean JPEGs or H.264 MP4s, with optional microphone audio. Switching to capture pauses AR. A saved clip has no synchronized tracking, camera overlays or continuity score. Frame Memory and cross-session recreation are future work.
+
+[Demo and phone checklist](docs/phone-validation.md) · [Architecture and audit](docs/phase1-architecture.md) · [Device support and measurement](docs/compatibility.md)
 
 ## Modules
 
 - `:core-model` contains serializable shot, scene, pose and review types and the JVM shot library.
 - `:core-continuity` contains the pure Kotlin coordinator, measurements, rules and take scoring.
 - `:app` contains the Android Views, ARCore session, asset library, replay sources and presentation models.
+- `proxy` is the optional script-text worker. Camera features require neither a token nor an internet connection once the required software is installed.
 
 ## Status
 
-No feature has been verified on a physical phone.
+No physical phone was connected for this build. Simulator results below use a virtual camera.
 
 | Feature | Status | Verified where | Verified on a phone |
 | --- | --- | --- | --- |
 | Shot library | Android asset and JVM resource match | JVM tests | No |
 | Actor placement and map | Pose math, test actors and projection implemented | JVM logic tests only | No |
 | Live shot panel | Evaluates each live pose and limits result refresh to 5 Hz | JVM model tests only | No |
-| Take controls and timer | Pose and gyro data only | JVM state and formatting tests | No |
+| AR take controls and timer | Pose and gyro data only | JVM tests and emulator CSV playback | No |
 | Single subject | One floor mark, no action line | JVM placement, lock and review tests | No |
 | Shake | Gyro RMS during live input | Synthetic samples and clock conversion tests | No |
-| CSV playback and review | Two 10-second walks at 40 fps, including intentional re-review | JVM coordinator tests | No |
+| CSV playback and review | Two 10-second walks at 40 fps, including intentional re-review | JVM tests and emulator crossing | No |
 | Portrait layout and recreation | Process-scoped session retains setup, locks and reviews | Device behavior pending | No |
 | Physical tracking, vibration and AR preview | Requires ARCore and camera permission | Device behavior pending | No |
-| Video and audio capture | Outside this take loop | No capture tests | No |
+| Clean photo and video | Private storage, playback and retake | Emulator JPEG, silent 720p profile, playback and interruption | No |
+| Microphone and 1080p | Optional, subject to permissions and device formats | Pending hardware checks | No |
 
 ## Build and test
 
@@ -34,7 +42,14 @@ Use the Android SDK and a compatible JDK such as 21. From the repository root ru
 ./gradlew :app:assembleDebug
 ```
 
-The APK is in `app/build/outputs/apk/debug/`.
+Install with `adb install -r app/build/outputs/apk/debug/app-debug.apk`. Open FrameLock and allow camera access. Use a rear-camera Android 8.0+ device. AR guide needs a supported device and Google Play Services for AR. The capture screen remains accessible when AR is unavailable.
+
+## Capture and playback
+
+1. Finish any motion take. Tap **Photo / Video**. In **Photo**, tap **Take photo**.
+2. For video, select **Video**. Check the size and target rate. If offered, **Lower size** tries the next compatible profile. Audio starts off. Tap **Mic off** to request audio. Denial keeps recording silent.
+3. Tap **Record video** and wait for the red Stop control. Stop to finalize and review. **Play** starts playback. **Retake** returns to capture and preserves the original. Use **Review** and **Older / Newer** to browse saved files.
+4. The app saves captures in private `files/captures/`. They do not appear in the public gallery. Clearing app data or uninstalling removes them. A recording interrupted by backgrounding is finalized if possible. An incomplete file is never listed as a successful take.
 
 ## Replay on the emulator
 
@@ -53,13 +68,13 @@ The original `table_walk.csv` remains a legacy crossing fixture. The chooser use
 
 Choose **Single subject** in Setup. Tap the floor once or choose **Test subject** in debug, then **Lock camera position**. The solo examples are static, handheld, pan, dolly in, dolly out and arc. Static and arc use a 1.5 m example target. The line is not applicable and is excluded from scoring.
 
-When all 3 published checks are inconclusive or inapplicable, the review shows **Not scored** and explains why. Missing evidence alone produces no retake recommendation. Pose and gyro advice carries no points. A measured failure can still score 0/100.
+When all 3 published checks are inconclusive or inapplicable, the review shows **Not scored** and explains why. Missing evidence alone produces no retake recommendation. Pose and gyro advice carries no points.
 
 The live gyro listener uses SENSOR_DELAY_GAME. The first live frame pairs camera milliseconds with elapsed realtime to estimate an offset. Sensor nanoseconds are divided by 1,000,000 and shifted by that offset. Camera delivery latency remains uncalibrated. CSV walks have no gyro data, so replay and phones without a gyro show **Not verified** for shake.
 
 ## Checks and thresholds
 
-The published score uses line (50), eyeline (30) and framing (20). The scorer excludes inconclusive weights and rescales the remainder. It recommends a retake for a failed or inconclusive line, a failed eyeline or a score below 70. Wide shots and two-person masters can receive baseline credit even without video. This screen shows the points but labels these vision checks **Not verified**. Advisory results never change the score or recommendation.
+The core analyzer retains its published line (50), eyeline (30) and framing (20) weights, including legacy master-shot baseline credit. The motion-only screen reports just the measured line out of 50, with no points for missing video. It excludes advisory checks. Live transitions use pose time relative to the first recorded pose. A sustained crossing appears later in the timeline than its onset because confirmation takes 150 ms.
 
 | Rule | Threshold |
 | --- | --- |
@@ -67,7 +82,7 @@ The published score uses line (50), eyeline (30) and framing (20). The scorer ex
 | Eyeline | For measured faces, at least 3 yaw samples and a ±6° center band. No frame samples in this loop. |
 | Framing | Normalized face center x 0.15–0.85 and y 0.12–0.82. Height by shot size is 2–12% extreme wide, 3–18% wide, 7–24% medium wide, 11–32% medium, 14–42% over the shoulder, 18–45% medium close-up and 28–72% close-up. |
 | Pitch | Median within 0.17 rad of target, or high ≤−0.17, low ≥0.17, eye-level within ±0.14 rad. Dutch excluded. |
-| Distance | Median within the larger of 0.30 m and 20% of target. |
+| Distance | Within the larger of 0.30 m and 20% of target. Uses centre depth with ≥50% raw confidence where available, otherwise pose distance if depth is absent. Weak depth is unverified. |
 | Cut | At least 30° between bearings for the same subject and shot size. |
 | Shake | At least 15 samples over 1 second. RMS limit 0.35 rad/s static, 0.80 handheld, 0.50 for pans, dollies and arcs after subtracting the trailing 1-second mean. Live window 2 seconds. |
 | Static | Travel ≤0.10 m and yaw drift ≤0.05 rad. |
@@ -76,6 +91,10 @@ The published score uses line (50), eyeline (30) and framing (20). The scorer ex
 | Arc | Sweep ≥0.52 rad, radius variation ≤15% and angular speed variation ≤25%. |
 
 Path checks require at least 10 tracked samples over at least 1 second. Live line, pitch and distance use the current measurement or the most recent 2 seconds. Unverified results and tracking loss are grey.
+
+## Future OEM integration
+
+The next integration question is whether a device can deliver clean encoded frames, timestamped AR poses and analysis images concurrently. Validate camera stream budgets, synchronization, stabilization crops, thermal limits and sustained frame delivery per device before enabling that path. No proprietary accelerator is assumed.
 
 ## Eyeline benchmark
 
