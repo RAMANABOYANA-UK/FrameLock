@@ -1,6 +1,7 @@
 package com.framelock.app
 
 import com.framelock.core.continuity.RuleContext
+import com.framelock.core.continuity.MeasuredDistance
 import com.framelock.core.continuity.RuleRegistry
 import com.framelock.core.model.*
 
@@ -14,7 +15,7 @@ internal class LiveShotPanel {
         evaluateScene(shot, setup?.toSceneSetup(), lock, pose, emptyList())
 
     fun evaluateScene(shot: ShotPlan, setup: SceneSetup?, lock: Vec2?, pose: CameraPose,
-                      motion: List<MotionSample>): List<RuleResult> {
+                      motion: List<MotionSample>, depth: MeasuredDistance? = null): List<RuleResult> {
         if (pose.trackingState != TrackingState.TRACKING || pose.timestampMs < (poses.lastOrNull()?.timestampMs ?: 0L))
             clear()
         if (pose.trackingState == TrackingState.TRACKING) poses.addLast(pose)
@@ -22,7 +23,7 @@ internal class LiveShotPanel {
             poses.removeFirst()
 
         val context = RuleContext(setup ?: SceneSetup(emptyList()), shot, poses.toList(),
-            lockedSpot = lock, motionSamples = motion)
+            lockedSpot = lock, motionSamples = motion, measuredDistance = depth)
         return RuleRegistry.evaluateLive(context, includeShake = true).map { result ->
             when {
                 result.ruleId == "shake" && motion.isEmpty() ->

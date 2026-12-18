@@ -37,6 +37,7 @@ import com.framelock.app.ar.PoseSource
 import com.framelock.app.ar.ReplayPoseSource
 import com.framelock.app.ar.parsePoseCsv
 import com.framelock.core.continuity.LockResult
+import com.framelock.core.continuity.MeasuredDistance
 import com.framelock.core.model.CameraPose
 import com.framelock.core.model.TrackingState
 import com.framelock.app.ar.PreviewRenderer
@@ -92,6 +93,7 @@ class ArActivity : ComponentActivity() {
     private val border = GradientDrawable().apply { setColor(android.graphics.Color.TRANSPARENT) }
     private var warning: LineWarning? = null
     private var currentPose: CameraPose? = null
+    private var currentDepth: MeasuredDistance? = null
     private var cameraReady = false
     private val poseTimeout = Runnable {
         currentPose = null
@@ -176,7 +178,7 @@ class ArActivity : ComponentActivity() {
         if (library[shot.shotTypeId]?.guidanceLevel == GuidanceLevel.LIVE) {
             val lock = coordinator.lockedSpotForShot(shot.shotNumber)
             val results = liveChecks.evaluateScene(shot, coordinator.sceneSetup.value, lock, pose,
-                coordinator.recentMotionSamples())
+                coordinator.recentMotionSamples(), currentDepth)
             if (lock == null || pose.trackingState != TrackingState.TRACKING) shotPanel.clearChecks()
             else shotPanel.submit(results)
         }
@@ -453,23 +455,26 @@ class ArActivity : ComponentActivity() {
         content.removeCallbacks(poseTimeout)
         active = source
         currentPose = null
+        currentDepth = null
         liveChecks.clear()
         updateWarning()
         nextDisplayMs = 0L
         source?.start { pose ->
+            val depth = if (source === live) live.depth else null
             val receivedNs = SystemClock.elapsedRealtimeNanos()
             runOnUiThread {
                 if (active === source) {
                     if (source === live) gyro.align(pose.timestampMs, receivedNs)
-                    acceptPose(pose, if (source === live) "" else "Replay · ")
+                    acceptPose(pose, if (source === live) "" else "Replay · ", depth)
                 }
             }
         }
     }
 
-    private fun acceptPose(pose: CameraPose, prefix: String) {
+    private fun acceptPose(pose: CameraPose, prefix: String, depth: MeasuredDistance? = null) {
         currentPose = pose
-        coordinator.onCameraPose(pose)
+        currentDepth = depth
+        coordinator.onCameraPose(pose, depth)
         evaluatePose(pose)
         updateWarning()
         if (active === live) {
@@ -553,7 +558,7 @@ class ArActivity : ComponentActivity() {
                 rotation = { surface.display?.rotation ?: 0 },
                 onFrame = { frame ->
                     val hint = actors.onFrame(frame)
-                    live.onFrame(frame)
+                    live.onFrame(frame, session.depthEnabled)
                     val now = SystemClock.elapsedRealtime()
                     if (now >= nextLightMs) {
                         nextLightMs = now + 200
