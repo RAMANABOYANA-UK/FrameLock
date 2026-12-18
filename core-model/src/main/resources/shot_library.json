@@ -1112,7 +1112,8 @@
     ],
     "guidanceLevel": "LIVE",
     "rules": [
-      "drift"
+      "drift",
+      "shake"
     ],
     "defaults": {
       "shotNumber": 1,
@@ -1145,7 +1146,8 @@
     ],
     "guidanceLevel": "LIVE",
     "rules": [
-      "pan"
+      "pan",
+      "shake"
     ],
     "defaults": {
       "shotNumber": 1,
@@ -1209,7 +1211,8 @@
     ],
     "guidanceLevel": "LIVE",
     "rules": [
-      "dolly"
+      "dolly",
+      "shake"
     ],
     "defaults": {
       "shotNumber": 1,
@@ -1242,7 +1245,8 @@
     ],
     "guidanceLevel": "LIVE",
     "rules": [
-      "dolly"
+      "dolly",
+      "shake"
     ],
     "defaults": {
       "shotNumber": 1,
@@ -1275,7 +1279,8 @@
     ],
     "guidanceLevel": "LIVE",
     "rules": [
-      "dolly"
+      "dolly",
+      "shake"
     ],
     "defaults": {
       "shotNumber": 1,
@@ -1339,7 +1344,8 @@
     ],
     "guidanceLevel": "LIVE",
     "rules": [
-      "arc"
+      "arc",
+      "shake"
     ],
     "defaults": {
       "shotNumber": 1,
@@ -1372,7 +1378,8 @@
     ],
     "guidanceLevel": "LIVE",
     "rules": [
-      "dolly"
+      "dolly",
+      "shake"
     ],
     "defaults": {
       "shotNumber": 1,
@@ -1405,7 +1412,8 @@
     ],
     "guidanceLevel": "LIVE",
     "rules": [
-      "dolly"
+      "dolly",
+      "shake"
     ],
     "defaults": {
       "shotNumber": 1,
@@ -1461,14 +1469,16 @@
     "id": "handheld",
     "name": "Handheld",
     "category": "MOVEMENT",
-    "description": "An unsupported camera follows the operator’s body motion.",
+    "description": "The phone follows your movement while the gyro measures shake.",
     "howToShoot": [
       "Brace both elbows",
       "Practice a short move",
       "Review the result for distracting bumps"
     ],
-    "guidanceLevel": "REFERENCE",
-    "rules": [],
+    "guidanceLevel": "LIVE",
+    "rules": [
+      "shake"
+    ],
     "defaults": {
       "shotNumber": 1,
       "title": "Handheld",

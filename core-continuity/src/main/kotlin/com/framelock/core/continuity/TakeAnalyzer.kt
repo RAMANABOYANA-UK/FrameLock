@@ -1,6 +1,7 @@
 package com.framelock.core.continuity
 
 import com.framelock.core.model.ActorSetup
+import com.framelock.core.model.MotionSample
 import com.framelock.core.model.CameraPose
 import com.framelock.core.model.CheckOutcome
 import com.framelock.core.model.FrameVisionObservation
@@ -48,9 +49,10 @@ class TakeAnalyzer(
         intentionalCrossOverride: Boolean = shot.intentionalLineCross,
         previousShot: ShotPlan? = null,
         previousLockedSpot: Vec2? = null,
-        lockedSpot: Vec2? = null
+        lockedSpot: Vec2? = null,
+        motionSamples: List<MotionSample> = emptyList()
     ): TakeReview = analyzeTake(setup.toSceneSetup(), shot, poseLog, visionObservations,
-        intentionalCrossOverride, previousShot, previousLockedSpot, lockedSpot)
+        intentionalCrossOverride, previousShot, previousLockedSpot, lockedSpot, motionSamples)
 
     fun analyzeTake(
         setup: SceneSetup,
@@ -60,7 +62,8 @@ class TakeAnalyzer(
         intentionalCrossOverride: Boolean = shot.intentionalLineCross,
         previousShot: ShotPlan? = null,
         previousLockedSpot: Vec2? = null,
-        lockedSpot: Vec2? = null
+        lockedSpot: Vec2? = null,
+        motionSamples: List<MotionSample> = emptyList()
     ): TakeReview {
         val single = setup.isSingleSubject
         val pair = setup.dialoguePair()
@@ -120,7 +123,7 @@ class TakeAnalyzer(
             crossingEvents = crossingEvents,
             extraChecks = RuleRegistry.advisory(RuleContext(
                 setup, shot, poseLog.filter { it.trackingState == TrackingState.TRACKING },
-                previousShot, previousLockedSpot, lockedSpot
+                previousShot, previousLockedSpot, lockedSpot, motionSamples = motionSamples
             ))
         )
     }

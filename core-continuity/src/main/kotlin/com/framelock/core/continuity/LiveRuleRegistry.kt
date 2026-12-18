@@ -3,6 +3,7 @@ package com.framelock.core.continuity
 import com.framelock.core.model.ActorSetup
 import com.framelock.core.model.CameraPose
 import com.framelock.core.model.LegalSide
+import com.framelock.core.model.MotionSample
 import com.framelock.core.model.TrackingState
 import com.framelock.core.model.Vec2
 import kotlin.math.*
@@ -16,10 +17,13 @@ data class SensorInput(
     val pivot: Vec2? = null,
     // Legacy replay samples have zero defaults, which are not evidence of measured values.
     val hasPitch: Boolean = false,
-    val hasHeight: Boolean = false
+    val hasHeight: Boolean = false,
+    val motionSamples: List<MotionSample> = emptyList(),
+    val highPassGyro: Boolean = false
 )
 
 sealed interface SensorReading {
+    data class RadiansPerSecond(val value: Double) : SensorReading
     data class Metres(val value: Double) : SensorReading
     data class Radians(val value: Double) : SensorReading
     data object UNVERIFIED : SensorReading
@@ -28,6 +32,7 @@ sealed interface SensorReading {
 /** Sensor measurements only. A reading does not imply a pass or a fail. */
 object LiveRuleRegistry {
     private val rules: Map<String, (SensorInput, CameraPose) -> SensorReading> = mapOf(
+        "shake" to { input, _ -> gyroRms(input.motionSamples, input.highPassGyro) },
         "line" to { input, pose ->
             val actors = input.actors
             val side = input.legalSide
@@ -50,6 +55,29 @@ object LiveRuleRegistry {
     )
 
     val ids: Set<String> get() = rules.keys
+
+    /** Subtract the trailing one-second sample mean before squaring for deliberate moves. */
+    internal fun gyroRms(samples: List<MotionSample>, highPass: Boolean): SensorReading {
+        if (samples.isEmpty()) return SensorReading.UNVERIFIED
+        var left = 0
+        var sum = 0.0
+        var squares = 0.0
+        for ((index, sample) in samples.withIndex()) {
+            val value = sample.gyroMagnitudeRadS
+            if (!value.isFinite() || value < 0 || (index > 0 && sample.timestampMs <= samples[index - 1].timestampMs))
+                return SensorReading.UNVERIFIED
+            val residual = if (highPass) {
+                sum += value
+                while (left < index && sample.timestampMs - samples[left].timestampMs >= 1000L) {
+                    sum -= samples[left++].gyroMagnitudeRadS
+                }
+                value - sum / (index - left + 1)
+            } else value
+            squares += residual * residual
+        }
+        val rms = sqrt(squares / samples.size)
+        return if (rms.isFinite()) SensorReading.RadiansPerSecond(rms) else SensorReading.UNVERIFIED
+    }
 
     fun measure(id: String, input: SensorInput): SensorReading {
         val pose = input.current ?: return SensorReading.UNVERIFIED

@@ -4,6 +4,7 @@ import com.framelock.core.model.ActorSetup
 import com.framelock.core.model.CameraPose
 import com.framelock.core.model.FrameVisionObservation
 import com.framelock.core.model.LineEvaluation
+import com.framelock.core.model.MotionSample
 import com.framelock.core.model.ScenePlan
 import com.framelock.core.model.SceneSetup
 import com.framelock.core.model.ShotPlan
@@ -37,7 +38,8 @@ class ContinuityCoordinator(
         val vision: List<FrameVisionObservation>,
         val previousShot: ShotPlan?,
         val previousLockedSpot: Vec2?,
-        val lockedSpot: Vec2?
+        val lockedSpot: Vec2?,
+        val motionSamples: List<MotionSample> = emptyList()
     )
 
     private val stateLock = Any()
@@ -73,6 +75,8 @@ class ContinuityCoordinator(
     private val activeTakePosesByShot = mutableMapOf<Int, MutableList<CameraPose>>()
     private val lastTakeSnapshotByShot = mutableMapOf<Int, TakeSnapshot>()
     private var latestCameraPose: CameraPose? = null
+    private val takeMotion = mutableListOf<MotionSample>()
+    private val liveMotion = ArrayDeque<MotionSample>()
     private var activeRecordingShotNumber: Int? = null
     private var sceneGeneration: Long = 0L
 
@@ -132,6 +136,8 @@ class ContinuityCoordinator(
         synchronized(stateLock) {
             sceneGeneration++
             _sceneSetup.value = setup
+            takeMotion.clear()
+            liveMotion.clear()
             _actorSetup.value = setup.dialoguePair()
             _lockedSpots.value = emptyMap()
             activeRecordingShotNumber = null
@@ -229,6 +235,16 @@ class ContinuityCoordinator(
         }
     }
 
+    fun onMotionSample(sample: MotionSample) = synchronized(stateLock) {
+        if (activeRecordingShotNumber != null) takeMotion.add(sample)
+        liveMotion.addLast(sample)
+        while (liveMotion.isNotEmpty() && liveMotion.first().timestampMs < sample.timestampMs - RuleRegistry.LIVE_WINDOW_MS)
+            liveMotion.removeFirst()
+    }
+
+    fun recentMotionSamples(): List<MotionSample> = synchronized(stateLock) { liveMotion.toList() }
+    fun clearLiveMotion() = synchronized(stateLock) { liveMotion.clear() }
+
     /** Called by Member 1 on every ARCore pose update (safe from any thread). */
     fun onCameraPose(pose: CameraPose) {
         synchronized(stateLock) {
@@ -257,6 +273,7 @@ class ContinuityCoordinator(
             if (_sceneSetup.value == null || shotNumber !in _lockedSpots.value) return false
             _activeShotIndex.value = idx
             activeTakePosesByShot[shotNumber] = mutableListOf()
+            takeMotion.clear()
             activeRecordingShotNumber = shotNumber
             _recordingShotNumber.value = shotNumber
             evaluateLatestPoseLocked()
@@ -298,8 +315,10 @@ class ContinuityCoordinator(
                 vision = visionObservations.toList(),
                 previousShot = previous,
                 previousLockedSpot = previous?.let { _lockedSpots.value[it.shotNumber] },
-                lockedSpot = _lockedSpots.value[shotNumber]
+                lockedSpot = _lockedSpots.value[shotNumber],
+                motionSamples = takeMotion.toList()
             )
+            takeMotion.clear()
             lastTakeSnapshotByShot[shotNumber] = snapshot
         }
 
@@ -311,7 +330,8 @@ class ContinuityCoordinator(
             intentionalCrossOverride = useIntentional,
             previousShot = snapshot.previousShot,
             previousLockedSpot = snapshot.previousLockedSpot,
-            lockedSpot = snapshot.lockedSpot
+            lockedSpot = snapshot.lockedSpot,
+            motionSamples = snapshot.motionSamples
         )
 
         synchronized(stateLock) {
@@ -342,7 +362,8 @@ class ContinuityCoordinator(
             intentionalCrossOverride = true,
             previousShot = snapshot.previousShot,
             previousLockedSpot = snapshot.previousLockedSpot,
-            lockedSpot = snapshot.lockedSpot
+            lockedSpot = snapshot.lockedSpot,
+            motionSamples = snapshot.motionSamples
         )
 
         synchronized(stateLock) {
@@ -377,6 +398,8 @@ class ContinuityCoordinator(
         _recordingShotNumber.value = null
         activeRecordingShotNumber = null
         activeTakePosesByShot.clear()
+        takeMotion.clear()
+        liveMotion.clear()
         lastTakeSnapshotByShot.clear()
         monitorsByShot.clear()
         rebuildAllMonitorsLocked()
