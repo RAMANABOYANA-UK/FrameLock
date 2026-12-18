@@ -7,6 +7,7 @@ import android.graphics.Typeface
 import android.view.View
 import android.widget.*
 import com.framelock.core.model.TakeReview
+import com.framelock.core.model.RuleVerdict
 
 internal fun Activity.reviewDialog(
     review: TakeReview,
@@ -37,7 +38,10 @@ internal fun Activity.reviewDialog(
         body.removeAllViews()
         body.line(current.summaryHeadline, 19f, bold = true)
         body.line("Score  ${current.totalScore}/100  ·  ${rows.recommendation}", 22f, bold = true)
-        body.line("Poses only · No video captured", 13f, Color.LTGRAY)
+        body.line("Motion data only · No video captured", 13f, Color.LTGRAY)
+        if (rows.scored.all { it.verdict == RuleVerdict.UNVERIFIED }) {
+            body.line("No measured score checks. Advisory results do not affect the score.", 14f, Color.LTGRAY)
+        }
         rows.scored.forEach { body.checkRow(it) }
         val advisory = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL

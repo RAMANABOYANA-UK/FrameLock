@@ -10,16 +10,23 @@ internal class LiveShotPanel {
 
     fun clear() = poses.clear()
 
-    fun evaluate(shot: ShotPlan, setup: ActorSetup?, lock: Vec2?, pose: CameraPose): List<RuleResult> {
+    fun evaluate(shot: ShotPlan, setup: ActorSetup?, lock: Vec2?, pose: CameraPose): List<RuleResult> =
+        evaluateScene(shot, setup?.toSceneSetup(), lock, pose, emptyList())
+
+    fun evaluateScene(shot: ShotPlan, setup: SceneSetup?, lock: Vec2?, pose: CameraPose,
+                      motion: List<MotionSample>): List<RuleResult> {
         if (pose.trackingState != TrackingState.TRACKING || pose.timestampMs < (poses.lastOrNull()?.timestampMs ?: 0L))
             clear()
         if (pose.trackingState == TrackingState.TRACKING) poses.addLast(pose)
         while (poses.isNotEmpty() && poses.first().timestampMs < pose.timestampMs - RuleRegistry.LIVE_WINDOW_MS)
             poses.removeFirst()
 
-        val context = RuleContext(setup?.toSceneSetup() ?: SceneSetup(emptyList()), shot, poses.toList(), lockedSpot = lock)
-        return RuleRegistry.evaluateLive(context).map { result ->
+        val context = RuleContext(setup ?: SceneSetup(emptyList()), shot, poses.toList(),
+            lockedSpot = lock, motionSamples = motion)
+        return RuleRegistry.evaluateLive(context, includeShake = true).map { result ->
             when {
+                result.ruleId == "shake" && motion.isEmpty() ->
+                    result.copy(verdict = RuleVerdict.UNVERIFIED, reason = "Not verified. 0 gyro samples available.")
                 pose.trackingState != TrackingState.TRACKING ->
                     result.copy(verdict = RuleVerdict.UNVERIFIED, reason = "0 tracked poses available right now.")
                 result.ruleId == "line" && lock == null ->

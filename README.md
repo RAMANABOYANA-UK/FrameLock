@@ -1,6 +1,6 @@
 # FrameLock
 
-FrameLock is a portrait Android prototype for planning camera shots, checking camera motion and reviewing takes. The View-based shooting screen reads ARCore poses or debug CSV samples. It records poses only, with no video or audio capture. The bundled library has **71 shots** including **15 LIVE**, **43 FRAMING_GUIDE** and **13 REFERENCE** entries. Live guidance checks only measurable properties. Guide and reference shots provide instructions.
+FrameLock is a portrait Android prototype for planning camera shots, checking camera motion and reviewing takes. The View-based shooting screen reads ARCore poses and gyroscope samples or debug CSV poses. It records no video or audio. The bundled library has **71 shots** including **16 LIVE**, **43 FRAMING_GUIDE** and **12 REFERENCE** entries. Live guidance checks only measurable properties. Guide and reference shots provide instructions.
 
 ## Modules
 
@@ -17,7 +17,9 @@ No feature has been verified on a physical phone.
 | Shot library | Android asset and JVM resource match | JVM tests | No |
 | Actor placement and map | Pose math, test actors and projection implemented | JVM logic tests only | No |
 | Live shot panel | Evaluates each live pose and limits result refresh to 5 Hz | JVM model tests only | No |
-| Take controls and timer | Pose-only capture | JVM state and formatting tests | No |
+| Take controls and timer | Pose and gyro data only | JVM state and formatting tests | No |
+| Single subject | One floor mark, no action line | JVM placement, lock and review tests | No |
+| Shake | Gyro RMS during live input | Synthetic samples and clock conversion tests | No |
 | CSV playback and review | Two 10-second walks at 40 fps, including intentional re-review | JVM coordinator tests | No |
 | Portrait layout and recreation | Process-scoped session retains setup, locks and reviews | Device behavior pending | No |
 | Physical tracking, vibration and AR preview | Requires ARCore and camera permission | Device behavior pending | No |
@@ -45,6 +47,12 @@ The APK is in `app/build/outputs/apk/debug/`.
 
 The original `table_walk.csv` remains a legacy crossing fixture. The chooser uses `table_walk_good.csv` and `table_walk_cross.csv`. Good means the line stays legal. A moving walk may still fail the static advisory. Old CSVs contain no measured pitch or height.
 
+## Single subject and gyroscope
+
+Choose **Single subject** in Setup. Tap the floor once or choose **Test subject** in debug, then **Lock camera position**. The solo examples are static, handheld, pan, dolly in, dolly out and arc. Static and arc use a 1.5 m example target. The line is not applicable and is excluded from scoring. With no video evidence, a solo take can have no scored checks, leaving the existing 0/100 fallback. Pose and gyro advice carries no points.
+
+The live gyro listener uses SENSOR_DELAY_GAME. The first live frame pairs camera milliseconds with elapsed realtime to estimate an offset. Sensor nanoseconds are divided by 1,000,000 and shifted by that offset. Camera delivery latency remains uncalibrated. CSV walks have no gyro data, so replay and phones without a gyro show **Not verified** for shake.
+
 ## Checks and thresholds
 
 The published score uses line (50), eyeline (30) and framing (20). The scorer excludes inconclusive weights and rescales the remainder. It recommends a retake for a failed or inconclusive line, a failed eyeline or a score below 70. Wide shots and two-person masters can receive baseline credit even without video. This screen shows the points but labels these vision checks **Not verified**. Advisory results never change the score or recommendation.
@@ -57,6 +65,7 @@ The published score uses line (50), eyeline (30) and framing (20). The scorer ex
 | Pitch | Median within 0.17 rad of target, or high ≤−0.17, low ≥0.17, eye-level within ±0.14 rad. Dutch excluded. |
 | Distance | Median within the larger of 0.30 m and 20% of target. |
 | Cut | At least 30° between bearings for the same subject and shot size. |
+| Shake | At least 15 samples over 1 second. RMS limit 0.35 rad/s static, 0.80 handheld, 0.50 for pans, dollies and arcs after subtracting the trailing 1-second mean. Live window 2 seconds. |
 | Static | Travel ≤0.10 m and yaw drift ≤0.05 rad. |
 | Pan | Turn ≥0.26 rad, peak speed ≤1.05 rad/s and drift ≤0.30 m. |
 | Dolly | Directed travel ≥0.50 m and sideways deviation ≤0.25 m, or a planned path corridor of 0.30 m. |

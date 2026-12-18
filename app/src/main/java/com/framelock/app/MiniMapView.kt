@@ -22,8 +22,11 @@ internal class MiniMapView(context: Context) : View(context) {
     private var camera: CameraPose? = null
     private var legalSide: LegalSide? = null
     private var warning = LineWarning.GREY
+    private var single = false
 
-    fun update(positions: ActorPositions, pose: CameraPose?, side: LegalSide?, color: LineWarning) {
+    fun update(positions: ActorPositions, pose: CameraPose?, side: LegalSide?, color: LineWarning,
+               singleSubject: Boolean = false) {
+        single = singleSubject
         actors = positions
         camera = pose
         legalSide = side
@@ -36,20 +39,22 @@ internal class MiniMapView(context: Context) : View(context) {
         canvas.drawColor(0xED14202B.toInt())
         val a = actors.a
         val b = actors.b
-        if (a == null || b == null) {
+        if (a == null || (!single && b == null)) {
             paint.color = Color.LTGRAY
             paint.textSize = 13 * unit
-            canvas.drawText("Place both actors", width / 2f, height / 2f + 4 * unit, paint)
+            canvas.drawText(if (single) "Place subject" else "Place both actors", width / 2f, height / 2f + 4 * unit, paint)
             return
         }
 
         val pose = camera
-        val map = MapProjection(a, b, pose?.position, width.toFloat(), height.toFloat(), 23 * unit)
+        val map = MapProjection(a, b ?: a, pose?.position, width.toFloat(), height.toFloat(), 23 * unit)
         val first = map.project(a)
-        val second = map.project(b)
-        drawAxis(canvas, first, second, unit)
-        drawActor(canvas, first, "A", unit)
-        drawActor(canvas, second, "B", unit)
+        if (!single && b != null) {
+            val second = map.project(b)
+            drawAxis(canvas, first, second, unit)
+            drawActor(canvas, second, "B", unit)
+        }
+        drawActor(canvas, first, if (single) "S" else "A", unit)
         if (pose != null) drawCamera(canvas, map.project(pose.position), pose.yawRad, unit)
     }
 

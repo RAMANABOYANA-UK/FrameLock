@@ -32,6 +32,7 @@ import com.framelock.app.ShootingSession.testActors
 import com.framelock.app.ar.ActorPositions
 import androidx.lifecycle.lifecycleScope
 import com.framelock.app.ar.ArCorePoseSource
+import com.framelock.app.ar.GyroRecorder
 import com.framelock.app.ar.PoseSource
 import com.framelock.app.ar.ReplayPoseSource
 import com.framelock.app.ar.parsePoseCsv
@@ -42,11 +43,14 @@ import com.framelock.app.ar.PreviewRenderer
 import com.framelock.core.model.GuidanceLevel
 import com.framelock.core.model.ShotType
 import com.framelock.core.model.TakeReview
-import com.framelock.core.model.Vec2
+import com.framelock.app.ShootingSession.mode
+import android.widget.RadioGroup
+import android.widget.RadioButton
 import java.util.Locale
 
 class ArActivity : ComponentActivity() {
     private val live = ArCorePoseSource()
+    private val gyro by lazy { GyroRecorder(this) { coordinator.onMotionSample(it) } }
     private var active: PoseSource? = null
     private var replayButton: Button? = null
     private var library = emptyMap<String, ShotType>()
@@ -60,7 +64,7 @@ class ArActivity : ComponentActivity() {
         override fun run() {
             if (!recording) return
             val elapsed = SystemClock.elapsedRealtime() - ShootingSession.startedAt
-            timer.text = "● REC   ${timerText(elapsed)}   ·   Poses only"
+            timer.text = "● REC   ${timerText(elapsed)}   ·   Motion data only"
             timer.postDelayed(this, 1000 - elapsed % 1000)
         }
     }
@@ -165,7 +169,8 @@ class ArActivity : ComponentActivity() {
         val shot = coordinator.currentShot()
         if (library[shot.shotTypeId]?.guidanceLevel == GuidanceLevel.LIVE) {
             val lock = coordinator.lockedSpotForShot(shot.shotNumber)
-            val results = liveChecks.evaluate(shot, coordinator.actorSetup.value, lock, pose)
+            val results = liveChecks.evaluateScene(shot, coordinator.sceneSetup.value, lock, pose,
+                coordinator.recentMotionSamples())
             if (lock == null || pose.trackingState != TrackingState.TRACKING) shotPanel.clearChecks()
             else shotPanel.submit(results)
         }
@@ -209,8 +214,11 @@ class ArActivity : ComponentActivity() {
 
     private fun showReview(review: TakeReview) {
         ShootingSession.review = review
+        gyro.setActive(false)
+        coordinator.clearLiveMotion()
         reviewDialog = reviewDialog(review, retake = {
             ShootingSession.review = null
+            updateWarning()
             if (testActors) stageReplay()
         }, keep = {
             coordinator.keepLatestTakeAsIntentional(review.shotNumber)?.also { ShootingSession.review = it }
@@ -231,17 +239,20 @@ class ArActivity : ComponentActivity() {
         setupButton.isEnabled = buttons.reset
         shotPanel.buttons(buttons)
         replayButton?.isEnabled = active is ReplayPoseSource || (testActors && (!recording || !ShootingSession.replayUsed))
-        masterButton.isEnabled = !recording && tracking == TrackingState.TRACKING && coordinator.actorSetup.value != null
+        masterButton.isEnabled = !recording && tracking == TrackingState.TRACKING && mode.ready(coordinator.sceneSetup.value)
         if (!locked || tracking != TrackingState.TRACKING) shotPanel.clearChecks()
         val entry = library[coordinator.currentShot().shotTypeId]
+        gyro.setActive(cameraReady && active === live && !testActors && ShootingSession.review == null &&
+            (recording || entry?.guidanceLevel == GuidanceLevel.LIVE))
         val evaluation = coordinator.liveEvaluation.value.takeIf { entry?.guidanceLevel == GuidanceLevel.LIVE && locked }
         val next = lineWarning(evaluation?.state, tracking)
-        miniMap.update(actors.positions, currentPose, evaluation?.legalSide, next)
+        miniMap.update(actors.positions, currentPose, evaluation?.legalSide, next, mode == SubjectMode.SINGLE)
+        val label = if (mode == SubjectMode.SINGLE) "Single subject · No action line" else next.label
+        if (warningLabel.text != label) warningLabel.text = label
         if (warning == next) return
         warning = next
         border.setStroke((6 * resources.displayMetrics.density).toInt(), next.color)
         warningLabel.setBackgroundColor(next.color)
-        warningLabel.text = next.label
         if (next == LineWarning.RED) {
             getSystemService(Vibrator::class.java)?.vibrate(
                 VibrationEffect.createOneShot(160L, VibrationEffect.DEFAULT_AMPLITUDE)
@@ -274,7 +285,7 @@ class ArActivity : ComponentActivity() {
         controls.addView(setupScroll)
         actorText = TextView(this).apply {
             setTextColor(android.graphics.Color.WHITE)
-            setPadding(24, 12, 24, 8)
+            setPadding(24, 8, 24, 4)
             textSize = 15f
         }
         panel.addView(actorText)
@@ -285,7 +296,7 @@ class ArActivity : ComponentActivity() {
             isAllCaps = false
             setOnClickListener {
                 when (coordinator.lockAllFromMaster()) {
-                    is LockResult.Locked -> {
+                    is LockResult.Locked, is LockResult.LockedWithoutAxis -> {
                         setupPanel.visibility = View.GONE
                         currentPose?.let(::evaluatePose)
                         updateWarning()
@@ -325,18 +336,30 @@ class ArActivity : ComponentActivity() {
         }
         val setupActions = LinearLayout(this)
         panel.addView(setupActions, 1)
-        action("Reset", setupActions) {
+        var testButton: Button? = null
+        fun showMode() {
+            val single = mode == SubjectMode.SINGLE
+            heightB.visibility = if (single) View.GONE else View.VISIBLE
+            heightA.textOn = if (single) "Subject · Standing" else "A · Standing"
+            heightA.textOff = if (single) "Subject · Sitting" else "A · Sitting"
+            heightA.text = if (heightA.isChecked) heightA.textOn else heightA.textOff
+            testButton?.text = if (single) "Test subject" else "Test actors"
+            masterButton.text = if (single) "Lock camera position" else "Lock from master"
+            displayedActors = null
+        }
+        fun resetSetup(next: SubjectMode) {
             replayButton?.text = "Replay"
-            ShootingSession.reset()
+            ShootingSession.reset(library, next)
             switchSource(if (cameraReady) live else null)
             bindShot()
             status.text = "Waiting for camera pose…"
             heightA.isChecked = true
             heightB.isChecked = true
+            showMode()
             displayActors()
         }
         if (BuildConfig.DEBUG) {
-            action("Test actors", setupActions) {
+            testButton = action("Test actors", setupActions) {
                 testActors = true
                 replayButton?.text = "Replay"
                 switchSource(null)
@@ -345,6 +368,38 @@ class ArActivity : ComponentActivity() {
                 stageReplay()
             }
         }
+        action("Reset", setupActions) { resetSetup(mode) }
+        val modes = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
+        for (choice in SubjectMode.values()) {
+            val option = RadioButton(this).apply {
+                id = View.generateViewId()
+                text = choice.title
+                textSize = 13f
+                isChecked = choice == mode
+                isEnabled = choice == SubjectMode.DIALOGUE || library.isNotEmpty()
+                tag = choice
+                setOnClickListener {
+                    if (mode == choice || recording) return@setOnClickListener
+                    if (actors.positions.a == null && coordinator.reviewsByShot.value.isEmpty()) {
+                        resetSetup(choice)
+                    } else {
+                        modes.check(modes.findViewWithTag<RadioButton>(mode).id)
+                        val selected = id
+                        AlertDialog.Builder(this@ArActivity)
+                            .setTitle("Switch to ${choice.title}?")
+                            .setMessage("This clears the current marks, locks and in-memory take reviews.")
+                            .setNegativeButton("Cancel", null)
+                            .setPositiveButton("Switch") { _, _ ->
+                                modes.check(selected)
+                                resetSetup(choice)
+                            }.show()
+                    }
+                }
+            }
+            modes.addView(option, RadioGroup.LayoutParams(0, -2, 1f))
+        }
+        panel.addView(modes, 0)
+        showMode()
         setupButton = action("Setup") {
             panel.visibility = if (panel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
         }
@@ -375,18 +430,13 @@ class ArActivity : ComponentActivity() {
         if (positions == displayedActors) return
         displayedActors = positions
         updateWarning()
-        fun label(name: String, point: Vec2?) = if (point == null) "Actor $name · not placed"
-            else String.format(Locale.US, "Actor %s   x %.2f m   z %.2f m", name, point.x, point.z)
-        val hint = when {
-            positions.a == null -> "\nTap the floor to place Actor A"
-            positions.b == null -> "\nTap the floor to place Actor B"
-            else -> ""
-        }
-        actorText.text = label("A", positions.a) + "\n" + label("B", positions.b) + hint
+        actorText.text = mode.placement(positions)
     }
 
     private fun switchSource(source: PoseSource?) {
         active?.stop()
+        gyro.setActive(false)
+        coordinator.clearLiveMotion()
         content.removeCallbacks(poseTimeout)
         active = source
         currentPose = null
@@ -394,8 +444,12 @@ class ArActivity : ComponentActivity() {
         updateWarning()
         nextDisplayMs = 0L
         source?.start { pose ->
+            val receivedNs = SystemClock.elapsedRealtimeNanos()
             runOnUiThread {
-                if (active === source) acceptPose(pose, if (source === live) "" else "Replay · ")
+                if (active === source) {
+                    if (source === live) gyro.align(pose.timestampMs, receivedNs)
+                    acceptPose(pose, if (source === live) "" else "Replay · ")
+                }
             }
         }
     }
@@ -514,9 +568,10 @@ class ArActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        cameraReady = false
+        gyro.setActive(false)
         // Do not bridge an unknown interval with a continuous pose log.
         if (recording) stopTake(show = false)
-        cameraReady = false
         switchSource(null)
         replayButton?.text = "Replay"
         if (running) {

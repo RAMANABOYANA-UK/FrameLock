@@ -35,6 +35,7 @@ internal fun ruleName(id: String) = when (id) {
     "distance" -> "Distance"
     "line" -> "Action line"
     "path" -> "Camera path"
+    "shake" -> "Shake"
     "thirty_degree" -> "30° cut"
     else -> id
 }
@@ -43,7 +44,7 @@ internal data class ReviewRow(val title: String, val verdict: RuleVerdict, val r
     val label get() = when (verdict) {
         RuleVerdict.PASS -> "Pass"
         RuleVerdict.FAIL -> "Fail"
-        RuleVerdict.UNVERIFIED -> "Not verified"
+        RuleVerdict.UNVERIFIED -> if (title == "Line" && points.isEmpty()) "Not applicable" else "Not verified"
     }
 }
 

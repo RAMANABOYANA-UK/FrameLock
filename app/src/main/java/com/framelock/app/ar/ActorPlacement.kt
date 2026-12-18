@@ -2,6 +2,9 @@ package com.framelock.app.ar
 
 import com.framelock.core.continuity.ActionLine
 import com.framelock.core.model.ActorSetup
+import com.framelock.core.model.SceneSetup
+import com.framelock.core.model.Subject
+import com.framelock.core.model.NoAxis
 import com.framelock.core.model.Vec2
 import com.google.ar.core.Anchor
 import com.google.ar.core.Frame
@@ -13,6 +16,13 @@ import com.google.ar.core.exceptions.ResourceExhaustedException
 internal data class ActorPositions(val a: Vec2? = null, val b: Vec2? = null)
 
 internal class ActorPlacement(private val publish: (ActorSetup) -> Unit) {
+    private var singlePublisher: ((SceneSetup) -> Unit)? = null
+
+    @Synchronized
+    fun configureSingleSubject(callback: ((SceneSetup) -> Unit)?) {
+        reset()
+        singlePublisher = callback
+    }
     private val anchors = mutableListOf<Anchor>()
     private var tap: Pair<Float, Float>? = null
     private var published = false
@@ -38,7 +48,8 @@ internal class ActorPlacement(private val publish: (ActorSetup) -> Unit) {
     @Synchronized
     fun placeTestActors() {
         reset()
-        updatePositions(floatArrayOf(-1f, 0f, 0f), floatArrayOf(1f, 0f, 0f))
+        if (singlePublisher != null) updatePositions(floatArrayOf(0f, 0f, 0f), null)
+        else updatePositions(floatArrayOf(-1f, 0f, 0f), floatArrayOf(1f, 0f, 0f))
     }
 
     // Hit tests must use the current frame on the render thread.
@@ -87,7 +98,11 @@ internal class ActorPlacement(private val publish: (ActorSetup) -> Unit) {
         val b = second?.let(::groundPlane)
         positions = ActorPositions(a, b)
         // ARCore refines poses continuously. Re-publishing would clear shot locks.
-        if (b != null && !published) {
+        val single = singlePublisher
+        if (!published && single != null) {
+            single(SceneSetup(listOf(Subject("A", "Subject", a)), listOf(NoAxis)))
+            published = true
+        } else if (b != null && !published) {
             publish(ActorSetup(actorA = a, actorB = b))
             published = true
         }

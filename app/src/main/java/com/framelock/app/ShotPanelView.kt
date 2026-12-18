@@ -44,7 +44,8 @@ internal class ShotPanelView(context: Context, select: (Int) -> Unit) : LinearLa
         gate.rendered(SystemClock.elapsedRealtime())
         badge.setBackgroundColor(model.badgeColor(latest.any { it.verdict != RuleVerdict.UNVERIFIED }))
         rows.removeAllViews()
-        for (result in latest) {
+        // The shake row contains the measured RMS in rad/s, or an explicit "Not verified".
+        for (result in latest.sortedByDescending { it.ruleId == "shake" }) {
             val row = LinearLayout(context).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(0, 4, 0, 4)
