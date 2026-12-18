@@ -1,58 +1,66 @@
 package com.framelock.app
 
-import android.app.AlertDialog
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.SystemClock
-import android.text.SpannableStringBuilder
-import android.text.style.ForegroundColorSpan
 import android.view.Gravity
 import android.widget.*
-import com.framelock.core.model.*
+import com.framelock.core.model.RuleResult
+import com.framelock.core.model.RuleVerdict
 
 internal class ShotPanelView(context: Context, select: (Int) -> Unit) : LinearLayout(context) {
     private val dp = resources.displayMetrics.density
-    private val title = TextView(context).apply {
-        textSize = 15f
+    private fun label(size: Float, bold: Boolean = false) = TextView(context).apply {
+        textSize = size
         setTextColor(Color.WHITE)
-        setTypeface(null, Typeface.BOLD)
+        if (bold) setTypeface(null, Typeface.BOLD)
     }
-    private val badge = TextView(context).apply {
-        textSize = 12f
-        setTextColor(Color.WHITE)
-        setBackgroundColor(0xFF344558.toInt())
+    private val title = label(15f, true)
+    private val description = label(13f)
+    private val badge = label(12f, true).apply {
+        setTextColor(Color.BLACK)
         setPadding(16, 6, 16, 6)
     }
+    private val steps = label(13f)
     private val previous = button("Previous") { select(-1) }
     private val next = button("Next") { select(1) }
-    private var type: ShotType? = null
-    private val guide = button("How to shoot") {
-        type?.let { entry ->
-            val steps = entry.howToShoot.mapIndexed { index, step -> "${index + 1}. $step" }
-            AlertDialog.Builder(context).setTitle(entry.name)
-                .setMessage(entry.description + "\n\n" + steps.joinToString("\n\n"))
-                .setPositiveButton("Close", null).show()
-        }
+    private val guide = button("How to shoot") { expand(steps.visibility != VISIBLE) }
+    private val rows = LinearLayout(context).apply { orientation = VERTICAL }
+    private val scroll = ScrollView(context).apply {
+        addView(LinearLayout(context).apply {
+            orientation = VERTICAL
+            addView(steps)
+            addView(rows)
+        })
     }
-    private val checks = TextView(context).apply {
-        textSize = 13f
-        setTextColor(Color.WHITE)
-        setPadding(16, 4, 16, 8)
-    }
-    private val scroll = ScrollView(context).apply { addView(checks) }
-    private var nextDraw = 0L
+    private lateinit var model: ShotPanelModel
+    private val gate = RefreshGate()
+    private var pending = false
+    private var waiting = false
     private var latest = emptyList<RuleResult>()
     private val render = Runnable {
-        nextDraw = SystemClock.elapsedRealtime() + 200L
-        val text = SpannableStringBuilder()
-        latest.forEach { result ->
-            if (text.isNotEmpty()) text.append('\n')
-            text.append("${ruleName(result.ruleId)} · ${result.verdict}  ",
-                ForegroundColorSpan(verdictColor(result.verdict)), 0)
-            text.append(result.reason)
+        pending = false
+        gate.rendered(SystemClock.elapsedRealtime())
+        badge.setBackgroundColor(model.badgeColor(latest.any { it.verdict != RuleVerdict.UNVERIFIED }))
+        rows.removeAllViews()
+        for (result in latest) {
+            val row = LinearLayout(context).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, 4, 0, 4)
+            }
+            row.addView(label(11f, true).apply {
+                text = if (result.verdict == RuleVerdict.UNVERIFIED) "? UNVERIFIED" else result.verdict.name
+                setTextColor(Color.BLACK)
+                setBackgroundColor(verdictColor(result.verdict))
+                setPadding(8, 4, 8, 4)
+            })
+            row.addView(label(12f).apply {
+                text = "${ruleName(result.ruleId)} · ${result.reason}"
+                setPadding(12, 0, 0, 0)
+            }, LayoutParams(0, -2, 1f))
+            rows.addView(row)
         }
-        checks.text = text
     }
 
     init {
@@ -64,12 +72,13 @@ internal class ShotPanelView(context: Context, select: (Int) -> Unit) : LinearLa
             addView(title, LayoutParams(0, -2, 1f))
             addView(badge)
         })
+        addView(description)
         addView(LinearLayout(context).apply {
             addView(previous, LayoutParams(0, -2, 1f))
             addView(guide, LayoutParams(0, -2, 1.4f))
             addView(next, LayoutParams(0, -2, 1f))
         })
-        addView(scroll, LayoutParams(-1, (80 * dp).toInt()))
+        addView(scroll)
     }
 
     private fun button(label: String, click: () -> Unit) = Button(context).apply {
@@ -79,17 +88,22 @@ internal class ShotPanelView(context: Context, select: (Int) -> Unit) : LinearLa
         setOnClickListener { click() }
     }
 
-    fun bind(shot: ShotPlan, entry: ShotType?) {
-        type = entry
-        title.text = shot.title
-        guide.isEnabled = entry != null
-        badge.text = when (entry?.guidanceLevel) {
-            GuidanceLevel.LIVE -> "Live"
-            GuidanceLevel.FRAMING_GUIDE -> "Guide"
-            GuidanceLevel.REFERENCE -> "Reference"
-            null -> "Unavailable"
-        }
-        scroll.visibility = if (entry?.guidanceLevel == GuidanceLevel.LIVE) VISIBLE else GONE
+    private fun expand(expanded: Boolean) {
+        steps.visibility = if (expanded) VISIBLE else GONE
+        guide.text = if (expanded) "Hide steps" else "How to shoot"
+        scroll.layoutParams = LayoutParams(-1, ((if (expanded) 132 else if (model.live) 76 else 42) * dp).toInt())
+        scroll.scrollTo(0, 0)
+    }
+
+    fun bind(value: ShotPanelModel) {
+        model = value
+        title.text = value.title
+        description.text = value.description
+        steps.text = value.steps
+        guide.isEnabled = value.steps.isNotEmpty()
+        badge.text = value.badge
+        expand(false)
+        waiting = false
         clearChecks()
     }
 
@@ -99,17 +113,26 @@ internal class ShotPanelView(context: Context, select: (Int) -> Unit) : LinearLa
     }
 
     fun clearChecks() {
+        if (!::model.isInitialized || waiting) return
         removeCallbacks(render)
-        nextDraw = 0L
-        checks.setTextColor(verdictColor(RuleVerdict.UNVERIFIED))
-        checks.text = "UNVERIFIED · Waiting for a pose"
-        scroll.scrollTo(0, 0)
+        pending = false
+        waiting = true
+        badge.setBackgroundColor(model.badgeColor(false))
+        rows.removeAllViews()
+        rows.addView(label(13f).apply {
+            text = if (model.live) WAITING else GUIDE_ONLY
+            setTextColor(LineWarning.GREY.color)
+        })
     }
 
     fun submit(results: List<RuleResult>) {
+        waiting = false
         latest = results
-        removeCallbacks(render)
-        val wait = nextDraw - SystemClock.elapsedRealtime()
-        if (wait <= 0) render.run() else postDelayed(render, wait)
+        if (pending) return
+        val wait = gate.delayMs(SystemClock.elapsedRealtime())
+        if (wait == 0L) render.run() else {
+            pending = true
+            postDelayed(render, wait)
+        }
     }
 }

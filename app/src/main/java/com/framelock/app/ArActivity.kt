@@ -148,7 +148,7 @@ class ArActivity : ComponentActivity() {
 
     private fun bindShot() {
         val shot = coordinator.currentShot()
-        shotPanel.bind(shot, library[shot.shotTypeId])
+        shotPanel.bind(shotPanelModel(shot, library[shot.shotTypeId]))
         liveChecks.clear()
         currentPose?.let(::evaluatePose)
         updateWarning()
@@ -157,8 +157,10 @@ class ArActivity : ComponentActivity() {
     private fun evaluatePose(pose: CameraPose) {
         val shot = coordinator.currentShot()
         if (library[shot.shotTypeId]?.guidanceLevel == GuidanceLevel.LIVE) {
-            shotPanel.submit(liveChecks.evaluate(shot, coordinator.actorSetup.value,
-                coordinator.lockedSpotForShot(shot.shotNumber), pose))
+            val lock = coordinator.lockedSpotForShot(shot.shotNumber)
+            val results = liveChecks.evaluate(shot, coordinator.actorSetup.value, lock, pose)
+            if (lock == null || pose.trackingState != TrackingState.TRACKING) shotPanel.clearChecks()
+            else shotPanel.submit(results)
         }
     }
 
@@ -207,8 +209,9 @@ class ArActivity : ComponentActivity() {
         shotPanel.buttons(buttons)
         replayButton?.isEnabled = active is ReplayPoseSource || (testActors && (!recording || !ShootingSession.replayUsed))
         masterButton.isEnabled = !recording && tracking == TrackingState.TRACKING && coordinator.actorSetup.value != null
-        if (currentPose == null) shotPanel.clearChecks()
-        val evaluation = coordinator.liveEvaluation.value
+        if (!locked || tracking != TrackingState.TRACKING) shotPanel.clearChecks()
+        val entry = library[coordinator.currentShot().shotTypeId]
+        val evaluation = coordinator.liveEvaluation.value.takeIf { entry?.guidanceLevel == GuidanceLevel.LIVE && locked }
         val next = lineWarning(evaluation?.state, tracking)
         miniMap.update(actors.positions, currentPose, evaluation?.legalSide, next)
         if (warning == next) return
