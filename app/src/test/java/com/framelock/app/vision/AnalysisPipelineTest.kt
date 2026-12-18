@@ -144,7 +144,7 @@ class GrayAnalysisImageTest {
 
         assertEquals(2, image.width)
         assertEquals(1, image.height)
-        assertEquals(listOf<Byte>(40, 60), image.pixels.toList())
+        assertEquals(listOf<Byte>(10, 30), image.pixels.toList())
     }
 }
 

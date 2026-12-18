@@ -29,7 +29,7 @@ internal fun sampleGrayPlane(
     val base = source.position()
     val output = ByteArray(outWidth * outHeight)
     for (y in 0 until outHeight) {
-        val sourceY = ((y + 0.5) * height / outHeight).toInt().coerceAtMost(height - 1)
+        val sourceY = (y * height / outHeight).coerceAtMost(height - 1)
         for (x in 0 until outWidth) {
             val sourceX = ((x + 0.5) * width / outWidth).toInt().coerceAtMost(width - 1)
             val offset = base + sourceY * rowStride + sourceX * pixelStride
