@@ -12,6 +12,7 @@ import com.framelock.core.model.ShotSize
 import com.framelock.core.model.SubjectFocus
 import com.framelock.core.model.TakeReview
 import com.framelock.core.model.TrackingState
+import com.framelock.core.model.Vec2
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -43,7 +44,10 @@ class TakeAnalyzer(
         shot: ShotPlan,
         poseLog: List<CameraPose>,
         visionObservations: List<FrameVisionObservation>,
-        intentionalCrossOverride: Boolean = shot.intentionalLineCross
+        intentionalCrossOverride: Boolean = shot.intentionalLineCross,
+        previousShot: ShotPlan? = null,
+        previousLockedSpot: Vec2? = null,
+        lockedSpot: Vec2? = null
     ): TakeReview {
         val (lineOutcome, crossingEvents) = evaluateLineCheck(
             setup = setup,
@@ -86,7 +90,11 @@ class TakeAnalyzer(
             weights = config.weights,
             recommendRetake = recommendRetake,
             summaryHeadline = headline,
-            crossingEvents = crossingEvents
+            crossingEvents = crossingEvents,
+            extraChecks = RuleRegistry.advisory(RuleContext(
+                setup.toSceneSetup(), shot, poseLog.filter { it.trackingState == TrackingState.TRACKING },
+                previousShot, previousLockedSpot, lockedSpot
+            ))
         )
     }
 

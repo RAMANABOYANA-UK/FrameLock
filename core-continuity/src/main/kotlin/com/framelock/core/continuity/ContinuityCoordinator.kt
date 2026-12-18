@@ -33,7 +33,10 @@ class ContinuityCoordinator(
         val setup: ActorSetup,
         val shot: ShotPlan,
         val poses: List<CameraPose>,
-        val vision: List<FrameVisionObservation>
+        val vision: List<FrameVisionObservation>,
+        val previousShot: ShotPlan?,
+        val previousLockedSpot: Vec2?,
+        val lockedSpot: Vec2?
     )
 
     private val stateLock = Any()
@@ -250,8 +253,10 @@ class ContinuityCoordinator(
             _recordingShotNumber.value = null
 
             val setup = _actorSetup.value ?: return null
-            val shot = _scenePlan.value.shots.firstOrNull { it.shotNumber == shotNumber }
-                ?: return null
+            val shots = _scenePlan.value.shots
+            val index = shots.indexOfFirst { it.shotNumber == shotNumber }
+            val shot = shots.getOrNull(index) ?: return null
+            val previous = shots.getOrNull(index - 1)
             val poses = activeTakePosesByShot.remove(shotNumber)?.toList().orEmpty()
             val monitorIntentional = monitorsByShot[shotNumber]?.isIntentionalCrossEnabled()
                 ?: shot.intentionalLineCross
@@ -261,7 +266,10 @@ class ContinuityCoordinator(
                 setup = setup,
                 shot = shot,
                 poses = poses,
-                vision = visionObservations.toList()
+                vision = visionObservations.toList(),
+                previousShot = previous,
+                previousLockedSpot = previous?.let { _lockedSpots.value[it.shotNumber] },
+                lockedSpot = _lockedSpots.value[shotNumber]
             )
             lastTakeSnapshotByShot[shotNumber] = snapshot
         }
@@ -271,7 +279,10 @@ class ContinuityCoordinator(
             shot = snapshot.shot,
             poseLog = snapshot.poses,
             visionObservations = snapshot.vision,
-            intentionalCrossOverride = useIntentional
+            intentionalCrossOverride = useIntentional,
+            previousShot = snapshot.previousShot,
+            previousLockedSpot = snapshot.previousLockedSpot,
+            lockedSpot = snapshot.lockedSpot
         )
 
         synchronized(stateLock) {
@@ -298,7 +309,10 @@ class ContinuityCoordinator(
             shot = snapshot.shot,
             poseLog = snapshot.poses,
             visionObservations = snapshot.vision,
-            intentionalCrossOverride = true
+            intentionalCrossOverride = true,
+            previousShot = snapshot.previousShot,
+            previousLockedSpot = snapshot.previousLockedSpot,
+            lockedSpot = snapshot.lockedSpot
         )
 
         synchronized(stateLock) {
