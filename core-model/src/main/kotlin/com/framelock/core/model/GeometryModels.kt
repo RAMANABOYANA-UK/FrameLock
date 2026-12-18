@@ -30,7 +30,9 @@ data class CameraPose(
     val x: Double,
     val z: Double,
     val yawRad: Double,
-    val trackingState: TrackingState = TrackingState.TRACKING
+    val trackingState: TrackingState = TrackingState.TRACKING,
+    val pitchRad: Double = 0.0, // Positive looks up.
+    val heightM: Double = 0.0 // World Y relative to the session origin.
 ) {
     val position: Vec2 get() = Vec2(x, z)
 }
@@ -44,7 +46,12 @@ data class ActorSetup(
     val actorA: Vec2,
     val actorBName: String = "Actor B",
     val actorB: Vec2
-)
+) {
+    fun toSceneSetup(): SceneSetup = SceneSetup(
+        subjects = listOf(Subject("A", actorAName, actorA), Subject("B", actorBName, actorB)),
+        axes = listOf(DialogueAxis("A", "B"))
+    )
+}
 
 /**
  * Side of the 180-degree action axis looking from Actor A toward Actor B.
