@@ -3,6 +3,18 @@ package com.framelock.app
 import com.framelock.core.model.*
 import java.util.Locale
 
+internal enum class TakeSource { LIVE, REPLAY, STAGED, NONE }
+
+internal fun takeSource(live: Boolean, replay: Boolean, testActors: Boolean) = when {
+    replay -> TakeSource.REPLAY
+    testActors -> TakeSource.STAGED
+    live -> TakeSource.LIVE
+    else -> TakeSource.NONE
+}
+
+internal fun needsGyro(source: TakeSource, recording: Boolean, liveShot: Boolean) =
+    source == TakeSource.LIVE && (recording || liveShot)
+
 internal data class TakeButtons(
     val start: Boolean, val stop: Boolean, val previous: Boolean, val next: Boolean
 ) {

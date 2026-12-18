@@ -19,7 +19,6 @@ internal object ShootingSession {
     var testActors = false
     var startedAt = 0L
     var review: TakeReview? = null
-    var replayUsed = false
     var standingA = true
     var standingB = true
 
@@ -30,7 +29,6 @@ internal object ShootingSession {
         if (mode == SubjectMode.SINGLE) coordinator.loadScene(singlePlan(library))
         testActors = false
         review = null
-        replayUsed = false
         standingA = true
         standingB = true
     }

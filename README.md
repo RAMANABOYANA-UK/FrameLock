@@ -41,9 +41,11 @@ The APK is in `app/build/outputs/apk/debug/`.
 1. Start an emulator in Android Studio Device Manager and run the **debug** app. Dismiss the permission or installation prompts for a camera-free replay.
 2. Open **Setup** if collapsed. Tap **Test actors**, then **Lock from master**. The actors are at (−1, 0) and (1, 0) metres. Both walks start at (0, 1.5).
 3. Use **Previous** or **Next** to select a shot and **How to shoot** to expand the steps. Start on the dialogue master for this exercise.
-4. Tap **Start take → Replay → Good walk → Stop take** before the 10-second walk ends. The line should pass. If playback ends first, the review opens automatically.
+4. Tap **Start take → Good walk → Stop take** before the 10-second walk ends. Start opens the walk chooser and recording begins with the first CSV pose. The line should pass. If playback ends first, the review opens automatically.
 5. Tap **Retake**. Repeat with **Crossing walk**, stopping after 6 seconds or letting it finish. The camera crosses near 5.2 seconds and stays across. Check the timestamps and tap **Keep as intentional** to refresh the same review.
-6. Tap **Retake** to return without removing the review from memory. Pausing during a take ends it and shows the partial review on return. Explicit **Reset** or process death clears the in-memory session.
+6. Tap **Retake** to return without removing the review from memory. Pausing keeps the take open without analyzing it. Live sampling resumes on return. Interrupted replay stops feeding poses and you can tap **Stop take** to review the partial walk. Elapsed time includes interruptions. Explicit **Reset** or process death clears the in-memory session.
+
+For a live phone test, reset and place real actors or a subject, lock, then record for 5 seconds. In a debug build, filter Logcat with `adb logcat -s FrameLock:I`. Compare the per-second pose, tracked pose and gyro counts to the final snapshot. The raw AR frame and gyro event counters are cumulative for the activity. Test actors use CSV poses and intentionally exclude phone gyro data.
 
 The original `table_walk.csv` remains a legacy crossing fixture. The chooser uses `table_walk_good.csv` and `table_walk_cross.csv`. Good means the line stays legal. A moving walk may still fail the static advisory. Old CSVs contain no measured pitch or height.
 

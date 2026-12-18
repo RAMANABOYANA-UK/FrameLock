@@ -56,6 +56,9 @@ class ArActivity : ComponentActivity() {
     private val live = ArCorePoseSource()
     private val gyro by lazy { GyroRecorder(this) { coordinator.onMotionSample(it) } }
     private var active: PoseSource? = null
+    private val sourceKind get() = takeSource(cameraReady && active === live, active is ReplayPoseSource, testActors)
+    private var sourceGeneration = 0L
+    @Volatile private var arFrames = 0L
     private var replayButton: Button? = null
     private var library = emptyMap<String, ShotType>()
     private lateinit var shotPanel: ShotPanelView
@@ -68,6 +71,7 @@ class ArActivity : ComponentActivity() {
         override fun run() {
             if (!recording) return
             val elapsed = SystemClock.elapsedRealtime() - ShootingSession.startedAt
+            if (BuildConfig.DEBUG && elapsed >= 1000) logTake("recording")
             timer.text = "● REC   ${timerText(elapsed)}   ·   Motion data only"
             timer.postDelayed(this, 1000 - elapsed % 1000)
         }
@@ -161,7 +165,6 @@ class ArActivity : ComponentActivity() {
         addActorControls()
         bindShot()
         if (testActors && !recording) stageReplay()
-        if (recording) showTimer()
         updateWarning()
     }
 
@@ -190,22 +193,44 @@ class ArActivity : ComponentActivity() {
         tick.run()
     }
 
+    private fun logTake(event: String, snapshot: Int? = null) {
+        if (!BuildConfig.DEBUG) return
+        val counts = if (snapshot == null) coordinator.recordingCounts() else coordinator.snapshotCounts(snapshot)
+        Log.i("FrameLock", "$event elapsedMs=${SystemClock.elapsedRealtime() - ShootingSession.startedAt} " +
+            "shot=${snapshot ?: coordinator.recordingShotNumber.value} poses=${counts?.poses} " +
+            "tracked=${counts?.tracked} gyro=${counts?.gyro} source=$sourceKind " +
+            "gyroStatus=${gyro.registration} gyroEvents=${gyro.events} arFrames=$arFrames")
+    }
+
     private fun startTake() {
         if (!start.isEnabled || recording) return
-        if (!coordinator.startTakeRecording()) {
+        when (sourceKind) {
+            TakeSource.STAGED -> chooseReplay(record = true)
+            TakeSource.LIVE, TakeSource.REPLAY -> beginTake()
+            TakeSource.NONE -> return
+        }
+    }
+
+    private fun beginTake() {
+        if (recording) return
+        ShootingSession.startedAt = SystemClock.elapsedRealtime()
+        val started = coordinator.startTakeRecording()
+        if (!started) {
+            logTake("startTakeRecording rejected")
             Toast.makeText(this, "Cannot start. Check actors and lock the shot.", Toast.LENGTH_SHORT).show()
             updateWarning()
             return
         }
-        ShootingSession.startedAt = SystemClock.elapsedRealtime()
-        ShootingSession.replayUsed = active is ReplayPoseSource
+        gyro.setActive(needsGyro(sourceKind, recording = true, liveShot = false), retry = true)
+        logTake("startTakeRecording")
         setupPanel.visibility = View.GONE
         showTimer()
         updateWarning()
     }
 
-    private fun stopTake(show: Boolean = true) {
+    private fun stopTake(reason: String) {
         if (!recording) return
+        logTake("stopTakeAndAnalyze reason=$reason")
         if (active is ReplayPoseSource) {
             replayButton?.text = "Replay"
             switchSource(null)
@@ -215,8 +240,8 @@ class ArActivity : ComponentActivity() {
         timer.visibility = View.GONE
         updateWarning()
         if (review != null) {
-            ShootingSession.review = review
-            if (show) showReview(review)
+            logTake("stopTakeAndAnalyze snapshot", review.shotNumber)
+            showReview(review)
         }
     }
 
@@ -242,16 +267,16 @@ class ArActivity : ComponentActivity() {
         val message = takeHint(locked, tracking, recording, replay)
         if (hint.text != message) hint.text = message
         hint.visibility = if (message.isEmpty()) View.GONE else View.VISIBLE
-        start.isEnabled = buttons.start
+        start.isEnabled = buttons.start && sourceKind != TakeSource.NONE && currentPose != null
         stop.isEnabled = buttons.stop
         setupButton.isEnabled = buttons.reset
         shotPanel.buttons(buttons)
-        replayButton?.isEnabled = active is ReplayPoseSource || (testActors && (!recording || !ShootingSession.replayUsed))
+        replayButton?.isEnabled = active is ReplayPoseSource || (testActors && !recording)
         masterButton.isEnabled = !recording && tracking == TrackingState.TRACKING && mode.ready(coordinator.sceneSetup.value)
         if (!locked || tracking != TrackingState.TRACKING) shotPanel.clearChecks()
         val entry = library[coordinator.currentShot().shotTypeId]
-        gyro.setActive(cameraReady && active === live && !testActors && ShootingSession.review == null &&
-            (recording || entry?.guidanceLevel == GuidanceLevel.LIVE))
+        gyro.setActive(ShootingSession.review == null &&
+            needsGyro(sourceKind, recording, entry?.guidanceLevel == GuidanceLevel.LIVE))
         val evaluation = coordinator.liveEvaluation.value.takeIf { entry?.guidanceLevel == GuidanceLevel.LIVE && locked }
         val next = lineWarning(evaluation?.state, tracking)
         miniMap.update(actors.positions, currentPose, evaluation?.legalSide, next, mode == SubjectMode.SINGLE)
@@ -435,7 +460,7 @@ class ArActivity : ComponentActivity() {
         val takes = LinearLayout(this)
         controls.addView(takes)
         start = action("Start take", takes, ::startTake)
-        stop = action("Stop take", takes) { stopTake() }
+        stop = action("Stop take", takes) { if (stop.isEnabled) stopTake("button") }
         displayActors()
     }
 
@@ -447,13 +472,16 @@ class ArActivity : ComponentActivity() {
         actorText.text = mode.placement(positions)
     }
 
-    private fun switchSource(source: PoseSource?) {
+    private fun switchSource(source: PoseSource?, recordReplay: Boolean = false) {
+        val generation = ++sourceGeneration
+        var startWithFirstReplayPose = recordReplay
         active?.stop()
         shotPanel.showLight(AmbientLight.UNAVAILABLE)
         gyro.setActive(false)
         coordinator.clearLiveMotion()
         content.removeCallbacks(poseTimeout)
         active = source
+        if (BuildConfig.DEBUG && recording) logTake("source changed")
         currentPose = null
         currentDepth = null
         liveChecks.clear()
@@ -463,7 +491,11 @@ class ArActivity : ComponentActivity() {
             val depth = if (source === live) live.depth else null
             val receivedNs = SystemClock.elapsedRealtimeNanos()
             runOnUiThread {
-                if (active === source) {
+                if (active === source && generation == sourceGeneration) {
+                    if (source is ReplayPoseSource && startWithFirstReplayPose) {
+                        startWithFirstReplayPose = false
+                        beginTake()
+                    }
                     if (source === live) gyro.align(pose.timestampMs, receivedNs)
                     acceptPose(pose, if (source === live) "" else "Replay · ", depth)
                 }
@@ -496,32 +528,34 @@ class ArActivity : ComponentActivity() {
         acceptPose(first, "Replay ready · ")
     }
 
-    private fun chooseReplay() {
+    private fun chooseReplay(record: Boolean = false) {
         AlertDialog.Builder(this).setTitle("Replay poses")
             .setItems(arrayOf("Good walk", "Crossing walk")) { _, index ->
-                startReplay(if (index == 0) "table_walk_good.csv" else "table_walk_cross.csv")
+                startReplay(if (index == 0) "table_walk_good.csv" else "table_walk_cross.csv", record)
             }.show()
     }
 
-    private fun startReplay(file: String) {
-        if (recording) ShootingSession.replayUsed = true
+    private fun startReplay(file: String, record: Boolean) {
         replayButton?.text = "Stop replay"
         switchSource(ReplayPoseSource(
             lifecycleScope,
             openCsv = { assets.open(file).bufferedReader() },
             onFinished = ::finishReplay
-        ))
+        ), recordReplay = record)
     }
 
     private fun finishReplay(message: String) {
         replayButton?.text = "Replay"
         status.text = message
-        switchSource(if (cameraReady && !testActors) live else null)
-        if (recording) stopTake() else if (testActors) stageReplay()
+        if (recording) stopTake("replay") else {
+            switchSource(if (cameraReady && !testActors) live else null)
+            if (testActors) stageReplay()
+        }
     }
 
     override fun onResume() {
         super.onResume()
+        if (recording) showTimer()
         if (reviewDialog?.isShowing != true) ShootingSession.review?.let(::showReview)
         if (testActors && !recording && currentPose == null) stageReplay()
         if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
@@ -557,6 +591,7 @@ class ArActivity : ComponentActivity() {
                 session,
                 rotation = { surface.display?.rotation ?: 0 },
                 onFrame = { frame ->
+                    if (BuildConfig.DEBUG) arFrames++
                     val hint = actors.onFrame(frame)
                     live.onFrame(frame, session.depthEnabled)
                     val now = SystemClock.elapsedRealtime()
@@ -602,10 +637,10 @@ class ArActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        if (recording) logTake("onPause retaining take")
+        timer.removeCallbacks(tick)
         cameraReady = false
         gyro.setActive(false)
-        // Do not bridge an unknown interval with a continuous pose log.
-        if (recording) stopTake(show = false)
         switchSource(null)
         replayButton?.text = "Replay"
         if (running) {
