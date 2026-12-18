@@ -1,16 +1,19 @@
 package com.framelock.app.vision
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.util.Log
 import com.framelock.core.model.FrameVisionObservation
 import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.tasks.core.BaseOptions
+import com.google.mediapipe.tasks.core.Delegate
 import com.google.mediapipe.tasks.vision.core.RunningMode
 import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.nio.ByteBuffer
 import java.util.Locale
 import kotlin.math.atan2
 
@@ -35,23 +38,34 @@ class MediaPipeEyelineAnalyzer(
         private const val YAW_SIGN = 1.0
     }
 
-    suspend fun analyzeVideoFrames(
-        videoUri: Uri,
-        sampleCount: Int = 8
-    ): List<FrameVisionObservation> = withContext(Dispatchers.Default) {
+    internal fun createModel(delegate: Delegate, model: ByteBuffer? = null): FaceLandmarker {
+        val base = BaseOptions.builder().setDelegate(delegate)
+        if (model == null) base.setModelAssetPath(modelAssetPath)
+        else base.setModelAssetBuffer(model)
         val options = FaceLandmarker.FaceLandmarkerOptions.builder()
-            .setBaseOptions(
-                BaseOptions.builder()
-                    .setModelAssetPath(modelAssetPath)
-                    .build()
-            )
+            .setBaseOptions(base.build())
             .setRunningMode(RunningMode.IMAGE)
             .setNumFaces(2)
             .setOutputFacialTransformationMatrixes(true)
             .build()
 
+        return FaceLandmarker.createFromOptions(context, options)
+    }
+
+    internal fun detect(landmarker: FaceLandmarker, bitmap: Bitmap, timed: ((Long) -> Unit)? = null) =
+        BitmapImageBuilder(bitmap).build().use { image ->
+            val start = System.nanoTime()
+            val result = landmarker.detect(image)
+            timed?.invoke(System.nanoTime() - start)
+            result
+        }
+
+    suspend fun analyzeVideoFrames(
+        videoUri: Uri,
+        sampleCount: Int = 8
+    ): List<FrameVisionObservation> = withContext(Dispatchers.Default) {
         val retriever = MediaMetadataRetriever()
-        val landmarker = FaceLandmarker.createFromOptions(context, options)
+        val landmarker = createModel(Delegate.CPU)
 
         try {
             retriever.setDataSource(context, videoUri)
@@ -72,8 +86,7 @@ class MediaPipeEyelineAnalyzer(
                 ) ?: return@mapNotNull null
 
                 try {
-                    val mpImage = BitmapImageBuilder(bitmap).build()
-                    val result = landmarker.detect(mpImage)
+                    val result = detect(landmarker, bitmap)
                     val landmarks = result.faceLandmarks().firstOrNull()
                     if (landmarks.isNullOrEmpty()) {
                         Log.d(TAG, "Frame ${timestampMs}ms: no face detected")

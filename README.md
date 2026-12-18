@@ -74,3 +74,11 @@ The published score uses line (50), eyeline (30) and framing (20). The scorer ex
 | Arc | Sweep ≥0.52 rad, radius variation ≤15% and angular speed variation ≤25%. |
 
 Path checks require at least 10 tracked samples over at least 1 second. Live line, pitch and distance use the current measurement or the most recent 2 seconds. Unverified results and tracking loss are grey.
+
+## Eyeline benchmark
+
+Open **Setup → Eyeline benchmark** outside a take. Enter 0.1–60 samples per second. If the APK has no `face_landmarker.task` asset, select a trusted local MediaPipe Face Landmarker task file (up to 32 MiB). Choose a local video. The picker can temporarily pause AR. Once back, the benchmark runs off the UI and rendering threads. CPU and GPU still share device resources with AR.
+
+Both passes start at 0 ms and request the closest frame at each sampling time. A rate above the clip frame rate can repeat frames. The timer around `detect` includes the first inference. The median averages the middle pair for even counts and p95 uses nearest rank. Total wall time includes model loading, decoding, detection and cleanup. Memory is the highest sampled app-wide proportional set size (PSS), sampled about every 100 ms and at pass boundaries. It includes AR and can miss short spikes and GPU allocations.
+
+Read the summary dialog or filter Logcat by `EyelineBenchmark`. The dialog shows the app-specific path to `eyeline-<timestamp>.csv`. A GPU error restarts the video on CPU. The second row then records CPU timing with `fallback=true`, excluding the failed attempt. The CSV contains only metrics.

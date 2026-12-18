@@ -49,6 +49,7 @@ import android.widget.RadioButton
 import java.util.Locale
 
 class ArActivity : ComponentActivity() {
+    private val benchmark = com.framelock.app.vision.BenchmarkPanel(this)
     private val live = ArCorePoseSource()
     private val gyro by lazy { GyroRecorder(this) { coordinator.onMotionSample(it) } }
     private var active: PoseSource? = null
@@ -369,6 +370,11 @@ class ArActivity : ComponentActivity() {
             }
         }
         action("Reset", setupActions) { resetSetup(mode) }
+        panel.addView(Button(this).apply {
+            text = "Eyeline benchmark"
+            isAllCaps = false
+            setOnClickListener { if (!recording) benchmark.show() }
+        })
         val modes = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
         for (choice in SubjectMode.values()) {
             val option = RadioButton(this).apply {
