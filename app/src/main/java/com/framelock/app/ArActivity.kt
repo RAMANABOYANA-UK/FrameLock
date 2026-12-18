@@ -1,6 +1,7 @@
 package com.framelock.app
 
 import android.Manifest
+import android.app.AlertDialog
 import android.content.pm.PackageManager
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -13,6 +14,9 @@ import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
 import android.widget.Button
+import android.widget.Chronometer
+import android.widget.ScrollView
+import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -20,8 +24,12 @@ import android.widget.Toast
 import android.widget.ToggleButton
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
-import com.framelock.app.ar.ArSession
-import com.framelock.app.ar.ActorPlacement
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import com.framelock.app.ShootingSession.session
+import com.framelock.app.ShootingSession.actors
+import com.framelock.app.ShootingSession.coordinator
+import com.framelock.app.ShootingSession.testActors
 import com.framelock.app.ar.ActorPositions
 import androidx.lifecycle.lifecycleScope
 import com.framelock.app.ar.ArCorePoseSource
@@ -32,18 +40,26 @@ import com.framelock.core.continuity.LockResult
 import com.framelock.core.model.CameraPose
 import com.framelock.core.model.TrackingState
 import com.framelock.app.ar.PreviewRenderer
-import com.framelock.core.continuity.ContinuityCoordinator
-import com.framelock.core.continuity.ScriptParser
+import com.framelock.core.model.GuidanceLevel
+import com.framelock.core.model.ShotType
+import com.framelock.core.model.TakeReview
 import com.framelock.core.model.Vec2
 import java.util.Locale
 
 class ArActivity : ComponentActivity() {
-    private val session = ArSession()
     private val live = ArCorePoseSource()
     private var active: PoseSource? = null
     private var replayButton: Button? = null
-    @Volatile private var coordinator = ContinuityCoordinator(ScriptParser())
-    private val actors = ActorPlacement { coordinator.setActorSetup(it) }
+    private var library = emptyMap<String, ShotType>()
+    private lateinit var shotPanel: ShotPanelView
+    private val liveChecks = LiveShotPanel()
+    private lateinit var start: Button
+    private lateinit var stop: Button
+    private lateinit var timer: Chronometer
+    private lateinit var setupPanel: LinearLayout
+    private lateinit var setupButton: Button
+    private var reviewDialog: AlertDialog? = null
+    private val recording get() = coordinator.recordingShotNumber.value != null
     private lateinit var actorText: TextView
     private var displayedActors: ActorPositions? = null
     private var nextActorDisplayMs = 0L
@@ -59,7 +75,6 @@ class ArActivity : ComponentActivity() {
     private val border = GradientDrawable().apply { setColor(android.graphics.Color.TRANSPARENT) }
     private var warning: LineWarning? = null
     private var currentPose: CameraPose? = null
-    private var testActors = false
     private var cameraReady = false
     private val poseTimeout = Runnable {
         currentPose = null
@@ -75,13 +90,20 @@ class ArActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         try {
-            val count = AssetShotLibrary.load(assets).size
+            val entries = AssetShotLibrary.load(assets)
+            library = entries.associateBy { it.id }
+            val count = entries.size
             Log.i("FrameLock", "Shot library entries: $count")
             check(count == 71) { "Expected 71 entries, found $count" }
         } catch (e: Exception) {
             Toast.makeText(this, "Shot library error: ${e.message ?: e.javaClass.simpleName}", Toast.LENGTH_LONG).show()
         }
         content = FrameLayout(this)
+        ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            insets
+        }
         status = TextView(this).apply {
             setBackgroundColor(0xB0000000.toInt())
             setTextColor(android.graphics.Color.WHITE)
@@ -117,12 +139,75 @@ class ArActivity : ComponentActivity() {
         content.addView(header, FrameLayout.LayoutParams(-1, -2))
         setContentView(content)
         addActorControls()
+        bindShot()
+        if (testActors && !recording) stageReplay()
+        if (recording) showTimer()
+        ShootingSession.review?.let(::showReview)
         updateWarning()
+    }
+
+    private fun bindShot() {
+        val shot = coordinator.currentShot()
+        shotPanel.bind(shot, library[shot.shotTypeId])
+        liveChecks.clear()
+        currentPose?.let(::evaluatePose)
+        updateWarning()
+    }
+
+    private fun evaluatePose(pose: CameraPose) {
+        val shot = coordinator.currentShot()
+        if (library[shot.shotTypeId]?.guidanceLevel == GuidanceLevel.LIVE) {
+            shotPanel.submit(liveChecks.evaluate(shot, coordinator.actorSetup.value,
+                coordinator.lockedSpotForShot(shot.shotNumber), pose))
+        }
+    }
+
+    private fun showTimer() {
+        timer.base = ShootingSession.startedAt
+        timer.visibility = View.VISIBLE
+        timer.start()
+    }
+
+    private fun startTake() {
+        if (currentPose?.trackingState != TrackingState.TRACKING || !coordinator.startTakeRecording()) return
+        ShootingSession.startedAt = SystemClock.elapsedRealtime()
+        ShootingSession.replayUsed = active is ReplayPoseSource
+        setupPanel.visibility = View.GONE
+        showTimer()
+        updateWarning()
+    }
+
+    private fun stopTake() {
+        if (active is ReplayPoseSource) finishReplay("Replay stopped")
+        val review = coordinator.stopTakeAndAnalyze(emptyList()) ?: return
+        timer.stop()
+        timer.visibility = View.GONE
+        updateWarning()
+        showReview(review)
+    }
+
+    private fun showReview(review: TakeReview) {
+        ShootingSession.review = review
+        reviewDialog = reviewDialog(review, retake = {
+            ShootingSession.review = null
+            if (testActors) stageReplay()
+        }, keep = {
+            showReview(coordinator.keepLatestTakeAsIntentional(review.shotNumber) ?: review)
+        }).also { it.show() }
     }
 
     private fun updateWarning() {
         val tracking = currentPose?.trackingState
-        masterButton.isEnabled = tracking == TrackingState.TRACKING && coordinator.actorSetup.value != null
+        val locked = coordinator.lockedSpotForShot(coordinator.currentShot().shotNumber) != null
+        val buttons = takeButtons(coordinator.activeShotIndex.value, coordinator.scenePlan.value.shots.size,
+            locked, tracking, recording)
+        start.isEnabled = buttons.start
+        stop.isEnabled = buttons.stop
+        setupButton.isEnabled = !recording
+        shotPanel.buttons(buttons)
+        replayButton?.isEnabled = active is ReplayPoseSource || (testActors && (!recording || !ShootingSession.replayUsed))
+        masterButton.isEnabled = !recording && tracking == TrackingState.TRACKING && coordinator.actorSetup.value != null
+        if (currentPose == null) shotPanel.clearChecks()
         val evaluation = coordinator.liveEvaluation.value
         val next = lineWarning(evaluation?.state, tracking)
         miniMap.update(actors.positions, currentPose, evaluation?.legalSide, next)
@@ -139,10 +224,28 @@ class ArActivity : ComponentActivity() {
     }
 
     private fun addActorControls() {
-        val panel = LinearLayout(this).apply {
+        val controls = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(0xB0000000.toInt())
+            val inset = (6 * resources.displayMetrics.density).toInt()
+            setPadding(inset, 0, inset, inset)
         }
+        shotPanel = ShotPanelView(this) { delta ->
+            if (coordinator.selectShot(coordinator.activeShotIndex.value + delta)) bindShot()
+        }
+        controls.addView(shotPanel)
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        setupPanel = panel
+        if (coordinator.lockedSpots.value.isNotEmpty()) panel.visibility = View.GONE
+        // Bound setup on short displays so the camera, timer and take buttons remain accessible.
+        val setupScroll = object : ScrollView(this) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val limit = (resources.configuration.screenHeightDp * resources.displayMetrics.density * 0.26f).toInt()
+                super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(limit, MeasureSpec.AT_MOST))
+            }
+        }
+        setupScroll.addView(panel)
+        controls.addView(setupScroll)
         actorText = TextView(this).apply {
             setTextColor(android.graphics.Color.WHITE)
             setPadding(24, 12, 24, 8)
@@ -151,13 +254,16 @@ class ArActivity : ComponentActivity() {
         panel.addView(actorText)
         val heights = LinearLayout(this)
         val actions = LinearLayout(this)
-        panel.addView(heights)
         masterButton = Button(this).apply {
             text = "Lock from master"
             isAllCaps = false
             setOnClickListener {
                 when (coordinator.lockAllFromMaster()) {
-                    is LockResult.Locked -> updateWarning()
+                    is LockResult.Locked -> {
+                        setupPanel.visibility = View.GONE
+                        currentPose?.let(::evaluatePose)
+                        updateWarning()
+                    }
                     LockResult.TooCloseToLine -> Toast.makeText(
                         this@ArActivity, "Move more than 25 cm from the line.", Toast.LENGTH_SHORT
                     ).show()
@@ -166,8 +272,9 @@ class ArActivity : ComponentActivity() {
             }
         }
         panel.addView(masterButton)
-        panel.addView(actions)
-        content.addView(panel, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+        panel.addView(heights)
+        controls.addView(actions)
+        content.addView(controls, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
 
         fun heightToggle(actor: String) = ToggleButton(this).apply {
             textOn = "$actor · Standing"
@@ -176,41 +283,59 @@ class ArActivity : ComponentActivity() {
             isChecked = true
             heights.addView(this, LinearLayout.LayoutParams(0, -2, 1f))
         }
-        val heightA = heightToggle("A")
-        val heightB = heightToggle("B")
-        fun action(label: String, click: () -> Unit) = Button(this).apply {
+        val heightA = heightToggle("A").apply {
+            isChecked = ShootingSession.standingA
+            setOnCheckedChangeListener { _, value -> ShootingSession.standingA = value }
+        }
+        val heightB = heightToggle("B").apply {
+            isChecked = ShootingSession.standingB
+            setOnCheckedChangeListener { _, value -> ShootingSession.standingB = value }
+        }
+        fun action(label: String, row: LinearLayout = actions, click: () -> Unit) = Button(this).apply {
             text = label
             isAllCaps = false
             setOnClickListener { click() }
-            actions.addView(this, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(this, LinearLayout.LayoutParams(0, -2, 1f))
         }
-        action("Reset") {
-            testActors = false
+        val setupActions = LinearLayout(this)
+        panel.addView(setupActions, 1)
+        action("Reset", setupActions) {
             replayButton?.text = "Replay"
-            actors.reset()
-            // The coordinator has no clearActorSetup API.
-            coordinator = ContinuityCoordinator(ScriptParser())
+            ShootingSession.reset()
             switchSource(if (cameraReady) live else null)
+            bindShot()
             status.text = "Waiting for camera pose…"
             heightA.isChecked = true
             heightB.isChecked = true
             displayActors()
         }
         if (BuildConfig.DEBUG) {
-            action("Test actors") {
+            action("Test actors", setupActions) {
                 testActors = true
                 replayButton?.text = "Replay"
                 switchSource(null)
                 actors.placeTestActors()
                 displayActors()
-                // Hold the actual master sample until Replay starts, even with a live camera.
-                val first = assets.open("table_walk.csv").bufferedReader().use(::parsePoseCsv).first()
-                acceptPose(first, "Replay ready · ")
-            }
-            replayButton = action("Replay") {
-                if (active === live || active == null) startReplay() else finishReplay("Replay stopped")
+                stageReplay()
             }
         }
+        setupButton = action("Setup") {
+            panel.visibility = if (panel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        }
+        if (BuildConfig.DEBUG) replayButton = action("Replay") {
+            if (active is ReplayPoseSource) finishReplay("Replay stopped") else chooseReplay()
+        }
+        timer = Chronometer(this).apply {
+            format = "● Recording poses only   %s"
+            setTextColor(LineWarning.RED.color)
+            gravity = Gravity.CENTER
+            visibility = View.GONE
+        }
+        controls.addView(timer)
+        val takes = LinearLayout(this)
+        controls.addView(takes)
+        start = action("Start take", takes, ::startTake)
+        stop = action("Stop take", takes, ::stopTake)
         displayActors()
     }
 
@@ -234,6 +359,7 @@ class ArActivity : ComponentActivity() {
         content.removeCallbacks(poseTimeout)
         active = source
         currentPose = null
+        liveChecks.clear()
         updateWarning()
         nextDisplayMs = 0L
         source?.start { pose ->
@@ -246,6 +372,7 @@ class ArActivity : ComponentActivity() {
     private fun acceptPose(pose: CameraPose, prefix: String) {
         currentPose = pose
         coordinator.onCameraPose(pose)
+        evaluatePose(pose)
         updateWarning()
         if (active === live) {
             content.removeCallbacks(poseTimeout)
@@ -261,11 +388,24 @@ class ArActivity : ComponentActivity() {
         }
     }
 
-    private fun startReplay() {
+    private fun stageReplay() {
+        val first = assets.open("table_walk_good.csv").bufferedReader().use(::parsePoseCsv).first()
+        acceptPose(first, "Replay ready · ")
+    }
+
+    private fun chooseReplay() {
+        AlertDialog.Builder(this).setTitle("Replay poses")
+            .setItems(arrayOf("Good walk", "Crossing walk")) { _, index ->
+                startReplay(if (index == 0) "table_walk_good.csv" else "table_walk_cross.csv")
+            }.show()
+    }
+
+    private fun startReplay(file: String) {
+        if (recording) ShootingSession.replayUsed = true
         replayButton?.text = "Stop replay"
         switchSource(ReplayPoseSource(
             lifecycleScope,
-            openCsv = { assets.open("table_walk.csv").bufferedReader() },
+            openCsv = { assets.open(file).bufferedReader() },
             onFinished = ::finishReplay
         ))
     }
@@ -274,10 +414,12 @@ class ArActivity : ComponentActivity() {
         replayButton?.text = "Replay"
         status.text = message
         switchSource(if (cameraReady && !testActors) live else null)
+        if (testActors && !recording) stageReplay()
     }
 
     override fun onResume() {
         super.onResume()
+        if (testActors && !recording && currentPose == null) stageReplay()
         if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
             startCamera()
         } else if (!requested) {
@@ -352,8 +494,11 @@ class ArActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        actors.reset()
-        session.close()
+        reviewDialog?.dismiss()
+        if (isFinishing) {
+            ShootingSession.reset()
+            session.close()
+        }
         super.onDestroy()
     }
 }

@@ -17,7 +17,7 @@ internal class ArSession {
                 installRequested = true
                 return false
             }
-            session = Session(activity)
+            session = Session(activity.applicationContext)
         }
         checkNotNull(session).resume()
         return true
