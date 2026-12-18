@@ -49,7 +49,9 @@ The original `table_walk.csv` remains a legacy crossing fixture. The chooser use
 
 ## Single subject and gyroscope
 
-Choose **Single subject** in Setup. Tap the floor once or choose **Test subject** in debug, then **Lock camera position**. The solo examples are static, handheld, pan, dolly in, dolly out and arc. Static and arc use a 1.5 m example target. The line is not applicable and is excluded from scoring. With no video evidence, a solo take can have no scored checks, leaving the existing 0/100 fallback. Pose and gyro advice carries no points.
+Choose **Single subject** in Setup. Tap the floor once or choose **Test subject** in debug, then **Lock camera position**. The solo examples are static, handheld, pan, dolly in, dolly out and arc. Static and arc use a 1.5 m example target. The line is not applicable and is excluded from scoring.
+
+When all 3 published checks are inconclusive or inapplicable, the review shows **Not scored** and explains why. Missing evidence alone produces no retake recommendation. Pose and gyro advice carries no points. A measured failure can still score 0/100.
 
 The live gyro listener uses SENSOR_DELAY_GAME. The first live frame pairs camera milliseconds with elapsed realtime to estimate an offset. Sensor nanoseconds are divided by 1,000,000 and shifted by that offset. Camera delivery latency remains uncalibrated. CSV walks have no gyro data, so replay and phones without a gyro show **Not verified** for shake.
 

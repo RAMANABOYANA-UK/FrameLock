@@ -40,11 +40,12 @@ internal fun ruleName(id: String) = when (id) {
     else -> id
 }
 
-internal data class ReviewRow(val title: String, val verdict: RuleVerdict, val reason: String, val points: String = "") {
+internal data class ReviewRow(val title: String, val verdict: RuleVerdict, val reason: String, val points: String = "",
+    val applicable: Boolean = true) {
     val label get() = when (verdict) {
         RuleVerdict.PASS -> "Pass"
         RuleVerdict.FAIL -> "Fail"
-        RuleVerdict.UNVERIFIED -> if (title == "Line" && points.isEmpty()) "Not applicable" else "Not verified"
+        RuleVerdict.UNVERIFIED -> if (!applicable) "Not applicable" else "Not verified"
     }
 }
 
@@ -53,19 +54,28 @@ internal data class ReviewRows(
     val advisory: List<ReviewRow>,
     val crossings: List<String>,
     val eventLabels: List<String> = emptyList(),
-    val recommendation: String = "",
-    val canKeep: Boolean = false
-)
+    val scoreRecommendation: String? = null,
+    val canKeep: Boolean = false,
+    val headline: String = "",
+    val scoreLine: String? = null
+) {
+    val retakeAction = "Retake"
+
+    @Deprecated("Use scoreRecommendation for the verdict or retakeAction for the button")
+    val recommendation get() = scoreRecommendation ?: retakeAction
+}
 
 internal fun reviewRows(review: TakeReview): ReviewRows {
+    val score = review.scoreOrNull
+    val recommendation = if (review.recommendRetake) "Retake" else "Keep"
     fun row(name: String, check: CheckOutcome): ReviewRow {
         val verdict = when {
             check.inconclusive -> RuleVerdict.UNVERIFIED
             check.passed -> RuleVerdict.PASS
             else -> RuleVerdict.FAIL
         }
-        val points = if (check.weight == 0) "" else "${check.earnedPoints}/${check.weight} pts"
-        return ReviewRow(name, verdict, check.reason, points)
+        val points = if (score == null || check.weight == 0) "" else "${check.earnedPoints}/${check.weight} pts"
+        return ReviewRow(name, verdict, check.reason, points, applicable = name != "Line" || check.weight > 0)
     }
 
     // The scorer grants wide masters baseline credit. This screen has no video evidence.
@@ -83,7 +93,9 @@ internal fun reviewRows(review: TakeReview): ReviewRows {
             val status = if (review.intentionalCross) "Intentional" else "Not marked intentional"
             "${timerText(it.startMs, true)} – ${timerText(it.endMs, true)} · $status"
         },
-        if (review.recommendRetake) "Retake" else "Keep",
-        review.crossingEvents.isNotEmpty() && !review.intentionalCross
+        scoreRecommendation = recommendation.takeIf { score != null },
+        canKeep = review.crossingEvents.isNotEmpty() && !review.intentionalCross,
+        headline = if (score == null) TakeReview.UNSCORED else review.summaryHeadline,
+        scoreLine = score?.let { "Score  $it/100  ·  $recommendation" }
     )
 }

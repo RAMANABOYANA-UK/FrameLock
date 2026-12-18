@@ -7,7 +7,6 @@ import android.graphics.Typeface
 import android.view.View
 import android.widget.*
 import com.framelock.core.model.TakeReview
-import com.framelock.core.model.RuleVerdict
 
 internal fun Activity.reviewDialog(
     review: TakeReview,
@@ -34,14 +33,11 @@ internal fun Activity.reviewDialog(
         line("${row.title} · ${row.label}  ${row.points}", 15f, verdictColor(row.verdict), true)
         line(row.reason, 14f)
     }
-    fun render(current: TakeReview, rows: ReviewRows) {
+    fun render(rows: ReviewRows) {
         body.removeAllViews()
-        body.line(current.summaryHeadline, 19f, bold = true)
-        body.line("Score  ${current.totalScore}/100  ·  ${rows.recommendation}", 22f, bold = true)
+        body.line(rows.headline, 19f, bold = true)
+        rows.scoreLine?.let { body.line(it, 22f, bold = true) }
         body.line("Motion data only · No video captured", 13f, Color.LTGRAY)
-        if (rows.scored.all { it.verdict == RuleVerdict.UNVERIFIED }) {
-            body.line("No measured score checks. Advisory results do not affect the score.", 14f, Color.LTGRAY)
-        }
         rows.scored.forEach { body.checkRow(it) }
         val advisory = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -58,11 +54,11 @@ internal fun Activity.reviewDialog(
         scroll.scrollTo(0, 0)
     }
     val rows = reviewRows(review)
-    render(review, rows)
+    render(rows)
     val dialog = AlertDialog.Builder(this)
         .setTitle(review.shotTitle)
         .setView(scroll)
-        .setNegativeButton("Retake") { _, _ -> retake() }
+        .setNegativeButton(rows.retakeAction) { _, _ -> retake() }
         .apply { if (rows.canKeep) setPositiveButton("Keep as intentional", null) }
         .setOnCancelListener { retake() }
         .create()
@@ -70,7 +66,7 @@ internal fun Activity.reviewDialog(
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { button ->
             val updated = keep()
             if (updated != null) {
-                render(updated, reviewRows(updated))
+                render(reviewRows(updated))
                 button.visibility = View.GONE
             } else Toast.makeText(this, "Take unavailable", Toast.LENGTH_SHORT).show()
         }
