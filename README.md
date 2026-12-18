@@ -109,3 +109,6 @@ Open **Setup → Eyeline benchmark** outside a take. Enter 0.1–60 samples per 
 Both passes start at 0 ms and request the closest frame at each sampling time. A rate above the clip frame rate can repeat frames. The timer around `detect` includes the first inference. The median averages the middle pair for even counts and p95 uses nearest rank. Total wall time includes model loading, decoding, detection and cleanup. Memory is the highest sampled app-wide proportional set size (PSS), sampled about every 100 ms and at pass boundaries. It includes AR and can miss short spikes and GPU allocations.
 
 Read the summary dialog or filter Logcat by `EyelineBenchmark`. The dialog shows the app-specific path to `eyeline-<timestamp>.csv`. A GPU error restarts the video on CPU. The second row then records CPU timing with `fallback=true`, excluding the failed attempt. The CSV contains only metrics.
+
+## Phase 4 creative experience
+Choose a creative goal, explore shots and follow the preparation instructions. Pro settings exposes diagnostics. See [experience and validation](docs/phase4-experience.md).

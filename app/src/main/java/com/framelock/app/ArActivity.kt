@@ -73,6 +73,9 @@ class ArActivity : ComponentActivity() {
     private var library = emptyMap<String, ShotType>()
     private lateinit var shotPanel: ShotPanelView
     private val liveChecks = LiveShotPanel()
+    private val practiceProgress = PracticeProgress()
+    private var practiceComplete = false
+    private var nextPracticeCheck = 0L
     private lateinit var start: Button
     private lateinit var stop: Button
     private lateinit var timer: TextView
@@ -140,6 +143,11 @@ class ArActivity : ComponentActivity() {
         } catch (e: Exception) {
             Toast.makeText(this, "Shot library error: ${e.message ?: e.javaClass.simpleName}", Toast.LENGTH_LONG).show()
         }
+        if (savedInstanceState == null && intent.hasExtra("practiceShot") && !recording && library.isNotEmpty()) {
+            ShootingSession.reset(library, SubjectMode.SINGLE)
+            val index = coordinator.scenePlan.value.shots.indexOfFirst { it.shotTypeId == intent.getStringExtra("practiceShot") }
+            if (index >= 0) coordinator.selectShot(index)
+        }
         content = FrameLayout(this)
         ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
@@ -188,7 +196,7 @@ class ArActivity : ComponentActivity() {
                 }
                 addView(capture)
             })
-            addView(telemetry)
+            if (experience() == Experience.PRO) addView(telemetry)
             addView(Button(this@ArActivity).apply {
                 text = "RECREATE"
                 isAllCaps = false
@@ -271,6 +279,9 @@ class ArActivity : ComponentActivity() {
         gyro.setActive(needsGyro(sourceKind, recording = true, liveShot = false), retry = true)
         logTake("startTakeRecording")
         ShootingSession.timeline = TakeTimeline()
+        practiceProgress.reset()
+        practiceComplete = false
+        nextPracticeCheck = 0L
         setupPanel.visibility = View.GONE
         showTimer()
         updateWarning()
@@ -312,7 +323,13 @@ class ArActivity : ComponentActivity() {
         val replay = active is ReplayPoseSource
         val buttons = takeButtons(coordinator.activeShotIndex.value, coordinator.scenePlan.value.shots.size,
             locked, tracking, recording, replay)
-        val message = takeHint(locked, tracking, recording, replay)
+        val message = if (experience() == Experience.PRO) takeHint(locked, tracking, recording, replay) else when {
+            tracking != TrackingState.TRACKING -> "Point at a well-lit area and move slowly."
+            recording && practiceComplete -> "Movement complete. Stop when ready."
+            recording -> library[coordinator.currentShot().shotTypeId]?.let(::recipe)?.movement.orEmpty()
+            !locked -> "Mark your subject, then confirm the starting position."
+            else -> "Ready to practice. Tap Start."
+        }
         if (hint.text != message) hint.text = message
         hint.visibility = if (message.isEmpty()) View.GONE else View.VISIBLE
         start.isEnabled = buttons.start && sourceKind != TakeSource.NONE && currentPose != null
@@ -330,7 +347,7 @@ class ArActivity : ComponentActivity() {
         val next = crossing.update(lineWarning(evaluation?.state, tracking),
             currentPose?.timestampMs, evaluation?.signedDistanceMeters)
         miniMap.update(actors.positions, currentPose, evaluation?.legalSide, next, mode == SubjectMode.SINGLE)
-        val label = if (mode == SubjectMode.SINGLE) "Single subject · No action line" else next.label
+        val label = if (experience() == Experience.PRO) { if (mode == SubjectMode.SINGLE) "Single subject · No action line" else next.label } else if (tracking != TrackingState.TRACKING) "Finding the scene" else if (mode == SubjectMode.SINGLE) "Practice your shot" else when(next) { LineWarning.RED -> "Return to the original side"; LineWarning.AMBER -> "Stay on this side"; LineWarning.GREEN -> "Good shooting side"; else -> "Choose a starting position" }
         if (warningLabel.text != label) warningLabel.text = label
         if (warning == next) return
         warning = next
@@ -428,7 +445,7 @@ class ArActivity : ComponentActivity() {
             heightA.textOff = if (single) "Subject · Sitting" else "A · Sitting"
             heightA.text = if (heightA.isChecked) heightA.textOn else heightA.textOff
             testButton?.text = if (single) "Test subject" else "Test actors"
-            masterButton.text = if (single) "Lock camera position" else "Lock from master"
+            masterButton.text = if (experience() != Experience.PRO) "Confirm starting position" else if (single) "Lock camera position" else "Lock from master"
             displayedActors = null
         }
         fun resetSetup(next: SubjectMode) {
@@ -442,7 +459,7 @@ class ArActivity : ComponentActivity() {
             showMode()
             displayActors()
         }
-        if (BuildConfig.DEBUG) {
+        if (BuildConfig.DEBUG && experience() == Experience.PRO) {
             testButton = action("Test actors", setupActions) {
                 testActors = true
                 replayButton?.text = "Replay"
@@ -458,8 +475,8 @@ class ArActivity : ComponentActivity() {
             isChecked = haptics
             setOnCheckedChangeListener { _, checked -> haptics = checked }
         })
-        capabilities.attach(panel)
-        panel.addView(Button(this).apply {
+        if (experience() == Experience.PRO) capabilities.attach(panel)
+        if (experience() == Experience.PRO) panel.addView(Button(this).apply {
             text = "Eyeline benchmark"
             isAllCaps = false
             setOnClickListener { if (!recording) benchmark.show() }
@@ -498,7 +515,7 @@ class ArActivity : ComponentActivity() {
         setupButton = action("Setup") {
             panel.visibility = if (panel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
         }
-        if (BuildConfig.DEBUG) replayButton = action("Replay") {
+        if (BuildConfig.DEBUG && experience() == Experience.PRO) replayButton = action("Replay") {
             if (active is ReplayPoseSource) finishReplay("Replay stopped") else chooseReplay()
         }
         hint = TextView(this).apply {
@@ -525,7 +542,11 @@ class ArActivity : ComponentActivity() {
         if (positions == displayedActors) return
         displayedActors = positions
         updateWarning()
-        actorText.text = mode.placement(positions)
+        actorText.text = if (experience() == Experience.PRO) mode.placement(positions) else when {
+            positions.a == null -> "Tap the floor where your first subject will stand."
+            mode == SubjectMode.DIALOGUE && positions.b == null -> "Tap where the second person will stand."
+            else -> "Subjects placed. Confirm your starting position."
+        }
     }
 
     private fun switchSource(source: PoseSource?, recordReplay: Boolean = false) {
@@ -561,6 +582,13 @@ class ArActivity : ComponentActivity() {
 
     private fun acceptPose(pose: CameraPose, prefix: String, depth: MeasuredDistance? = null) {
         currentPose = pose
+        if (recording) {
+            practiceProgress.sample(pose)
+            if (!practiceComplete && pose.timestampMs >= nextPracticeCheck) {
+                nextPracticeCheck = pose.timestampMs + 500
+                practiceComplete = practiceProgress.complete(coordinator.currentShot(), coordinator.sceneSetup.value)
+            }
+        }
         currentDepth = depth
         coordinator.onCameraPose(pose, depth)
         updateWarning()
@@ -758,3 +786,6 @@ class ArActivity : ComponentActivity() {
         content.foreground = border
     }
 }
+
+
+

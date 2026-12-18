@@ -16,6 +16,7 @@ import java.io.File
 import java.util.Locale
 import com.framelock.app.memory.RecreatePanel
 import com.framelock.app.memory.ReferenceInput
+import com.framelock.app.*
 import com.framelock.app.vision.VisualAnalysisRuntime
 
 internal fun ComponentActivity.cameraRoot() = LinearLayout(this).apply {
@@ -63,6 +64,14 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
     private lateinit var captureModes: LinearLayout
     private lateinit var captureActions: LinearLayout
     @Volatile private var recreate = false
+    private val coach by lazy { intent.getStringExtra("coachShot")?.let { id -> AssetShotLibrary.load(assets).find { it.id == id }?.let(::recipe) } }
+    private val staticCoachShot by lazy { AssetShotLibrary.load(assets).first { it.id == "static" }.defaults }
+    private lateinit var coachHint: TextView
+    private val motion = java.util.ArrayDeque<com.framelock.core.model.MotionSample>()
+    private val gyro by lazy { com.framelock.app.ar.GyroRecorder(this) { sample ->
+        motion.addLast(sample)
+        while (motion.isNotEmpty() && sample.timestampMs - motion.first.timestampMs > 2000) motion.removeFirst()
+    } }
     private var mode = Mode.PHOTO
     private var option = 0
     private var audio = false
@@ -79,6 +88,11 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
             val seconds = (SystemClock.elapsedRealtime() - started) / 1000
             status.text = String.format(Locale.US, "● REC   %02d:%02d   ·   %s", seconds / 60, seconds % 60,
                 if (audio) "Mic on" else "Silent")
+            if (coach?.id == "static") {
+                val shot = staticCoachShot
+                val result = com.framelock.core.continuity.ShakeRule.evaluate(com.framelock.core.continuity.RuleContext(com.framelock.core.model.SceneSetup(emptyList()), shot, emptyList(), motionSamples = motion.toList()))
+                coachHint.text = guidance(listOf(result), coach!!.movement)
+            }
             status.postDelayed(this, 250)
         }
     }
@@ -94,11 +108,11 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        mode = if (state?.getBoolean("video") == true) Mode.VIDEO else Mode.PHOTO
+        mode = if ((state?.getBoolean("video") ?: (coach != null))) Mode.VIDEO else Mode.PHOTO
         val root = cameraRoot()
         val nav = LinearLayout(this)
         root.addView(nav)
-        guide = nav.control("‹ AR guide") { finish() }
+        guide = nav.control("‹ Back") { finish() }
         review = nav.control("Review") { openLibrary(null) }
         nav.control("Recreate") {
             if (stage == Stage.READY && !recreate) {
@@ -108,7 +122,7 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
                 memory.show()
             }
         }
-        root.caption("DIRECT    /    Clean capture   ·   AR guidance paused")
+        coachHint = root.caption(coach?.prepare.orEmpty()).apply { visibility = if (coach != null) View.VISIBLE else View.GONE }
         frame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         root.addView(frame, LinearLayout.LayoutParams(-1, 0, 1f))
         preview = TextureView(this).apply { surfaceTextureListener = this@CaptureActivity }
@@ -166,6 +180,8 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
 
     private fun disconnect() {
         waitingSince = 0L
+        gyro.setActive(false)
+        motion.clear()
         preview.removeCallbacks(retryOpen)
         status.removeCallbacks(tick)
         engine?.close()
@@ -204,11 +220,16 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
                         engine = null
                         if (file != null) openLibrary(file) else unavailable(error ?: "Capture unavailable")
                     } else if (next == Stage.READY && config != null) {
+                        coachHint.text = coach?.let { "Ready when you are. " + it.movement }.orEmpty()
                         val f = config.output
-                        status.text = "${f.width} × ${f.height}" +
+                        if (intent.getBooleanExtra("recreate", false)) { intent.removeExtra("recreate"); recreate = true; captureModes.visibility = View.GONE; captureActions.visibility = View.GONE; memory.show() }
+                        status.text = if (experience() != Experience.PRO) "Camera ready" else "${f.width} × ${f.height}" +
                             if (mode == Mode.VIDEO) "   ·   ${f.fps} fps target" else "   ·   JPEG"
                     } else if (next == Stage.RECORDING) {
                         started = SystemClock.elapsedRealtime()
+                        motion.clear()
+                        if (coach?.id == "static") { gyro.setActive(true); gyro.align(started, SystemClock.elapsedRealtimeNanos()) }
+                        coachHint.text = coach?.movement.orEmpty()
                         tick.run()
                     }
                     controls()
@@ -331,3 +352,6 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
         return false
     }
 }
+
+
+
