@@ -17,6 +17,7 @@ class FilmProjectActivity : ComponentActivity() {
     private val library by lazy { AssetShotLibrary.load(assets).associateBy { it.id } }
     private var project: FilmProject? = null
     private var target: String? = null
+    private var exportCancellation: AtomicBoolean? = null
     private val capture = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val name = result.data?.getStringExtra("take")
         val id = target
@@ -76,7 +77,7 @@ class FilmProjectActivity : ComponentActivity() {
                 }
                 button("Trim · ${shot.startMs} ms to ${shot.endMs ?: "end"}") {
                     val input = EditText(this).apply { hint = "Start ms, end ms (optional)"; setText("${shot.startMs},${shot.endMs ?: ""}") }
-                    AlertDialog.Builder(this).setTitle("Trim at video keyframes").setView(input).setPositiveButton("Save") { _, _ ->
+                    AlertDialog.Builder(this).setTitle("Trim video").setView(input).setPositiveButton("Save") { _, _ ->
                         val fields = input.text.toString().split(",")
                         val start = fields.firstOrNull()?.trim()?.toLongOrNull()
                         val end = fields.getOrNull(1)?.trim()?.toLongOrNull()
@@ -106,8 +107,25 @@ class FilmProjectActivity : ComponentActivity() {
                 }.show()
             }
         }
-        content.caption("Cut continuity: spatial and visual evidence was not collected for these recordings.")
-        button("Create My Film · silent cut") { export(film) }
+        content.caption("Cut suggestions · advisory")
+        film.shots.filter { it.selected != null }.zipWithNext().forEach { (left, right) ->
+            val previous = library[left.type]
+            val next = library[right.type]
+            content.caption("${previous?.name ?: left.type} → ${next?.name ?: right.type}")
+            cutSuggestions(previous?.defaults, next?.defaults).forEach { suggestion ->
+                content.caption("${suggestion.title}: ${suggestion.reason}")
+            }
+            val appearance = content.caption("Comparing edge-frame brightness…")
+            Thread {
+                val leftFile = File(captureFolder(), checkNotNull(left.selected))
+                val rightFile = File(captureFolder(), checkNotNull(right.selected))
+                val result = exposureCutSuggestion(
+                    CutFrameEvidence.luma(leftFile, left.endMs?.minus(1), true),
+                    CutFrameEvidence.luma(rightFile, right.startMs, false))
+                runOnUiThread { appearance.text = "${result.title}: ${result.reason}" }
+            }.start()
+        }
+        button("Create My Film") { export(film) }
         button("New project") { AlertDialog.Builder(this).setMessage("Replace the current project? Captured videos remain in your gallery.")
             .setPositiveButton("Replace") { _, _ ->
                 AlertDialog.Builder(this).setItems(FilmTemplates.entries.keys.toTypedArray()) { _, i ->
@@ -115,23 +133,28 @@ class FilmProjectActivity : ComponentActivity() {
                 }.show()
             }.setNegativeButton("Cancel", null).show() }
     }
+    override fun onDestroy() {
+        exportCancellation?.set(true)
+        super.onDestroy()
+    }
     private fun export(film: FilmProject) {
+        if (exportCancellation != null) return
         val clips = film.shots.mapNotNull { shot -> shot.selected?.let { RoughCut.Clip(File(captureFolder(), it), shot.startMs, shot.endMs) } }
         if (clips.isEmpty()) { Toast.makeText(this, "Capture at least one take", Toast.LENGTH_SHORT).show(); return }
         val cancelled = AtomicBoolean()
+        exportCancellation = cancelled
         val dialog = android.app.ProgressDialog(this).apply {
-            setTitle("Creating silent film"); setProgressStyle(android.app.ProgressDialog.STYLE_HORIZONTAL)
+            setTitle("Creating film"); setProgressStyle(android.app.ProgressDialog.STYLE_HORIZONTAL)
             max = 100; setCancelable(false); setButton(android.content.DialogInterface.BUTTON_NEGATIVE, "Cancel") { _, _ -> cancelled.set(true) }; show()
         }
         val output = File(captureFolder(), "film-${System.currentTimeMillis()}.mp4")
-        Thread {
-            val result = runCatching { RoughCut.export(clips, output, cancelled::get) { p -> runOnUiThread { dialog.progress = p } } }
-            runOnUiThread {
-                dialog.dismiss()
-                result.onSuccess { startActivity(MediaReviewActivity.intent(this, output)) }.onFailure {
-                    Toast.makeText(this, it.message ?: "Export failed", Toast.LENGTH_LONG).show()
-                }
+        RoughCut.export(this, clips, output, cancelled::get, { p -> dialog.progress = p }) callback@ { result ->
+            exportCancellation = null
+            if (isDestroyed) return@callback
+            dialog.dismiss()
+            result.onSuccess { startActivity(MediaReviewActivity.intent(this, output)) }.onFailure {
+                Toast.makeText(this, it.message ?: "Export failed", Toast.LENGTH_LONG).show()
             }
-        }.start()
+        }
     }
 }

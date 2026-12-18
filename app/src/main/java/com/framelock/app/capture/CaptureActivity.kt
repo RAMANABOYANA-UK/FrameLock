@@ -324,7 +324,10 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
 
     private fun openLibrary(file: File?) {
         disconnect()
-        startActivity(MediaReviewActivity.intent(this, file))
+        if (file != null && file.extension == "mp4" && intent.getBooleanExtra("projectCapture", false)) {
+            setResult(RESULT_OK, android.content.Intent().putExtra("take", file.name))
+            finish()
+        } else startActivity(MediaReviewActivity.intent(this, file))
     }
 
     override fun onResume() {
