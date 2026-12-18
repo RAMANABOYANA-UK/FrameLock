@@ -213,7 +213,7 @@ class ArActivity : ComponentActivity() {
             ShootingSession.review = null
             if (testActors) stageReplay()
         }, keep = {
-            showReview(coordinator.keepLatestTakeAsIntentional(review.shotNumber) ?: review)
+            coordinator.keepLatestTakeAsIntentional(review.shotNumber)?.also { ShootingSession.review = it }
         }).also { it.show() }
     }
 

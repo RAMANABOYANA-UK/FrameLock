@@ -39,7 +39,7 @@ internal fun ruleName(id: String) = when (id) {
     else -> id
 }
 
-internal data class ReviewRow(val title: String, val verdict: RuleVerdict, val reason: String) {
+internal data class ReviewRow(val title: String, val verdict: RuleVerdict, val reason: String, val points: String = "") {
     val label get() = when (verdict) {
         RuleVerdict.PASS -> "Pass"
         RuleVerdict.FAIL -> "Fail"
@@ -50,7 +50,10 @@ internal data class ReviewRow(val title: String, val verdict: RuleVerdict, val r
 internal data class ReviewRows(
     val scored: List<ReviewRow>,
     val advisory: List<ReviewRow>,
-    val crossings: List<String>
+    val crossings: List<String>,
+    val eventLabels: List<String> = emptyList(),
+    val recommendation: String = "",
+    val canKeep: Boolean = false
 )
 
 internal fun reviewRows(review: TakeReview): ReviewRows {
@@ -60,18 +63,26 @@ internal fun reviewRows(review: TakeReview): ReviewRows {
             check.passed -> RuleVerdict.PASS
             else -> RuleVerdict.FAIL
         }
-        return ReviewRow(name, verdict, check.reason)
+        val points = if (check.weight == 0) "" else "${check.earnedPoints}/${check.weight} pts"
+        return ReviewRow(name, verdict, check.reason, points)
     }
 
     // The scorer grants wide masters baseline credit. This screen has no video evidence.
     fun vision(name: String, check: CheckOutcome) = if (check.inconclusive) row(name, check)
-        else ReviewRow(name, RuleVerdict.UNVERIFIED, "0 video frames sampled. Score baseline only: ${check.reason}")
+        else row(name, check).copy(verdict = RuleVerdict.UNVERIFIED,
+            reason = "0 video frames sampled. Score baseline only: ${check.reason}")
     return ReviewRows(
         listOf(row("Line", review.lineCheck), vision("Eyeline", review.eyelineCheck), vision("Framing", review.framingCheck)),
         review.extraChecks.map { row(ruleName(it.checkName), it) },
         review.crossingEvents.map {
             String.format(Locale.US, "%.3f s – %.3f s  ·  %.2f m across",
                 it.startMs / 1000.0, it.endMs / 1000.0, it.maxCrossDepthMeters)
-        }
+        },
+        review.crossingEvents.map {
+            val status = if (review.intentionalCross) "Intentional" else "Not marked intentional"
+            "${timerText(it.startMs, true)} – ${timerText(it.endMs, true)} · $status"
+        },
+        if (review.recommendRetake) "Retake" else "Keep",
+        review.crossingEvents.isNotEmpty() && !review.intentionalCross
     )
 }
