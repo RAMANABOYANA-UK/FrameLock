@@ -27,6 +27,7 @@ import com.framelock.app.ar.ReplayPoseSource
 import com.framelock.app.ar.PreviewRenderer
 import com.framelock.core.continuity.ContinuityCoordinator
 import com.framelock.core.continuity.ScriptParser
+import com.framelock.core.model.ShotLibrary
 import com.framelock.core.model.Vec2
 import java.util.Locale
 
@@ -54,6 +55,13 @@ class ArActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        try {
+            val count = ShotLibrary.load().size
+            Log.i("FrameLock", "Shot library entries: $count")
+            check(count == 71) { "Expected 71 entries, found $count" }
+        } catch (e: Exception) {
+            Toast.makeText(this, "Shot library error: ${e.message ?: e.javaClass.simpleName}", Toast.LENGTH_LONG).show()
+        }
         content = FrameLayout(this)
         status = TextView(this).apply {
             setBackgroundColor(0xB0000000.toInt())
