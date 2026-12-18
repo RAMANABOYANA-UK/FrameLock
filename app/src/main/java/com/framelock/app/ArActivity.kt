@@ -71,6 +71,7 @@ class ArActivity : ComponentActivity() {
         }
     }
     private lateinit var setupPanel: LinearLayout
+    private val capabilities = ArCapabilities()
     private lateinit var setupButton: Button
     private var reviewDialog: AlertDialog? = null
     private val recording get() = coordinator.recordingShotNumber.value != null
@@ -371,6 +372,7 @@ class ArActivity : ComponentActivity() {
             }
         }
         action("Reset", setupActions) { resetSetup(mode) }
+        capabilities.attach(panel)
         panel.addView(Button(this).apply {
             text = "Eyeline benchmark"
             isAllCaps = false
@@ -524,7 +526,7 @@ class ArActivity : ComponentActivity() {
     private fun startCamera() {
         if (running) return
         try {
-            if (!session.resume(this)) {
+            if (!session.resume(this, capabilities::refresh)) {
                 status.text = "Waiting for Google Play Services for AR…"
                 return
             }

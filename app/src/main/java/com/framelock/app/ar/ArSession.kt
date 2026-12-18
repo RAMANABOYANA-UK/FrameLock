@@ -10,7 +10,7 @@ internal class ArSession {
     private var installRequested = false
 
     // Lifecycle calls run on the UI thread while the GL thread is paused.
-    fun resume(activity: Activity): Boolean {
+    fun resume(activity: Activity, onReady: (Session) -> Unit = {}): Boolean {
         if (session == null) {
             val status = ArCoreApk.getInstance().requestInstall(activity, !installRequested)
             if (status == ArCoreApk.InstallStatus.INSTALL_REQUESTED) {
@@ -19,7 +19,9 @@ internal class ArSession {
             }
             session = Session(activity.applicationContext)
         }
-        checkNotNull(session).resume()
+        val active = checkNotNull(session)
+        active.resume()
+        onReady(active)
         return true
     }
 
