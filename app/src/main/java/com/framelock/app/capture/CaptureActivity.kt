@@ -14,6 +14,8 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import java.io.File
 import java.util.Locale
+import com.framelock.app.memory.RecreatePanel
+import com.framelock.app.memory.ReferenceInput
 
 internal fun ComponentActivity.cameraRoot() = LinearLayout(this).apply {
     orientation = LinearLayout.VERTICAL
@@ -56,6 +58,10 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
     private lateinit var smaller: Button
     private lateinit var review: Button
     private lateinit var guide: Button
+    private lateinit var memory: RecreatePanel
+    private lateinit var captureModes: LinearLayout
+    private lateinit var captureActions: LinearLayout
+    private var recreate = false
     private var mode = Mode.PHOTO
     private var option = 0
     private var audio = false
@@ -93,6 +99,14 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
         root.addView(nav)
         guide = nav.control("‹ AR guide") { finish() }
         review = nav.control("Review") { openLibrary(null) }
+        nav.control("Recreate") {
+            if (stage == Stage.READY && !recreate) {
+                recreate = true
+                captureModes.visibility = View.GONE
+                captureActions.visibility = View.GONE
+                memory.show()
+            }
+        }
         root.caption("DIRECT    /    Clean capture   ·   AR guidance paused")
         frame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         root.addView(frame, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -101,6 +115,7 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
         frame.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> fitPreview() }
         status = root.caption("Waiting for camera")
         val modes = LinearLayout(this)
+        captureModes = modes
         root.addView(modes)
         photo = modes.control("Photo") { select(Mode.PHOTO) }
         video = modes.control("Video") { select(Mode.VIDEO) }
@@ -111,12 +126,20 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
             controls()
         }
         val actions = LinearLayout(this)
+        captureActions = actions
         root.addView(actions)
         shutter = actions.control("Open camera") { trigger() }.apply {
             textSize = 18f
             minimumHeight = (72 * resources.displayMetrics.density).toInt()
         }
         smaller = actions.control("Lower size") { option++; restart() }
+        memory = RecreatePanel(this, ::exitRecreate, {
+            if (stage == Stage.READY) {
+                trigger()
+            }
+        })
+        frame.addView(memory.ghost)
+        root.addView(memory.panel)
         controls()
     }
 
@@ -206,6 +229,7 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
         val height = (width / ratio).toInt()
         if (preview.layoutParams.width != width || preview.layoutParams.height != height)
             preview.layoutParams = FrameLayout.LayoutParams(width, height, Gravity.CENTER)
+        if (::memory.isInitialized) memory.ghost.layoutParams = FrameLayout.LayoutParams(width,height,Gravity.CENTER)
     }
 
     private fun unavailable(reason: String) {
@@ -215,6 +239,7 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
     }
 
     private fun trigger() {
+        if (recreate) exitRecreate()
         when (stage) {
             Stage.CLOSED -> if (granted(Manifest.permission.CAMERA)) connect() else permission.launch(Manifest.permission.CAMERA)
             Stage.READY -> {
@@ -267,6 +292,7 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
     }
 
     override fun onPause() {
+        exitRecreate()
         foreground = false
         disconnect()
         super.onPause()
@@ -274,7 +300,28 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
 
     override fun onSurfaceTextureAvailable(texture: SurfaceTexture, w: Int, h: Int) = connect()
     override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, w: Int, h: Int) = Unit
-    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
+    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) {
+        if (!recreate || stage != Stage.READY || preview.width == 0 || preview.height == 0) return
+        memory.offer {
+            val factor = 320.0 / maxOf(preview.width, preview.height)
+            val bitmap = preview.getBitmap((preview.width * factor).toInt().coerceAtLeast(1),
+                (preview.height * factor).toInt().coerceAtLeast(1)) ?: return@offer null
+            val id = plan?.id
+            val timestamp = texture.timestamp
+            val input: () -> ReferenceInput = { ReferenceInput(bitmap,timestamp,cameraId=id) }
+            input
+        }
+    }
+    override fun onDestroy() {
+        memory.close()
+        super.onDestroy()
+    }
+    private fun exitRecreate() {
+        recreate = false
+        memory.hide()
+        captureModes.visibility = View.VISIBLE
+        captureActions.visibility = View.VISIBLE
+    }
     override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
         disconnect()
         CaptureQueue.worker.post { texture.release() }

@@ -5,6 +5,9 @@ import android.app.AlertDialog
 import android.content.Intent
 import com.framelock.app.capture.CaptureActivity
 import com.framelock.app.capture.CaptureQueue
+import com.framelock.app.memory.RecreatePanel
+import com.framelock.app.memory.copyReference
+import com.framelock.core.model.FrameContext
 import android.content.pm.PackageManager
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -98,6 +101,10 @@ class ArActivity : ComponentActivity() {
     private lateinit var masterButton: Button
     private lateinit var warningLabel: TextView
     private lateinit var capture: Button
+    private lateinit var memory: RecreatePanel
+    @Volatile private var recreate = false
+    private lateinit var guideControls: LinearLayout
+    private lateinit var guideHeader: LinearLayout
     private val waitForCapture = Runnable { startCamera() }
     private lateinit var miniMap: MiniMapView
     private val border = GradientDrawable().apply { setColor(android.graphics.Color.TRANSPARENT) }
@@ -179,10 +186,22 @@ class ArActivity : ComponentActivity() {
                 addView(capture)
             })
             addView(telemetry)
+            addView(Button(this@ArActivity).apply {
+                text = "RECREATE"
+                isAllCaps = false
+                setOnClickListener {
+                    if (!recording && cameraReady) enterRecreate()
+                    else Toast.makeText(this@ArActivity, "Use Photo / Video for visual recreation when AR is unavailable.", Toast.LENGTH_SHORT).show()
+                }
+            })
         }
+        guideHeader = header
         content.addView(header, FrameLayout.LayoutParams(-1, -2))
         setContentView(content)
         addActorControls()
+        memory = RecreatePanel(this, ::exitRecreate)
+        content.addView(memory.ghost, FrameLayout.LayoutParams(-1,-1))
+        content.addView(memory.panel, FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM))
         bindShot()
         if (testActors && !recording) stageReplay()
         updateWarning()
@@ -328,6 +347,7 @@ class ArActivity : ComponentActivity() {
             val inset = (6 * resources.displayMetrics.density).toInt()
             setPadding(inset, 0, inset, inset)
         }
+        guideControls = controls
         shotPanel = ShotPanelView(this) { delta ->
             if (coordinator.selectShot(coordinator.activeShotIndex.value + delta)) bindShot()
         }
@@ -623,7 +643,7 @@ class ArActivity : ComponentActivity() {
             }
             val surface = GLSurfaceView(this)
             surface.setOnTouchListener { _, event ->
-                if (event.actionMasked == MotionEvent.ACTION_UP) actors.tap(event.x, event.y)
+                if (!recreate && event.actionMasked == MotionEvent.ACTION_UP) actors.tap(event.x, event.y)
                 true
             }
             surface.setEGLContextClientVersion(2)
@@ -632,6 +652,15 @@ class ArActivity : ComponentActivity() {
                 rotation = { surface.display?.rotation ?: 0 },
                 onFrame = { frame ->
                     if (BuildConfig.DEBUG) arFrames++
+                    if (recreate) memory.trackingEpoch(session.frameMemorySessionId)
+                    if (recreate) memory.offer {
+                        val shot = coordinator.currentShot()
+                        val scene = coordinator.scenePlan.value
+                        frame.copyReference(session.frameMemorySessionId, session.frameMemoryCameraId, surface.width, surface.height,
+                            FrameContext(scene.sceneId, shot.shotNumber, shot.shotTypeId, coordinator.sceneSetup.value,
+                                shot.legalSide.takeIf { coordinator.lockedSpotForShot(shot.shotNumber) != null },
+                                coordinator.reviewsForShot(shot.shotNumber).size.takeIf { it > 0 }).takeUnless { testActors })
+                    }
                     val hint = actors.onFrame(frame)
                     live.onFrame(frame, session.depthEnabled)
                     val now = SystemClock.elapsedRealtime()
@@ -654,7 +683,7 @@ class ArActivity : ComponentActivity() {
                 },
                 onError = { runOnUiThread { showError(it) } },
                 floorScene = {
-                    actors.floorAnchors?.let { anchors ->
+                    actors.floorAnchors?.takeUnless { recreate }?.let { anchors ->
                         val shot = coordinator.currentShot()
                         val target = coordinator.lockedSpotForShot(shot.shotNumber)
                         FloorScene(anchors, target, if (target != null) shot.legalSide else null)
@@ -677,6 +706,7 @@ class ArActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        if (recreate) exitRecreate()
         content.removeCallbacks(waitForCapture)
         if (recording) logTake("onPause retaining take")
         timer.removeCallbacks(tick)
@@ -693,10 +723,27 @@ class ArActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        memory.close()
         timer.removeCallbacks(tick)
         reviewDialog?.dismiss()
         // onPause releases the camera. Only explicit Reset discards process-owned marks.
         content.removeCallbacks(poseTimeout)
         super.onDestroy()
+    }
+
+    private fun enterRecreate() {
+        recreate = true
+        guideHeader.visibility = View.GONE
+        guideControls.visibility = View.GONE
+        content.foreground = null
+        memory.show()
+    }
+
+    private fun exitRecreate() {
+        recreate = false
+        memory.hide()
+        guideHeader.visibility = View.VISIBLE
+        guideControls.visibility = View.VISIBLE
+        content.foreground = border
     }
 }

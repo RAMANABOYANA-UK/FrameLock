@@ -9,6 +9,11 @@ import com.google.ar.core.Session
 internal class ArSession {
     private var session: Session? = null
     private var installRequested = false
+    @Volatile var frameMemorySessionId = java.util.UUID.randomUUID().toString()
+        private set
+    private var wasTracking = false
+    @Volatile var frameMemoryCameraId: String? = null
+        private set
     var depthEnabled = false
         private set
 
@@ -40,6 +45,9 @@ internal class ArSession {
         }
         val active = checkNotNull(session)
         active.resume()
+        frameMemoryCameraId = active.cameraConfig.cameraId
+        frameMemorySessionId = java.util.UUID.randomUUID().toString()
+        wasTracking = false
         onReady(active)
         return true
     }
@@ -48,7 +56,11 @@ internal class ArSession {
         val active = checkNotNull(session)
         active.setCameraTextureName(texture)
         active.setDisplayGeometry(rotation, width, height)
-        return active.update()
+        val frame = active.update()
+        val tracking = frame.camera.trackingState == com.google.ar.core.TrackingState.TRACKING
+        if (wasTracking && !tracking) frameMemorySessionId = java.util.UUID.randomUUID().toString()
+        wasTracking = tracking
+        return frame
     }
 
     fun pause() = session?.pause()
