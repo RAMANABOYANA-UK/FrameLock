@@ -10,6 +10,7 @@ import com.framelock.core.model.TakeReview
 
 internal fun Activity.reviewDialog(
     review: TakeReview,
+    timeline: TakeTimeline = ShootingSession.timeline,
     retake: () -> Unit,
     keep: () -> TakeReview?
 ): AlertDialog {
@@ -38,6 +39,7 @@ internal fun Activity.reviewDialog(
         body.line(rows.headline, 19f, bold = true)
         rows.scoreLine?.let { body.line(it, 22f, bold = true) }
         body.line("Motion data only · No video captured", 13f, Color.LTGRAY)
+        body.line(timeline.summary, 14f)
         rows.scored.forEach { body.checkRow(it) }
         val advisory = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -51,9 +53,13 @@ internal fun Activity.reviewDialog(
         body.line("Line crossings", 18f, bold = true)
         if (rows.eventLabels.isEmpty()) body.line("No crossings logged.", 14f)
         rows.eventLabels.forEach { body.line(it, 14f) }
+        if (timeline.events.isNotEmpty()) {
+            body.line("Live transitions", 16f, bold = true)
+            body.line(timeline.events.joinToString("\n"), 14f)
+        }
         scroll.scrollTo(0, 0)
     }
-    val rows = reviewRows(review)
+    val rows = sensorReviewRows(review, timeline.origin)
     render(rows)
     val dialog = AlertDialog.Builder(this)
         .setTitle(review.shotTitle)
@@ -66,7 +72,7 @@ internal fun Activity.reviewDialog(
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { button ->
             val updated = keep()
             if (updated != null) {
-                render(reviewRows(updated))
+                render(sensorReviewRows(updated, timeline.origin))
                 button.visibility = View.GONE
             } else Toast.makeText(this, "Take unavailable", Toast.LENGTH_SHORT).show()
         }

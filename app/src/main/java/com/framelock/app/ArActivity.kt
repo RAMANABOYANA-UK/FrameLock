@@ -49,6 +49,7 @@ import com.framelock.app.ar.gl.FloorScene
 import com.framelock.core.model.GuidanceLevel
 import com.framelock.core.model.ShotType
 import com.framelock.core.model.TakeReview
+import com.framelock.core.model.RuleVerdict
 import com.framelock.app.ShootingSession.mode
 import android.widget.RadioGroup
 import android.widget.RadioButton
@@ -101,6 +102,8 @@ class ArActivity : ComponentActivity() {
     private lateinit var miniMap: MiniMapView
     private val border = GradientDrawable().apply { setColor(android.graphics.Color.TRANSPARENT) }
     private var warning: LineWarning? = null
+    private var crossing = CrossingFeedback()
+    private var haptics = true
     private var currentPose: CameraPose? = null
     private var currentDepth: MeasuredDistance? = null
     private var cameraReady = false
@@ -186,11 +189,12 @@ class ArActivity : ComponentActivity() {
     }
 
     private fun bindShot() {
+        crossing = CrossingFeedback()
         val shot = coordinator.currentShot()
         shotPanel.bind(shotPanelModel(shot, library[shot.shotTypeId]))
         liveChecks.clear()
-        currentPose?.let(::evaluatePose)
         updateWarning()
+        currentPose?.let(::evaluatePose)
     }
 
     private fun evaluatePose(pose: CameraPose) {
@@ -200,7 +204,11 @@ class ArActivity : ComponentActivity() {
             val results = liveChecks.evaluateScene(shot, coordinator.sceneSetup.value, lock, pose,
                 coordinator.recentMotionSamples(), currentDepth)
             if (lock == null || pose.trackingState != TrackingState.TRACKING) shotPanel.clearChecks()
-            else shotPanel.submit(results)
+            else shotPanel.submit(results.map { row ->
+                if (row.ruleId == "line" && row.verdict == RuleVerdict.FAIL && warning == LineWarning.AMBER)
+                    row.copy(verdict = RuleVerdict.UNVERIFIED, reason = "Checking for a crossing beyond 2 cm for 150 ms.")
+                else row
+            })
         }
     }
 
@@ -240,6 +248,7 @@ class ArActivity : ComponentActivity() {
         }
         gyro.setActive(needsGyro(sourceKind, recording = true, liveShot = false), retry = true)
         logTake("startTakeRecording")
+        ShootingSession.timeline = TakeTimeline()
         setupPanel.visibility = View.GONE
         showTimer()
         updateWarning()
@@ -296,7 +305,8 @@ class ArActivity : ComponentActivity() {
         gyro.setActive(ShootingSession.review == null &&
             needsGyro(sourceKind, recording, entry?.guidanceLevel == GuidanceLevel.LIVE))
         val evaluation = coordinator.liveEvaluation.value.takeIf { entry?.guidanceLevel == GuidanceLevel.LIVE && locked }
-        val next = lineWarning(evaluation?.state, tracking)
+        val next = crossing.update(lineWarning(evaluation?.state, tracking),
+            currentPose?.timestampMs, evaluation?.signedDistanceMeters)
         miniMap.update(actors.positions, currentPose, evaluation?.legalSide, next, mode == SubjectMode.SINGLE)
         val label = if (mode == SubjectMode.SINGLE) "Single subject · No action line" else next.label
         if (warningLabel.text != label) warningLabel.text = label
@@ -304,9 +314,9 @@ class ArActivity : ComponentActivity() {
         warning = next
         border.setStroke((6 * resources.displayMetrics.density).toInt(), next.color)
         warningLabel.setBackgroundColor(next.color)
-        if (next == LineWarning.RED) {
+        if (haptics && crossing.vibrate) {
             getSystemService(Vibrator::class.java)?.vibrate(
-                VibrationEffect.createOneShot(160L, VibrationEffect.DEFAULT_AMPLITUDE)
+                VibrationEffect.createOneShot(65L, VibrationEffect.DEFAULT_AMPLITUDE)
             )
         }
     }
@@ -420,6 +430,11 @@ class ArActivity : ComponentActivity() {
             }
         }
         action("Reset", setupActions) { resetSetup(mode) }
+        panel.addView(android.widget.CheckBox(this).apply {
+            text = "Vibrate on sustained crossing"
+            isChecked = haptics
+            setOnCheckedChangeListener { _, checked -> haptics = checked }
+        })
         capabilities.attach(panel)
         panel.addView(Button(this).apply {
             text = "Eyeline benchmark"
@@ -525,8 +540,9 @@ class ArActivity : ComponentActivity() {
         currentPose = pose
         currentDepth = depth
         coordinator.onCameraPose(pose, depth)
-        evaluatePose(pose)
         updateWarning()
+        if (recording) ShootingSession.timeline.sample(pose, warning)
+        evaluatePose(pose)
         if (active === live) {
             content.removeCallbacks(poseTimeout)
             content.postDelayed(poseTimeout, 1000L)

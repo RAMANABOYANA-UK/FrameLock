@@ -77,7 +77,28 @@ internal data class ReviewRows(
     val recommendation get() = scoreRecommendation ?: retakeAction
 }
 
-internal fun reviewRows(review: TakeReview): ReviewRows {
+// Sensor takes have zero video observations. Legacy master baseline credit is not evidence.
+// Keep the published analyzer result intact and show only the measured line in this view.
+internal fun sensorReviewRows(review: TakeReview, originMs: Long): ReviewRows {
+    val rows = reviewRows(review, originMs)
+    val measured = !review.lineCheck.inconclusive && review.lineCheck.weight > 0
+    val decision = if (review.lineCheck.passed) "Keep" else "Retake"
+    return rows.copy(
+        scored = rows.scored.map { row ->
+            when {
+                row.title == "Eyeline" -> row.copy(points = "", reason = "0 video frames sampled. Head direction was not measured.")
+                row.title == "Framing" -> row.copy(points = "", reason = "0 video frames sampled. Subject size and position were not measured.")
+                row.verdict == RuleVerdict.UNVERIFIED -> row.copy(points = "")
+                else -> row
+            }
+        },
+        headline = if (measured) "Continuity · Line only" else TakeReview.UNSCORED,
+        scoreRecommendation = decision.takeIf { measured },
+        scoreLine = if (measured) "${review.lineCheck.earnedPoints}/${review.lineCheck.weight} pts  ·  $decision" else null
+    )
+}
+
+internal fun reviewRows(review: TakeReview, originMs: Long = 0L): ReviewRows {
     val score = review.scoreOrNull
     val recommendation = if (review.recommendRetake) "Retake" else "Keep"
     fun row(name: String, check: CheckOutcome): ReviewRow {
@@ -103,7 +124,7 @@ internal fun reviewRows(review: TakeReview): ReviewRows {
         },
         review.crossingEvents.map {
             val status = if (review.intentionalCross) "Intentional" else "Not marked intentional"
-            "${timerText(it.startMs, true)} – ${timerText(it.endMs, true)} · $status"
+            "${timerText(it.startMs - originMs, true)} – ${timerText(it.endMs - originMs, true)} · $status"
         },
         scoreRecommendation = recommendation.takeIf { score != null },
         canKeep = review.crossingEvents.isNotEmpty() && !review.intentionalCross,

@@ -18,6 +18,7 @@ internal object ShootingSession {
         private set
     var testActors = false
     var startedAt = 0L
+    var timeline = TakeTimeline()
     var review: TakeReview? = null
     var standingA = true
     var standingB = true
