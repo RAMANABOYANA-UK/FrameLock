@@ -99,9 +99,11 @@ class TakeAnalyzer(
 
         val lineBad = !lineOutcome.passed && !lineOutcome.inconclusive
         val eyelineBad = !eyelineOutcome.passed && !eyelineOutcome.inconclusive
-        val recommendRetake = lineBad || (!single && lineOutcome.inconclusive) || eyelineBad || totalScore < config.retakeScoreThreshold
+        val recommendRetake = possible > 0 && (
+            lineBad || (!single && lineOutcome.inconclusive) || eyelineBad || totalScore < config.retakeScoreThreshold
+        )
 
-        val headline = buildHeadline(
+        val headline = if (possible == 0) TakeReview.UNSCORED else buildHeadline(
             totalScore = totalScore,
             lineOutcome = lineOutcome,
             eyelineOutcome = eyelineOutcome,

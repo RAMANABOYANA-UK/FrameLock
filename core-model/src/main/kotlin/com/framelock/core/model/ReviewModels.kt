@@ -68,7 +68,17 @@ data class TakeReview(
     val summaryHeadline: String,
     val crossingEvents: List<LineCrossingEvent> = emptyList(),
     val extraChecks: List<CheckOutcome> = emptyList()
-)
+) {
+    /** A measured zero is a score. The legacy totalScore alone cannot distinguish it. */
+    val scoreOrNull: Int?
+        get() = totalScore.takeIf {
+            listOf(lineCheck, eyelineCheck, framingCheck).any { !it.inconclusive && it.weight > 0 }
+        }
+
+    companion object {
+        const val UNSCORED = "Not scored — none of the 3 published checks could be verified."
+    }
+}
 
 @Serializable
 enum class RuleVerdict { PASS, FAIL, UNVERIFIED }
