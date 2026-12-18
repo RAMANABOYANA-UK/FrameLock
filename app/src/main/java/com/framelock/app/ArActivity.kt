@@ -2,6 +2,9 @@ package com.framelock.app
 
 import android.Manifest
 import android.app.AlertDialog
+import android.content.Intent
+import com.framelock.app.capture.CaptureActivity
+import com.framelock.app.capture.CaptureQueue
 import android.content.pm.PackageManager
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -93,6 +96,8 @@ class ArActivity : ComponentActivity() {
     private var nextDisplayMs = 0L
     private lateinit var masterButton: Button
     private lateinit var warningLabel: TextView
+    private lateinit var capture: Button
+    private val waitForCapture = Runnable { startCamera() }
     private lateinit var miniMap: MiniMapView
     private val border = GradientDrawable().apply { setColor(android.graphics.Color.TRANSPARENT) }
     private var warning: LineWarning? = null
@@ -157,7 +162,19 @@ class ArActivity : ComponentActivity() {
         }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            addView(warningLabel)
+            addView(LinearLayout(this@ArActivity).apply {
+                addView(warningLabel, LinearLayout.LayoutParams(0, -1, 1f))
+                capture = Button(this@ArActivity).apply {
+                    text = "Photo / Video  ›"
+                    isAllCaps = false
+                    setBackgroundColor(0xff2074dc.toInt())
+                    setTextColor(android.graphics.Color.WHITE)
+                    setOnClickListener {
+                        if (!recording) startActivity(Intent(this@ArActivity, CaptureActivity::class.java))
+                    }
+                }
+                addView(capture)
+            })
             addView(telemetry)
         }
         content.addView(header, FrameLayout.LayoutParams(-1, -2))
@@ -270,6 +287,7 @@ class ArActivity : ComponentActivity() {
         start.isEnabled = buttons.start && sourceKind != TakeSource.NONE && currentPose != null
         stop.isEnabled = buttons.stop
         setupButton.isEnabled = buttons.reset
+        capture.isEnabled = !recording
         shotPanel.buttons(buttons)
         replayButton?.isEnabled = active is ReplayPoseSource || (testActors && !recording)
         masterButton.isEnabled = !recording && tracking == TrackingState.TRACKING && mode.ready(coordinator.sceneSetup.value)
@@ -567,7 +585,13 @@ class ArActivity : ComponentActivity() {
     }
 
     private fun startCamera() {
-        if (running) return
+        if (running || isFinishing || isDestroyed) return
+        if (CaptureQueue.busy) {
+            status.text = "Closing capture camera…"
+            content.removeCallbacks(waitForCapture)
+            content.postDelayed(waitForCapture, 100)
+            return
+        }
         try {
             if (!session.resume(this, capabilities::refresh)) {
                 status.text = "Waiting for Google Play Services for AR…"
@@ -633,10 +657,11 @@ class ArActivity : ComponentActivity() {
         cameraReady = false
         if (active === live) switchSource(null)
         if (testActors || active is ReplayPoseSource) return
-        status.text = "AR unavailable (${error.javaClass.simpleName}). Check Google Play Services for AR and reopen the app."
+        status.text = "AR unavailable (${error.javaClass.simpleName}). Use Photo / Video for clean capture."
     }
 
     override fun onPause() {
+        content.removeCallbacks(waitForCapture)
         if (recording) logTake("onPause retaining take")
         timer.removeCallbacks(tick)
         cameraReady = false

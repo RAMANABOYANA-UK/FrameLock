@@ -15,6 +15,10 @@ internal class ArSession {
     // Lifecycle calls run on the UI thread while the GL thread is paused.
     fun resume(activity: Activity, onReady: (Session) -> Unit = {}): Boolean {
         if (session == null) {
+            if (ArCoreApk.getInstance().checkAvailability(activity) ==
+                ArCoreApk.Availability.UNSUPPORTED_DEVICE_NOT_CAPABLE) {
+                throw UnsupportedOperationException("This phone does not support ARCore")
+            }
             val status = ArCoreApk.getInstance().requestInstall(activity, !installRequested)
             if (status == ArCoreApk.InstallStatus.INSTALL_REQUESTED) {
                 installRequested = true

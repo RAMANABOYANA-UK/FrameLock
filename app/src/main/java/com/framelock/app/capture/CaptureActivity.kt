@@ -1,0 +1,283 @@
+package com.framelock.app.capture
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.SurfaceTexture
+import android.os.Bundle
+import android.os.SystemClock
+import android.view.*
+import android.widget.*
+import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import java.io.File
+import java.util.Locale
+
+internal fun ComponentActivity.cameraRoot() = LinearLayout(this).apply {
+    orientation = LinearLayout.VERTICAL
+    setBackgroundColor(0xff090e16.toInt())
+    ViewCompat.setOnApplyWindowInsetsListener(this) { view, insets ->
+        val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+        view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+        insets
+    }
+    setContentView(this)
+}
+
+internal fun LinearLayout.control(title: String, click: () -> Unit) = Button(context).apply {
+    isAllCaps = false
+    text = title
+    textSize = 14f
+    setTextColor(Color.WHITE)
+    setBackgroundColor(0xff172435.toInt())
+    setOnClickListener { click() }
+    this@control.addView(this, LinearLayout.LayoutParams(0, -2, 1f))
+}
+
+internal fun LinearLayout.caption(title: String) = TextView(context).also {
+    it.text = title
+    it.gravity = Gravity.CENTER
+    it.textSize = 14f
+    it.setTextColor(0xff96caff.toInt())
+    it.setPadding(16, 16, 16, 16)
+    addView(it, LinearLayout.LayoutParams(-1, -2))
+}
+
+class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener {
+    private lateinit var preview: TextureView
+    private lateinit var frame: FrameLayout
+    private lateinit var status: TextView
+    private lateinit var shutter: Button
+    private lateinit var photo: Button
+    private lateinit var video: Button
+    private lateinit var mic: Button
+    private lateinit var smaller: Button
+    private lateinit var review: Button
+    private lateinit var guide: Button
+    private var mode = Mode.PHOTO
+    private var option = 0
+    private var audio = false
+    private var foreground = false
+    private var engine: CaptureEngine? = null
+    private var stage = Stage.CLOSED
+    private var plan: CameraPlan? = null
+    private var started = 0L
+    private var waitingSince = 0L
+    private val retryOpen = Runnable { connect() }
+    private val tick = object : Runnable {
+        override fun run() {
+            if (stage != Stage.RECORDING) return
+            val seconds = (SystemClock.elapsedRealtime() - started) / 1000
+            status.text = String.format(Locale.US, "● REC   %02d:%02d   ·   %s", seconds / 60, seconds % 60,
+                if (audio) "Mic on" else "Silent")
+            status.postDelayed(this, 250)
+        }
+    }
+
+    private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        if (it) connect() else unavailable("Camera permission needed. Tap Retry or allow it in Settings.")
+    }
+    private val microphone = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        audio = it
+        if (!it) Toast.makeText(this, "Microphone denied. Video will be silent.", Toast.LENGTH_LONG).show()
+        controls()
+    }
+
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        mode = if (state?.getBoolean("video") == true) Mode.VIDEO else Mode.PHOTO
+        val root = cameraRoot()
+        val nav = LinearLayout(this)
+        root.addView(nav)
+        guide = nav.control("‹ AR guide") { finish() }
+        review = nav.control("Review") { openLibrary(null) }
+        root.caption("DIRECT    /    Clean capture   ·   AR guidance paused")
+        frame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        root.addView(frame, LinearLayout.LayoutParams(-1, 0, 1f))
+        preview = TextureView(this).apply { surfaceTextureListener = this@CaptureActivity }
+        frame.addView(preview)
+        frame.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> fitPreview() }
+        status = root.caption("Waiting for camera")
+        val modes = LinearLayout(this)
+        root.addView(modes)
+        photo = modes.control("Photo") { select(Mode.PHOTO) }
+        video = modes.control("Video") { select(Mode.VIDEO) }
+        mic = modes.control("Mic off") {
+            if (audio) audio = false
+            else if (granted(Manifest.permission.RECORD_AUDIO)) audio = true
+            else microphone.launch(Manifest.permission.RECORD_AUDIO)
+            controls()
+        }
+        val actions = LinearLayout(this)
+        root.addView(actions)
+        shutter = actions.control("Open camera") { trigger() }.apply {
+            textSize = 18f
+            minimumHeight = (72 * resources.displayMetrics.density).toInt()
+        }
+        smaller = actions.control("Lower size") { option++; restart() }
+        controls()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean("video", mode == Mode.VIDEO)
+        super.onSaveInstanceState(outState)
+    }
+
+    private fun granted(name: String) = checkSelfPermission(name) == PackageManager.PERMISSION_GRANTED
+
+    private fun select(value: Mode) {
+        if (value == mode) return
+        mode = value
+        option = 0
+        restart()
+    }
+
+    private fun restart() {
+        disconnect()
+        plan = null
+        connect()
+    }
+
+    private fun disconnect() {
+        waitingSince = 0L
+        preview.removeCallbacks(retryOpen)
+        status.removeCallbacks(tick)
+        engine?.close()
+        engine = null
+        stage = Stage.CLOSED
+    }
+
+    private fun connect() {
+        if (!foreground || engine != null || !preview.isAvailable) return
+        if (!granted(Manifest.permission.CAMERA)) return unavailable("Camera permission required")
+        if (!granted(Manifest.permission.RECORD_AUDIO)) audio = false
+        val texture = preview.surfaceTexture ?: return
+        stage = Stage.OPENING
+        status.text = "Opening rear camera…"
+        controls()
+        if (CaptureQueue.busy) {
+            val now = SystemClock.elapsedRealtime()
+            if (waitingSince == 0L) waitingSince = now
+            if (now - waitingSince > 5000) {
+                waitingSince = 0L
+                return unavailable("Camera is still closing. Retry shortly.")
+            }
+            preview.removeCallbacks(retryOpen)
+            preview.postDelayed(retryOpen, 100)
+            return
+        }
+        waitingSince = 0L
+        lateinit var current: CaptureEngine
+        current = CaptureEngine(applicationContext, mode) { next, config, error, file ->
+            runOnUiThread {
+                if (engine === current && foreground) {
+                    stage = next
+                    plan = config
+                    fitPreview()
+                    if (next == Stage.CLOSED) {
+                        engine = null
+                        if (file != null) openLibrary(file) else unavailable(error ?: "Capture unavailable")
+                    } else if (next == Stage.READY && config != null) {
+                        val f = config.output
+                        status.text = "${f.width} × ${f.height}" +
+                            if (mode == Mode.VIDEO) "   ·   ${f.fps} fps target" else "   ·   JPEG"
+                    } else if (next == Stage.RECORDING) {
+                        started = SystemClock.elapsedRealtime()
+                        tick.run()
+                    }
+                    controls()
+                } else if (file != null && !isDestroyed) {
+                    Toast.makeText(applicationContext, "Interrupted capture saved in Review", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+        engine = current
+        current.open(texture, (preview.display?.rotation ?: 0) * 90, option)
+    }
+
+    private fun fitPreview() {
+        val p = plan ?: return
+        if (frame.width == 0 || frame.height == 0) return
+        val ratio = if (p.rotation % 180 == 0) p.preview.width.toDouble() / p.preview.height
+            else p.preview.height.toDouble() / p.preview.width
+        val width = minOf(frame.width, (frame.height * ratio).toInt())
+        val height = (width / ratio).toInt()
+        if (preview.layoutParams.width != width || preview.layoutParams.height != height)
+            preview.layoutParams = FrameLayout.LayoutParams(width, height, Gravity.CENTER)
+    }
+
+    private fun unavailable(reason: String) {
+        stage = Stage.CLOSED
+        status.text = reason
+        controls()
+    }
+
+    private fun trigger() {
+        when (stage) {
+            Stage.CLOSED -> if (granted(Manifest.permission.CAMERA)) connect() else permission.launch(Manifest.permission.CAMERA)
+            Stage.READY -> {
+                stage = if (mode == Mode.PHOTO) Stage.SAVING else Stage.STARTING
+                status.text = if (mode == Mode.PHOTO) "Saving photo…" else "Starting video…"
+                engine?.shutter(audio)
+            }
+            Stage.RECORDING -> {
+                stage = Stage.SAVING
+                status.text = "Finalizing video…"
+                engine?.stop()
+            }
+            else -> return
+        }
+        controls()
+    }
+
+    private fun controls() {
+        val idle = stage == Stage.CLOSED || stage == Stage.READY
+        listOf(photo, video, mic, smaller, review, guide).forEach {
+            it.isEnabled = idle
+            it.alpha = if (idle) 1f else 0.45f
+        }
+        val blue = 0xff2074dc.toInt()
+        val dark = 0xff172435.toInt()
+        photo.setBackgroundColor(if (mode == Mode.PHOTO) blue else dark)
+        video.setBackgroundColor(if (mode == Mode.VIDEO) blue else dark)
+        mic.visibility = if (mode == Mode.VIDEO) View.VISIBLE else View.GONE
+        mic.text = if (audio) "Mic on" else "Mic off"
+        smaller.visibility = if (idle && plan?.hasSmaller == true) View.VISIBLE else View.GONE
+        shutter.isEnabled = idle || stage == Stage.RECORDING
+        shutter.setBackgroundColor(if (stage == Stage.RECORDING) 0xffbd3048.toInt() else blue)
+        shutter.text = when (stage) {
+            Stage.CLOSED -> "Retry"
+            Stage.READY -> if (mode == Mode.PHOTO) "Take photo" else "Record video"
+            Stage.RECORDING -> "■  Stop"
+            else -> "Please wait…"
+        }
+    }
+
+    private fun openLibrary(file: File?) {
+        disconnect()
+        startActivity(MediaReviewActivity.intent(this, file))
+    }
+
+    override fun onResume() {
+        super.onResume()
+        foreground = true
+        connect()
+    }
+
+    override fun onPause() {
+        foreground = false
+        disconnect()
+        super.onPause()
+    }
+
+    override fun onSurfaceTextureAvailable(texture: SurfaceTexture, w: Int, h: Int) = connect()
+    override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, w: Int, h: Int) = Unit
+    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
+    override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
+        disconnect()
+        CaptureQueue.worker.post { texture.release() }
+        return false
+    }
+}
