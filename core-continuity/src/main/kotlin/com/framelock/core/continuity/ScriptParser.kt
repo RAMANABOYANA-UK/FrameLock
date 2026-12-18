@@ -4,12 +4,14 @@ import com.framelock.core.model.LegalSide
 import com.framelock.core.model.PlanSource
 import com.framelock.core.model.ScenePlan
 import com.framelock.core.model.ShotAngle
-import com.framelock.core.model.ShotPlan
+import com.framelock.core.model.ShotLibrary
 import com.framelock.core.model.ShotSize
 import com.framelock.core.model.SubjectFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 
 /**
  * Transport abstraction for cloud script parsing.
@@ -36,6 +38,7 @@ internal data class RawScriptPlanDto(
 
 @Serializable
 internal data class RawShotDto(
+    val shotTypeId: String? = null,
     val shotNumber: Int? = null,
     val title: String? = null,
     val shotSize: String? = null,
@@ -59,27 +62,17 @@ class ScriptParser(
         const val PRIVACY_STATEMENT =
             "Script text only is sent for shot planning. Video footage never leaves your phone."
 
-        val SYSTEM_PROMPT = """
-            You are a film continuity assistant. Convert the dialogue script into a shot list JSON object.
-            Output ONLY valid JSON matching this exact schema (no markdown fences, no commentary):
-            {
-              "sceneTitle": "string",
-              "actorAName": "string",
-              "actorBName": "string",
-              "shots": [
-                {
-                  "shotNumber": 1,
-                  "title": "string",
-                  "shotSize": "EXTREME_WIDE|WIDE|MEDIUM_WIDE|MEDIUM|MEDIUM_CLOSE_UP|CLOSE_UP|OVER_THE_SHOULDER",
-                  "angle": "EYE_LEVEL|HIGH_ANGLE|LOW_ANGLE|DUTCH",
-                  "subject": "BOTH|ACTOR_A|ACTOR_B",
-                  "legalSide": "LEFT|RIGHT",
-                  "notes": "string"
-                }
-              ]
-            }
-            Keep all shots on a consistent legalSide unless a deliberate axis cross is intended.
-        """.trimIndent()
+        // The existing proxy accepts at most 1,500 UTF-8 bytes for this prompt.
+        val SYSTEM_PROMPT: String by lazy {
+            """
+                You are a film continuity assistant. Convert the script to JSON only. Use 1-$MAX_SHOTS sequential shots from 1. Choose one option per field.
+                {"sceneTitle":"string","actorAName":"string","actorBName":"string","shots":[
+                {"shotNumber":1,"title":"string","shotTypeId":"${ShotLibrary.load().joinToString("|") { it.id }}",
+                "shotSize":"${ShotSize.values().joinToString("|")}","angle":"${ShotAngle.values().joinToString("|")}",
+                "subject":"BOTH|ACTOR_A|ACTOR_B","legalSide":"LEFT|RIGHT","notes":"string"}]}
+                Include shotTypeId on every shot. Keep legalSide consistent unless crossing deliberately.
+            """.trimIndent()
+        }
     }
 
     suspend fun parseScript(scriptText: String): ScriptParseResult {
@@ -151,7 +144,8 @@ class ScriptParser(
 
     internal fun validateAndBuild(rawJson: String): ScenePlan {
         val cleaned = extractJsonObject(rawJson)
-        val dto = json.decodeFromString(RawScriptPlanDto.serializer(), cleaned)
+        val root = json.parseToJsonElement(cleaned)
+        val dto = json.decodeFromJsonElement(RawScriptPlanDto.serializer(), root)
 
         val sceneTitle = dto.sceneTitle?.trim()?.takeIf { it.isNotEmpty() }
             ?: throw IllegalArgumentException("Missing or blank sceneTitle")
@@ -165,6 +159,8 @@ class ScriptParser(
             throw IllegalArgumentException("At most $MAX_SHOTS shots allowed, got ${rawShots.size}")
         }
 
+        // Only pre-library responses omit the key on every shot. Explicit null is invalid.
+        val legacy = root.jsonObject.getValue("shots").jsonArray.none { "shotTypeId" in it.jsonObject }
         val validatedShots = rawShots.mapIndexed { index, raw ->
             val shotNumber = raw.shotNumber ?: throw IllegalArgumentException("Shot[$index] missing shotNumber")
             if (shotNumber != index + 1) {
@@ -173,7 +169,11 @@ class ScriptParser(
             val title = raw.title?.trim()?.takeIf { it.isNotEmpty() }
                 ?: throw IllegalArgumentException("Shot $shotNumber missing title")
             val shotSize = parseEnum<ShotSize>(raw.shotSize, "shotSize", shotNumber)
-            val angle = parseEnum<ShotAngle>(raw.angle ?: "EYE_LEVEL", "angle", shotNumber)
+            val id = if (legacy) shotSize.name.lowercase() else raw.shotTypeId
+                ?: throw IllegalArgumentException("Shot $shotNumber missing shotTypeId")
+            val defaults = ShotLibrary[id]?.defaults
+                ?: throw IllegalArgumentException("Shot $shotNumber has invalid shotTypeId '${id.take(64)}'")
+            val angle = parseEnum<ShotAngle>(raw.angle ?: defaults.angle.name, "angle", shotNumber)
             val subject = parseEnum<SubjectFocus>(raw.subject, "subject", shotNumber)
             val legalSide = parseEnum<LegalSide>(raw.legalSide, "legalSide", shotNumber)
             if (legalSide == LegalSide.ON_LINE) {
@@ -187,7 +187,7 @@ class ScriptParser(
             }
             val expectedDir = ActionLine.expectedScreenDirection(legalSide, subject)
 
-            ShotPlan(
+            defaults.copy(
                 shotNumber = shotNumber,
                 title = title,
                 shotSize = shotSize,

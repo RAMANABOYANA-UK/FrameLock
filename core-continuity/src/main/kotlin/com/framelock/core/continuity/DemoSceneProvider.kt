@@ -48,6 +48,7 @@ Then you should have knocked.
                 ShotPlan(
                     shotNumber = 1,
                     title = "Shot 1 · Wide Master",
+                    shotTypeId = "master",
                     shotSize = ShotSize.WIDE,
                     angle = ShotAngle.EYE_LEVEL,
                     subject = SubjectFocus.BOTH,
@@ -60,6 +61,7 @@ Then you should have knocked.
                 ShotPlan(
                     shotNumber = 2,
                     title = "Shot 2 · OTS on Riya",
+                    shotTypeId = "over_the_shoulder",
                     shotSize = ShotSize.OVER_THE_SHOULDER,
                     angle = ShotAngle.EYE_LEVEL,
                     subject = SubjectFocus.ACTOR_A,
@@ -72,6 +74,7 @@ Then you should have knocked.
                 ShotPlan(
                     shotNumber = 3,
                     title = "Shot 3 · Reverse on Kabir",
+                    shotTypeId = "reverse",
                     shotSize = ShotSize.MEDIUM_CLOSE_UP,
                     angle = ShotAngle.EYE_LEVEL,
                     subject = SubjectFocus.ACTOR_B,
