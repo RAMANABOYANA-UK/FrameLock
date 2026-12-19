@@ -1,5 +1,7 @@
 # FrameLock
 
+[Phase 7 spatial rig, coordinate conventions and validation protocol](docs/phase7.md)
+
 [Phase 6.1 visual guides, camera controls and verification](docs/visual-director.md)
 
 [Phase 6 architecture, demo walkthrough, emulator measurements and phone checklist](docs/phase6.md)
