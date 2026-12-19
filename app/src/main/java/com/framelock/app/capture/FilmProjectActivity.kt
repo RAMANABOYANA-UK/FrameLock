@@ -110,7 +110,9 @@ class FilmProjectActivity : ComponentActivity() {
                                 ).let { "${it.title} · ${it.reason}" }
                             }
                         }
+                        Label("Lighting / Exposure Match", Lime)
                         Body(brightness)
+                        Body("Subject identity and spatial continuity across clips: Not verified.")
                     }
                 }
                 Action("Replace project · Keep recordings", primary = false) { choosing = true }

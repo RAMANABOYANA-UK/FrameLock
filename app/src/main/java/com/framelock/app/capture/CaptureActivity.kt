@@ -31,6 +31,9 @@ import com.framelock.app.vision.VisualAnalysisRuntime
 class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener {
     private lateinit var preview: TextureView
     private lateinit var frame: FrameLayout
+    private var recordingNotice by mutableStateOf<String?>(null)
+    private var analysisAvailable by mutableStateOf(false)
+    private val framingCue by lazy { intent.getStringExtra("framingCue") }
     private var status by mutableStateOf("Getting your camera ready")
     private lateinit var memory: RecreatePanel
     @Volatile private var recreate = false
@@ -61,7 +64,7 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
             if (stage != Stage.RECORDING) return
             val seconds = (SystemClock.elapsedRealtime() - started) / 1000
             status = String.format(Locale.US, "● REC   %02d:%02d   ·   %s", seconds / 60, seconds % 60,
-                if (audio) "Mic requested" else "Silent")
+                if (recordingNotice?.contains("Audio unavailable") == true) "Silent" else if (audio) "Mic active" else "Silent")
             if (coach?.id == "static") {
                 val shot = staticCoachShot
                 val result = com.framelock.core.continuity.ShakeRule.evaluate(com.framelock.core.continuity.RuleContext(com.framelock.core.model.SceneSetup(emptyList()), shot, emptyList(), motionSamples = motion.toList()))
@@ -117,7 +120,12 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
                     }
                     Box(Modifier.fillMaxWidth().weight(1f).clipToBounds()) {
                         AndroidView({ frame }, Modifier.fillMaxSize())
-                        if (!memoryVisible && (stage == Stage.READY || stage == Stage.RECORDING)) {
+                        if (!memoryVisible) Column(Modifier.align(Alignment.TopStart).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            framingCue?.let { Pane("AR framing reference") { Body(it, Paper); Body("Saved reference · Live spatial alignment unavailable") } }
+                            if (stage == Stage.RECORDING) recordingNotice?.let { Pane("Recording notice") { Body(it, Coral) } }
+                            else if (stage == Stage.READY && !analysisAvailable) Label("Frame analysis unavailable", Muted)
+                        }
+                        if (!memoryVisible && analysisAvailable && (stage == Stage.READY || stage == Stage.RECORDING)) {
                             val evidence by VisualAnalysisRuntime.hint.collectAsState()
                             var advice by remember { mutableStateOf<String?>(null) }
                             LaunchedEffect(evidence, plan?.id) {
@@ -263,6 +271,8 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
             runOnUiThread {
                 if (engine === current && foreground) {
                     stage = next
+                    analysisAvailable = current.analysisAvailable
+                    recordingNotice = current.recordingNotice
                     plan = config
                     fitPreview()
                     if (next == Stage.CLOSED) {
@@ -276,6 +286,7 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
                             if (mode == Mode.VIDEO) "   ·   ${f.fps} fps target" else "   ·   JPEG"
                     } else if (next == Stage.RECORDING) {
                         started = SystemClock.elapsedRealtime()
+                        recordingNotice?.let { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
                         motion.clear()
                         if (coach?.id == "static") { gyro.setActive(true); gyro.align(started, SystemClock.elapsedRealtimeNanos()) }
                         coachHint = coach?.movement.orEmpty()

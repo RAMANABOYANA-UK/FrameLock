@@ -60,3 +60,10 @@ internal fun adaptiveVideoOptions(
         .filter(supported)
         .sortedWith(compareByDescending<Format> { it.fps == 30 }.thenByDescending { it.pixels }.thenByDescending { it.fps })
 }
+
+/** User-visible recording status reflects the configured streams after any retry. */
+internal fun captureNotice(intendedAudio: Boolean, actualAudio: Boolean, analysisAvailable: Boolean): String? =
+    listOfNotNull(
+        "Audio unavailable · recording silently".takeIf { intendedAudio && !actualAudio },
+        "Frame analysis unavailable".takeIf { !analysisAvailable }
+    ).joinToString(" · ").ifEmpty { null }

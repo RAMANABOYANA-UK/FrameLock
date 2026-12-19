@@ -54,6 +54,12 @@ internal class CaptureEngine(
     private var video: Surface? = null
     private var plan: CameraPlan? = null
     private var requestedAudio = false
+    private var intendedAudio = false
+    private var configurationGeneration = 0L
+    @Volatile var recordingNotice: String? = null
+        private set
+    @Volatile var analysisAvailable = false
+        private set
     private var currentOption = 0
     private var displayRotation = 0
     private var attempts = 0
@@ -132,17 +138,23 @@ internal class CaptureEngine(
             fail("Camera error $error. Close other camera apps and retry.")
         }
 
-        override fun onClosed(device: CameraDevice) = CaptureQueue.release()
+        override fun onClosed(device: CameraDevice) {
+            if (openRequested) {
+                openRequested = false
+                CaptureQueue.release()
+            }
+        }
     }
 
     private fun configure(recording: Boolean, includeAnalysis: Boolean = analysisReader != null) {
+        val generation = ++configurationGeneration
         val device = checkNotNull(camera)
         val outputs = mutableListOf(checkNotNull(preview))
         if (recording) outputs.add(checkNotNull(video)) else jpeg?.let { outputs.add(it.surface) }
         if (includeAnalysis) analysisReader?.let { outputs.add(it.surface) }
         device.createCaptureSession(outputs, object : CameraCaptureSession.StateCallback() {
             override fun onConfigured(session: CameraCaptureSession) {
-                if (state.stage == Stage.CLOSED) return session.close()
+                if (state.stage == Stage.CLOSED || generation != configurationGeneration || cancelled) return session.close()
                 stream = session
                 guarded {
                     if (cancelled) return@guarded finish()
@@ -162,7 +174,11 @@ internal class CaptureEngine(
                             result: TotalCaptureResult
                         ) = analysisSource.onCaptureResult(result)
                     }, handler)
-                    if (recording) checkNotNull(recorder).start()
+                    analysisAvailable = includeAnalysis && analysisReader != null
+                    if (recording) {
+                        checkNotNull(recorder).start()
+                        recordingNotice = captureNotice(intendedAudio, requestedAudio, analysisAvailable)
+                    }
                     handler.removeCallbacks(timeout)
                     check(state.transition(if (recording) Stage.RECORDING else Stage.READY))
                     CameraDiagnostics.record("Session ${state.stage} preview=${preview?.isValid} recording=${video?.isValid}")
@@ -172,7 +188,7 @@ internal class CaptureEngine(
 
             override fun onConfigureFailed(session: CameraCaptureSession) {
                 session.close()
-                if (state.stage == Stage.CLOSED) return
+                if (state.stage == Stage.CLOSED || generation != configurationGeneration || cancelled) return
                 if (includeAnalysis && analysisReader != null) {
                     Log.i("FrameLock", "Camera analysis stream unsupported; continuing without analysis")
                     closeAnalysisReader()
@@ -203,7 +219,9 @@ internal class CaptureEngine(
                         update(Stage.READY, plan, "No supported video setting was found. Switch to Photo or try another device.", null)
                         return@guarded
                     }
+                    intendedAudio = audio
                     requestedAudio = audio
+                    recordingNotice = null
                     attempts = 0
                     startVideo(checkNotNull(plan), audio)
                 }
@@ -227,6 +245,7 @@ internal class CaptureEngine(
     private fun recoverVideo() {
         if (cancelled || state.stage != Stage.STARTING || recovering) return
         recovering = true
+        configurationGeneration++
         try {
             handler.removeCallbacks(timeout)
             runCatching { stream?.close() }
@@ -282,10 +301,12 @@ internal class CaptureEngine(
             setOrientationHint(config.rotation)
             setMaxFileSize(budget)
             setOutputFile(media.pending)
-            setOnErrorListener { _, code, _ -> fail("Recorder error $code. Check available storage and microphone access.") }
-            setOnInfoListener { _, code, _ ->
-                if (code == MediaRecorder.MEDIA_RECORDER_INFO_MAX_FILESIZE_REACHED) {
-                    finish("Storage limit reached")
+            setOnErrorListener { source, code, _ ->
+                handler.post { if (recorder === source && !cancelled) fail("Recorder error $code. Check available storage and microphone access.") }
+            }
+            setOnInfoListener { source, code, _ ->
+                handler.post {
+                    if (recorder === source && code == MediaRecorder.MEDIA_RECORDER_INFO_MAX_FILESIZE_REACHED) finish("Storage limit reached")
                 }
             }
             prepare()
@@ -310,12 +331,12 @@ internal class CaptureEngine(
         val recording = state.stage == Stage.RECORDING
         if (recording) state.transition(Stage.SAVING)
         state.transition(Stage.CLOSED)
+        configurationGeneration++
         handler.removeCallbacks(timeout)
         runCatching { stream?.stopRepeating() }
         val stopped = recording && runCatching { checkNotNull(recorder).stop() }.isSuccess
         runCatching { stream?.close() }
         runCatching { camera?.close() }
-        if (!openRequested) CaptureQueue.release()
         runCatching { jpeg?.close() }
         closeAnalysisReader()
         runCatching { recorder?.release() }
@@ -324,6 +345,7 @@ internal class CaptureEngine(
         val file = saved ?: if (stopped) runCatching { media.finish() }.getOrNull() else null
         // Remove only this encoder's unpublished scratch file. Completed media is immutable.
         if (file == null && media.pending.exists()) media.pending.delete()
+        if (!openRequested) CaptureQueue.release()
         val notice = if (recording && file == null) "Video could not be finalized. Check storage or try a longer clip." else message
         update(Stage.CLOSED, plan, notice, file)
     }

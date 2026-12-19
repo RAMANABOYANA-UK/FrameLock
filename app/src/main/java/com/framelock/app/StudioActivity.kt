@@ -265,6 +265,7 @@ class StudioActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        foreground = true
         if (session === live) checkCamera()
     }
 
@@ -288,7 +289,16 @@ class StudioActivity : ComponentActivity() {
         }
     }
 
+    private var foreground = false
+    private val waitForCleanCamera = Runnable { startCamera() }
+
     private fun startCamera() {
+        if (!foreground || session !== live || isFinishing) return
+        if (com.framelock.app.capture.CaptureQueue.busy) {
+            content.removeCallbacks(waitForCleanCamera)
+            content.postDelayed(waitForCleanCamera, 100)
+            return
+        }
         if (running) return
         status = CameraStatus.STARTING
         try {
@@ -353,6 +363,8 @@ class StudioActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        foreground = false
+        content.removeCallbacks(waitForCleanCamera)
         if (session.state.value.recording) finishTake(session)
         stopCamera()
         super.onPause()

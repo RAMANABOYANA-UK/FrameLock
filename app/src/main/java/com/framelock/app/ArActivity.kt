@@ -113,6 +113,7 @@ class ArActivity : ComponentActivity() {
     @Volatile private var recreate = false
     private lateinit var guideControls: ComposeView
     private lateinit var guideHeader: ComposeView
+    private var foreground = false
     private val waitForCapture = Runnable { startCamera() }
     private lateinit var miniMap: MiniMapView
     private val border = GradientDrawable().apply { setColor(android.graphics.Color.TRANSPARENT) }
@@ -170,7 +171,12 @@ class ArActivity : ComponentActivity() {
                             RoundAction(Glyph.Mark, "Recreate") {
                                 if (cameraReady) enterRecreate() else Toast.makeText(this@ArActivity, "Open Frame Memory from Create for visual matching.", Toast.LENGTH_SHORT).show()
                             }
-                            RoundAction(Glyph.Camera, "Photo or video") { startActivity(Intent(this@ArActivity, CaptureActivity::class.java)) }
+                            RoundAction(Glyph.Camera, "Photo or video") { val shot = coordinator.currentShot()
+                                val entry = library[shot.shotTypeId]
+                                val locked = coordinator.lockedSpotForShot(shot.shotNumber) != null
+                                val cue = (entry?.name ?: shot.title) + if (locked) " · Starting position locked" else " · Position not locked"
+                                startActivity(Intent(this@ArActivity, CaptureActivity::class.java)
+                                    .putExtra("framingCue", cue + "\n" + (entry?.let { recipe(it).prepare } ?: ""))) }
                         }
                     }
                     if (experience() == Experience.PRO) Row {
@@ -572,6 +578,7 @@ class ArActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        foreground = true
         startVoice()
         VisualAnalysisRuntime.pipeline.start()
         if (recording) showTimer()
@@ -586,7 +593,7 @@ class ArActivity : ComponentActivity() {
     }
 
     private fun startCamera() {
-        if (running || isFinishing || isDestroyed) return
+        if (running || isFinishing || isDestroyed || !foreground) return
         if (CaptureQueue.busy) {
             status = "Closing capture camera…"
             content.removeCallbacks(waitForCapture)
@@ -677,6 +684,7 @@ class ArActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        foreground = false
         voiceReady = false
         speech?.stop()
         speech?.shutdown()
