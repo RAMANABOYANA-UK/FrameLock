@@ -30,6 +30,30 @@ class ShotSessionTest {
         assertFalse(finish())
     }
 
+    @Test fun estimatedMarksCannotLockUntilRefined() {
+        val session = ShotSession(false)
+        session.onPose(walk.first())
+        session.place(marks.copy(refining = true))
+        assertEquals(LockResult.NeedActors, session.lock(true))
+        session.place(marks)
+        assertTrue(session.lock(true) is LockResult.Locked)
+    }
+
+    @Test fun savedPathReopensAfterRestart() = runBlocking {
+        val dir = kotlin.io.path.createTempDirectory().toFile()
+        val session = prepared()
+        session.record(walk)
+        val take = session.state.value.takes.single()
+        TakeArchive(dir).save(take)
+        val reopened = TakeArchive(dir)
+        val restored = reopened.read(reopened.files().single())
+        assertEquals(take, restored)
+        assertEquals(take.durationMs, restored.durationMs)
+        reopened.files().single().delete()
+        dir.delete()
+        Unit
+    }
+
     @Test fun replayAndRetakeUseActualAnalyzerAndIndependentPaths() = runBlocking {
         val session = prepared()
         session.record(walk)

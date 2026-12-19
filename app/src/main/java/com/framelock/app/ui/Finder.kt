@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,22 +31,35 @@ import com.framelock.app.LineWarning
 
 @Composable
 internal fun Finder(
-    state: FinderState, demo: Boolean, camera: CameraStatus, grid: Boolean, safeRoute: Boolean, faceTip: String?,
+    state: FinderState, demo: Boolean, camera: CameraStatus, floorReady: Boolean, grid: Boolean, safeRoute: Boolean, faceTip: String?,
     home: () -> Unit, onRetry: () -> Unit, onPlace: (Float, Float) -> Unit,
     onPanel: (Panel) -> Unit, onShutter: () -> Unit
 ) {
     val unavailable = !demo && camera != CameraStatus.READY
     val placing = !demo && !unavailable && state.actors.b == null
+    var viewport by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    val mark = { onPlace(viewport.width * .5f, viewport.height * .42f) }
     val warning = state.warning
     val color by animateColorAsState(Color(warning.color), tween(220), label = "Line state")
     val danger = warning == LineWarning.AMBER || warning == LineWarning.RED
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().onSizeChanged { viewport = it }) {
         if (unavailable) {
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF243337), Ink))))
         } else {
-            if (placing && state.ready) {
+            if (placing && state.ready && !state.actors.refining) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val target = Offset(size.width * .5f, size.height * .42f)
+                    val tone = if (floorReady) Mint else Paper
+                    drawCircle(Ink.copy(.6f), 21.dp.toPx(), target)
+                    drawCircle(tone, 18.dp.toPx(), target, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+                    drawCircle(tone, 4.dp.toPx(), target)
+                }
                 // The unpadded root matches the AR surface's hit-test coordinate system.
-                Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onPlace(it.x, it.y) } })
+                Box(Modifier.fillMaxSize().pointerInput(floorReady) {
+                    detectTapGestures {
+                        if (floorReady) onPlace(it.x, it.y)
+                    }
+                })
             }
             if (grid) Grid()
             if (danger) {
@@ -58,8 +72,8 @@ internal fun Finder(
         BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             val wide = maxWidth > maxHeight
             val inset = if (maxHeight < 680.dp) 12.dp else 20.dp
-            val showMap = state.actors.b != null && !unavailable
-            val mode = if (demo) "Demo" else "Live AR"
+            val showMap = state.actors.b != null && !state.actors.refining && !unavailable
+            val mode = if (demo) "Demo" else "AR guide"
             Column(Modifier.fillMaxSize().padding(inset)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (!state.recording) RoundAction(Glyph.Back, "Home", onClick = home)
@@ -67,6 +81,12 @@ internal fun Finder(
                     Text(mode, color = Paper, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                     if (state.recording) TimeLabel(clock(state.elapsedMs))
                     Spacer(Modifier.weight(1f))
+                    if (!demo && state.idle && !unavailable) {
+                        val context = androidx.compose.ui.platform.LocalContext.current
+                        RoundAction(Glyph.Camera, "Open camera without AR") {
+                            context.startActivity(android.content.Intent(context, com.framelock.app.capture.CaptureActivity::class.java))
+                        }
+                    }
                     if (!state.recording && !unavailable) RoundAction(Glyph.Settings, "Camera tools") { onPanel(Panel.TOOLS) }
                 }
                 if (unavailable) {
@@ -94,13 +114,13 @@ internal fun Finder(
                         }
                         if (wide) {
                             Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(.63f).verticalScroll(rememberScrollState())) {
-                                Guidance(state, demo, safeRoute, faceTip, onPanel, onShutter)
+                                Guidance(state, demo, safeRoute, faceTip, floorReady, mark, onPanel, onShutter)
                             }
                         }
                     }
                     if (!wide) {
                         Box(Modifier.heightIn(max = this@BoxWithConstraints.maxHeight * .48f).verticalScroll(rememberScrollState())) {
-                            Guidance(state, demo, safeRoute, faceTip, onPanel, onShutter)
+                            Guidance(state, demo, safeRoute, faceTip, floorReady, mark, onPanel, onShutter)
                         }
                     }
                 }
@@ -110,16 +130,20 @@ internal fun Finder(
 }
 
 @Composable
-private fun Guidance(state: FinderState, demo: Boolean, safeRoute: Boolean, face: String?,
+private fun Guidance(state: FinderState, demo: Boolean, safeRoute: Boolean, face: String?, floorReady: Boolean, mark: () -> Unit,
                      panel: (Panel) -> Unit, shutter: () -> Unit) {
     val placing = !demo && state.actors.b == null
     val first = state.actors.a == null
-    val name = if (first) state.scene.actorAName else state.scene.actorBName
+    val name = if (first) "first person" else "second person"
     val tracking = state.recording
     val warning = state.warning
     val (heading, instruction) = when {
-        !state.ready -> "Move your phone slowly" to "Point at a well-lit floor and wait for tracking."
-        placing -> "Mark $name" to "Tap the floor at $name’s feet in the camera view."
+        !state.ready -> "Find the floor" to "Aim down. Move sideways slowly over a rug or a textured patch of floor."
+        state.actors.refining -> "Checking floor position" to "Keep the spot in view and move sideways slowly. On shiny floors try a rug."
+        placing && !floorReady -> "Find a patch of floor" to "Move slowly side to side. Aim the white circle at a rug or tile seam until it turns green."
+        placing -> "Mark the $name" to if (first)
+            "Aim the green circle at their feet. Practising alone? Use a chair."
+        else "Aim at the other person’s feet, at least 30 cm from the first mark."
         !state.hasLock -> "Choose your camera side" to "Stand where you can see both actors. Stay more than 25 cm from the line between them."
         warning == LineWarning.RED -> "Camera crossed the line" to if (demo)
             if (state.shot.subject == com.framelock.core.model.SubjectFocus.BOTH)
@@ -146,7 +170,12 @@ private fun Guidance(state: FinderState, demo: Boolean, safeRoute: Boolean, face
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         Spacer(Modifier.height(4.dp))
         Body(instruction)
-        if (!placing) {
+        if (!demo && (placing || state.actors.refining)) {
+            Spacer(Modifier.height(10.dp))
+            if (placing && floorReady && state.ready && !state.actors.refining) {
+                Action("Mark $name", Glyph.Mark, onClick = mark)
+            } else DirectCamera()
+        } else if (!placing) {
             Spacer(Modifier.height(13.dp))
             val label = when {
                 tracking -> if (demo) "End demo" else "Stop and review"
@@ -224,6 +253,7 @@ private fun ColumnScope.CameraMessage(camera: CameraStatus, retry: () -> Unit, d
         if (camera != CameraStatus.UNAVAILABLE && camera != CameraStatus.STARTING) {
             Action(if (camera == CameraStatus.DENIED) "Enable camera" else "Try again", onClick = retry)
         }
+        DirectCamera()
         Action("Back home", Glyph.Back, primary = false, onClick = demo)
     }
 }

@@ -16,7 +16,17 @@ data class Subject(
 data class SceneSetup(
     val subjects: List<Subject>,
     val axes: List<ActionAxis> = emptyList()
-)
+) {
+    val isSingleSubject: Boolean
+        get() = subjects.size == 1 && axes.all { it == NoAxis }
+
+    fun dialoguePair(): ActorSetup? {
+        val axis = axes.firstOrNull() as? DialogueAxis ?: return null
+        val a = subjects.singleOrNull { it.id == axis.subjectA } ?: return null
+        val b = subjects.singleOrNull { it.id == axis.subjectB } ?: return null
+        return ActorSetup(a.name, a.position, b.name, b.position)
+    }
+}
 
 /** Axis endpoints reference subject IDs so position updates belong to the scene alone. */
 @Serializable

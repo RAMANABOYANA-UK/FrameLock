@@ -51,7 +51,7 @@ internal fun TakeReview.tone() = when {
 }
 
 @Composable
-internal fun Review(take: Take, latest: Boolean, busy: Boolean, onBack: () -> Unit,
+internal fun Review(take: Take, archived: Boolean = false, latest: Boolean, busy: Boolean, onBack: () -> Unit,
                     onLive: () -> Unit, onKeep: () -> Unit, onRetake: (corrected: Boolean) -> Unit) {
     val review = take.review
     val crossed = review.crossingEvents.isNotEmpty() && !review.intentionalCross
@@ -59,13 +59,15 @@ internal fun Review(take: Take, latest: Boolean, busy: Boolean, onBack: () -> Un
         Summary(review)
         if (take.rehearsal && !crossed && review.lineCheck.passed) {
             Body("The camera stayed on one side. The actors will keep their places on screen when you cut between shots.", Paper)
-            Action("Use my camera", Glyph.Camera, enabled = !busy, onClick = onLive)
+            Action("Practise with AR", Glyph.Camera, enabled = !busy, onClick = onLive)
         }
         if (crossed) {
             Body(if (take.rehearsal) "The camera crossed the line between the actors. They would appear to swap seats. Watch how turning back fixes it."
                 else "Return to the original side of the actors to preserve their screen direction.")
         }
-        if (take.rehearsal && crossed) {
+        if (archived) {
+            Body("Saved practice · Camera path only")
+        } else if (take.rehearsal && crossed) {
             Action("Watch the fix", Glyph.Play, enabled = !busy) { onRetake(true) }
         } else {
             Action(if (review.recommendRetake) "Set up retake" else "Back to shots", primary = !take.rehearsal || !review.lineCheck.passed,

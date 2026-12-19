@@ -3,6 +3,9 @@ package com.framelock.app.ar
 import android.opengl.GLES11Ext.GL_TEXTURE_EXTERNAL_OES
 import android.opengl.GLES20.*
 import android.opengl.GLSurfaceView
+import com.framelock.app.ar.gl.FloorRenderer
+import com.framelock.app.ar.gl.FloorScene
+import com.google.ar.core.TrackingState
 import com.google.ar.core.Coordinates2d
 import com.google.ar.core.Frame
 import java.nio.ByteBuffer
@@ -14,8 +17,10 @@ internal class PreviewRenderer(
     private val session: ArSession,
     private val rotation: () -> Int,
     private val onFrame: (Frame) -> Unit,
-    private val onError: (Exception) -> Unit
+    private val onError: (Exception) -> Unit,
+    private val floorScene: () -> FloorScene? = { null }
 ) : GLSurfaceView.Renderer {
+    private val floor = FloorRenderer()
     private fun buffer() = ByteBuffer.allocateDirect(8 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
     private val quad = buffer().apply {
         put(floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f))
@@ -71,6 +76,7 @@ internal class PreviewRenderer(
             glLinkProgram(program)
             glGetProgramiv(program, GL_LINK_STATUS, names, 0)
             check(names[0] != 0) { glGetProgramInfoLog(program) }
+            floor.create(::shader)
         } catch (e: Exception) {
             failed = true
             onError(e)
@@ -101,6 +107,10 @@ internal class PreviewRenderer(
             glEnableVertexAttribArray(0)
             glEnableVertexAttribArray(1)
             glDrawArrays(GL_TRIANGLE_STRIP, 0, 4)
+            val camera = frame.camera
+            if (camera.trackingState == TrackingState.TRACKING) {
+                floorScene()?.let { floor.draw(camera, it.anchors, it.target, it.legal) }
+            }
         } catch (e: Exception) {
             failed = true
             onError(e)

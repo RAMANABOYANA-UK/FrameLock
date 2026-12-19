@@ -116,7 +116,7 @@ internal fun Takes(state: FinderState, demo: Boolean, onBack: () -> Unit, open: 
                     Symbol(Glyph.Next, 16.dp)
                 }
             }
-            Body("Scores are out of 100. Reviews stay in this session only.")
+            Body(if (demo) "Demo scores stay in this session." else "Find saved reviews in AR history on the home screen.")
         }
     }
 }
@@ -196,12 +196,12 @@ internal fun Tools(state: FinderState, demo: Boolean, grid: Boolean, haptics: Bo
             }
             Label("Actor marks")
             Body("Aim at the floor and tap each actor’s position, at least 30 cm apart. Stand more than 25 cm from the line to lock your side.")
-            val ready = state.ready && state.actors.b != null
+            val ready = state.ready && state.actors.b != null && !state.actors.refining
             Action("Lock this shot here", Glyph.Lock, enabled = ready) { onLock(false) }
             Action("Lock all from master", Glyph.Lock, primary = false, enabled = ready) { onLock(true) }
             Action("Reset live session", Glyph.Retry, primary = false, onClick = onReset)
         }
-        Body("FrameLock tracks camera movement. No video or audio is saved. Reviews are kept in memory for this session.")
+        Body("FrameLock tracks camera movement. No video or audio is saved. AR reviews are saved on this phone.")
     }
 }
 

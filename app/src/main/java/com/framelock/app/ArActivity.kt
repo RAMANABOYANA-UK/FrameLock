@@ -1,369 +1,733 @@
 package com.framelock.app
 
 import android.Manifest
+
 import android.content.Intent
+import com.framelock.app.capture.CaptureActivity
+import com.framelock.app.capture.CaptureQueue
+import com.framelock.app.memory.RecreatePanel
+import com.framelock.app.memory.copyReference
+import com.framelock.core.model.FrameContext
 import android.content.pm.PackageManager
-import com.framelock.core.model.FrameVisionObservation
-import kotlinx.coroutines.isActive
-import android.os.Handler
-import android.os.Looper
-import android.os.SystemClock
-import android.net.Uri
-import android.opengl.GLSurfaceView
-import android.os.Bundle
+import android.graphics.drawable.GradientDrawable
 import android.os.VibrationEffect
 import android.os.Vibrator
-import android.provider.Settings
+import android.opengl.GLSurfaceView
+import android.os.Bundle
+import android.os.SystemClock
 import android.util.Log
+import android.view.Gravity
+import android.view.MotionEvent
+import android.widget.Button
 import android.view.View
-import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.ComposeView
-import androidx.core.view.WindowCompat
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
-import androidx.lifecycle.Lifecycle
+import com.framelock.app.ShootingSession.session
+import com.framelock.app.ShootingSession.actors
+import com.framelock.app.ShootingSession.coordinator
+import com.framelock.app.ShootingSession.testActors
+import com.framelock.app.ar.ActorPositions
 import androidx.lifecycle.lifecycleScope
-import com.framelock.app.ar.ActorPlacement
 import com.framelock.app.ar.ArCorePoseSource
-import com.framelock.app.ar.ArSession
-import com.framelock.app.ar.PreviewRenderer
+import com.framelock.app.ar.GyroRecorder
+import com.framelock.app.ar.PoseSource
 import com.framelock.app.ar.ReplayPoseSource
 import com.framelock.app.ar.parsePoseCsv
-import com.framelock.app.ui.Studio
-import com.framelock.app.ui.cameraFrost
-import com.framelock.app.ui.samplePreview
-import com.framelock.app.vision.MediaPipeEyelineAnalyzer
-import com.framelock.core.model.SubjectFocus
+import com.framelock.core.continuity.LockResult
+import com.framelock.core.continuity.MeasuredDistance
 import com.framelock.core.model.CameraPose
-import com.framelock.core.model.ScenePlan
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
-import com.google.ar.core.exceptions.UnavailableDeviceNotCompatibleException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.launch
-
-internal enum class CameraStatus { STARTING, READY, DENIED, INSTALLING, UNAVAILABLE, ERROR }
+import com.framelock.core.model.TrackingState
+import com.framelock.app.ar.PreviewRenderer
+import com.framelock.app.ar.ArCoreAnalysisSource
+import com.framelock.app.vision.VisualAnalysisRuntime
+import com.google.ar.core.LightEstimate
+import com.framelock.app.ar.gl.FloorScene
+import com.framelock.core.model.GuidanceLevel
+import com.framelock.core.model.ShotType
+import com.framelock.core.model.TakeReview
+import com.framelock.core.model.RuleVerdict
+import com.framelock.app.ShootingSession.mode
+import java.util.Locale
+import androidx.compose.runtime.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.framelock.app.ui.*
+import androidx.compose.ui.platform.ComposeView
 
 class ArActivity : ComponentActivity() {
-    private val ar = ArSession()
-    private val stream = ArCorePoseSource()
-    private val live = ShotSession(rehearsal = false)
-    private val demo = ShotSession(rehearsal = true)
-    private val actors = ActorPlacement { /* Published on the next pose on the main thread. */ }
-    private var session by mutableStateOf(demo)
-    private var status by mutableStateOf(CameraStatus.STARTING)
-    private var hint by mutableStateOf<String?>(null)
-    private lateinit var walk: List<CameraPose>
+    private val benchmark = com.framelock.app.vision.BenchmarkPanel(this)
+    private val live = ArCorePoseSource()
+    private val analysisSource = ArCoreAnalysisSource(VisualAnalysisRuntime.pipeline)
+    private val gyro by lazy { GyroRecorder(this) { coordinator.onMotionSample(it) } }
+    private var active: PoseSource? = null
+    private val sourceKind get() = takeSource(cameraReady && active === live, active is ReplayPoseSource, testActors)
+    private var sourceGeneration = 0L
+    @Volatile private var arFrames = 0L
+    private var replayLabel by mutableStateOf("Replay")
+    private var library = emptyMap<String, ShotType>()
+    private lateinit var shotPanel: ShotPanelView
+    private val liveChecks = LiveShotPanel()
+    private val practiceProgress = PracticeProgress()
+    private var practiceComplete = false
+    private var nextPracticeCheck = 0L
+    private var buttons by mutableStateOf(TakeButtons(false, false, false, false))
+    private var startEnabled by mutableStateOf(false)
+    private var masterEnabled by mutableStateOf(false)
+    private var replayEnabled by mutableStateOf(false)
+    private var setupOpen by mutableStateOf(false)
+    private var hint by mutableStateOf("")
+    private var timer by mutableStateOf("")
+    private val tick = object : Runnable {
+        override fun run() {
+            if (!recording) return
+            val elapsed = SystemClock.elapsedRealtime() - ShootingSession.startedAt
+            if (BuildConfig.DEBUG && elapsed >= 1000) logTake("recording")
+            timer = "● REC   ${timerText(elapsed)}   ·   Motion data only"
+            content.postDelayed(this, 1000 - elapsed % 1000)
+        }
+    }
+    private val capabilities = ArCapabilities()
+    private var reviewDialog: androidx.activity.ComponentDialog? = null
+    private val recording get() = coordinator.recordingShotNumber.value != null
+    private var actorText by mutableStateOf("Starting AR…")
+    private var displayedActors: ActorPositions? = null
+    private var nextActorDisplayMs = 0L
+    private var nextLightMs = 0L
     private lateinit var content: FrameLayout
-    private var replay: ReplayPoseSource? = null
-    private var checkFaces by mutableStateOf(false)
-    private var sampling: Job? = null
-    private val samples = mutableListOf<FrameVisionObservation>()
-    private var faceTip by mutableStateOf<String?>(null)
-    private var surface: GLSurfaceView? = null
+    private var status by mutableStateOf("Starting AR…")
+    private var preview: GLSurfaceView? = null
+    private var requested = false
     private var running = false
-    private var permissionRequested = false
-    private val timeout = Runnable { live.loseTracking() }
-    private val clearHint = Runnable { hint = null }
+    private var nextDisplayMs = 0L
+    private var warningLabel by mutableStateOf("Starting AR…")
+    private lateinit var memory: RecreatePanel
+    @Volatile private var recreate = false
+    private lateinit var guideControls: ComposeView
+    private lateinit var guideHeader: ComposeView
+    private var foreground = false
+    private val waitForCapture = Runnable { startCamera() }
+    private lateinit var miniMap: MiniMapView
+    private val border = GradientDrawable().apply { setColor(android.graphics.Color.TRANSPARENT) }
+    private var warning by mutableStateOf<LineWarning?>(null)
+    private var crossing = CrossingFeedback()
+    private var haptics by mutableStateOf(true)
+    private var currentPose: CameraPose? = null
+    private var currentDepth: MeasuredDistance? = null
+    private var cameraReady = false
+    private val poseTimeout = Runnable {
+        currentPose = null
+        shotPanel.showLight(AmbientLight.UNAVAILABLE)
+        status = "Waiting for camera pose…"
+        updateWarning()
+    }
 
-    private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (!granted) status = CameraStatus.DENIED
-        else if (lifecycle.currentState == Lifecycle.State.RESUMED && session === live) startCamera()
+    private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        if (!it) status = "Camera permission denied. Enable Camera in app settings, then return."
+        else if (lifecycle.currentState == androidx.lifecycle.Lifecycle.State.RESUMED) startCamera()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        haptics = getSharedPreferences("creative", 0).getBoolean("haptics", true)
+        try {
+            val entries = AssetShotLibrary.load(assets)
+            library = entries.associateBy { it.id }
+            val count = entries.size
+            Log.i("FrameLock", "Shot library entries: $count")
+            check(count == 71) { "Expected 71 entries, found $count" }
+        } catch (e: Exception) {
+            Toast.makeText(this@ArActivity, "Shot library error: ${e.message ?: e.javaClass.simpleName}", Toast.LENGTH_LONG).show()
+        }
+        if (savedInstanceState == null && intent.hasExtra("practiceShot") && !recording && library.isNotEmpty()) {
+            ShootingSession.reset(library, SubjectMode.SINGLE)
+            val index = coordinator.scenePlan.value.shots.indexOfFirst { it.shotTypeId == intent.getStringExtra("practiceShot") }
+            if (index >= 0) coordinator.selectShot(index)
+        }
         content = FrameLayout(this)
-        setContentView(content)
-        walk = assets.open("table_walk.csv").bufferedReader().use(::parsePoseCsv)
-        val marks = ActorPlacement {}.apply { placeTestActors() }
-        demo.place(marks.positions)
-        demo.onPose(walk.first())
-        demo.lock(all = true)
-        getPreferences(MODE_PRIVATE).getString("plan", null)?.let { stored ->
-            runCatching { restorePlan(Json.decodeFromString<ScenePlan>(stored)) }
-                .onFailure { Log.w(TAG, "Invalid saved plan", it) }
+        ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            insets
         }
-        content.addView(ComposeView(this).apply {
+        content.foreground = border
+        miniMap = MiniMapView(this)
+        shotPanel = ShotPanelView(content)
+        guideHeader = ComposeView(this).apply {
             setContent {
-                Studio(
-                    session = session,
-                    camera = status,
-                    frost = if (session === live && status == CameraStatus.READY) {
-                        surface?.let { cameraFrost(it) }
-                    } else null,
-                    hint = hint,
-                    onMode = ::changeMode,
-                    checkFaces = checkFaces, faceTip = faceTip,
-                    onCheckFaces = { checkFaces = it },
-                    onPlan = { plan ->
-                        getPreferences(MODE_PRIVATE).edit().putString("plan", Json.encodeToString(plan)).apply()
-                        restorePlan(plan)
-                    },
-                    onRetry = ::retryCamera,
-                    onPlace = { x, y -> if (running) actors.tap(x, y) },
-                    onReset = {
-                        actors.reset()
-                        live.reset()
-                    },
-                    onTake = ::toggleTake,
-                    onHint = ::showHint,
-                    onCross = ::vibrate
-                )
-            }
-        })
-    }
-
-    private fun restorePlan(plan: ScenePlan) {
-        actors.reset()
-        demo.openPlan(plan)
-        live.openPlan(plan)
-    }
-
-    override fun onWindowFocusChanged(hasFocus: Boolean) {
-        super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) {
-            WindowCompat.getInsetsController(window, window.decorView).apply {
-                systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                hide(WindowInsetsCompat.Type.systemBars())
-            }
-        }
-    }
-
-    private fun vibrate() {
-        getSystemService(Vibrator::class.java)?.vibrate(
-            VibrationEffect.createOneShot(150L, VibrationEffect.DEFAULT_AMPLITUDE)
-        )
-    }
-
-    private fun showHint(message: String) {
-        hint = message
-        content.removeCallbacks(clearHint)
-        content.postDelayed(clearHint, 3300L)
-    }
-
-    private fun changeMode(rehearsal: Boolean) {
-        if (session.rehearsal == rehearsal || !session.state.value.idle) return
-        hint = null
-        if (rehearsal) {
-            stopCamera()
-            session = demo
-        } else {
-            session = live
-            checkCamera()
-        }
-    }
-
-    private fun toggleTake(safeRoute: Boolean) {
-        val target = session
-        if (target.state.value.recording) {
-            finishTake(target)
-            return
-        }
-        val path = when {
-            target === live -> null
-            safeRoute -> safeReturnPath(walk)
-            else -> walk
-        }
-        val duration = path?.let { it.last().timestampMs - it.first().timestampMs } ?: 0L
-        if (!target.start(duration)) {
-            showHint("Lock the shot with tracking active first.")
-            return
-        }
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        if (target === live && checkFaces && live.state.value.shot.subject != SubjectFocus.BOTH) {
-            surface?.let(::collectFrames)
-        }
-        if (path != null) {
-            replay = ReplayPoseSource(lifecycleScope, path) { finishTake(demo) }.also {
-                it.start(demo::onPose)
-            }
-        }
-    }
-
-    private fun collectFrames(view: GLSurfaceView) {
-        val start = SystemClock.elapsedRealtime()
-        val handler = Handler(Looper.getMainLooper())
-        val shot = live.state.value.shot
-        faceTip = "Looking for one face…"
-        sampling = lifecycleScope.launch {
-            try {
-                withContext(Dispatchers.Default) {
-                    val analyzer = MediaPipeEyelineAnalyzer(applicationContext)
-                    val detector = analyzer.createLandmarker()
-                    try {
-                        while (isActive) {
-                            val observation = withContext(Dispatchers.Main.immediate) capture@{
-                                val surface = view.holder.surface
-                                val scale = maxOf(view.width, view.height, 640) / 640f
-                                val w = (view.width / scale).toInt()
-                                val h = (view.height / scale).toInt()
-                                if (!surface.isValid || w < 1 || h < 1 || !live.state.value.ready) {
-                                    faceTip = "Waiting for tracking"
-                                    return@capture null
-                                }
-                                withContext(Dispatchers.Default) {
-                                    val frame = samplePreview(surface, w, h, handler)
-                                    frame?.let {
-                                        try {
-                                            analyzer.observe(detector, SystemClock.elapsedRealtime() - start, it)
-                                        } finally {
-                                            it.recycle()
-                                        }
-                                    }
-                                }
+                Column(Modifier.fillMaxWidth().glass(22.dp, true).padding(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (!buttons.stop) RoundAction(Glyph.Back, "Back") { finish() }
+                        Box(Modifier.weight(1f)) { Label(warningLabel, androidx.compose.ui.graphics.Color(warning?.color ?: LineWarning.GREY.color)) }
+                        if (!buttons.stop) {
+                            RoundAction(Glyph.Mark, "Recreate") {
+                                if (cameraReady) enterRecreate() else Toast.makeText(this@ArActivity, "Open Frame Memory from Create for visual matching.", Toast.LENGTH_SHORT).show()
                             }
-                            withContext(Dispatchers.Main.immediate) {
-                                if (observation != null) {
-                                    if (samples.size == 8) samples.removeAt(0)
-                                    samples.add(observation)
-                                    faceTip = framingTip(shot.shotSize, observation)
-                                } else faceTip = "Waiting for camera"
-                            }
-                            delay(500)
+                            RoundAction(Glyph.Camera, "Photo or video") { val shot = coordinator.currentShot()
+                                val entry = library[shot.shotTypeId]
+                                val locked = coordinator.lockedSpotForShot(shot.shotNumber) != null
+                                val cue = (entry?.name ?: shot.title) + if (locked) " · Starting position locked" else " · Position not locked"
+                                startActivity(Intent(this@ArActivity, CaptureActivity::class.java)
+                                    .putExtra("framingCue", cue + "\n" + (entry?.let { recipe(it).prepare } ?: ""))) }
                         }
-                    } finally {
-                        detector.close()
+                    }
+                    if (experience() == Experience.PRO) Row {
+                        Box(Modifier.weight(1f)) { Body(status) }
+                        AndroidView({ miniMap }, Modifier.size(115.dp).glass(18.dp))
+                    } else if (status.startsWith("AR unavailable") || status.contains("denied")) Body(status)
+                }
+            }
+        }
+        content.addView(guideHeader, FrameLayout.LayoutParams(-1, -2))
+        setContentView(content)
+        addActorControls()
+        memory = RecreatePanel(this, ::exitRecreate)
+        content.addView(memory.ghost, FrameLayout.LayoutParams(-1,-1))
+        content.addView(memory.panel, FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM))
+        bindShot()
+        if (testActors && !recording) stageReplay()
+        updateWarning()
+    }
+
+    private fun bindShot() {
+        crossing = CrossingFeedback()
+        val shot = coordinator.currentShot()
+        shotPanel.bind(shotPanelModel(shot, library[shot.shotTypeId]))
+        liveChecks.clear()
+        updateWarning()
+        currentPose?.let(::evaluatePose)
+    }
+
+    private fun evaluatePose(pose: CameraPose) {
+        val shot = coordinator.currentShot()
+        if (library[shot.shotTypeId]?.guidanceLevel == GuidanceLevel.LIVE) {
+            val lock = coordinator.lockedSpotForShot(shot.shotNumber)
+            val results = liveChecks.evaluateScene(shot, coordinator.sceneSetup.value, lock, pose,
+                coordinator.recentMotionSamples(), currentDepth)
+            if (lock == null || pose.trackingState != TrackingState.TRACKING) shotPanel.clearChecks()
+            else shotPanel.submit(results.map { row ->
+                if (row.ruleId == "line" && row.verdict == RuleVerdict.FAIL && warning == LineWarning.AMBER)
+                    row.copy(verdict = RuleVerdict.UNVERIFIED, reason = "Checking for a crossing beyond 2 cm for 150 ms.")
+                else row
+            })
+        }
+    }
+
+    private fun showTimer() {
+        content.removeCallbacks(tick)
+
+        tick.run()
+    }
+
+    private fun logTake(event: String, snapshot: Int? = null) {
+        if (!BuildConfig.DEBUG) return
+        val counts = if (snapshot == null) coordinator.recordingCounts() else coordinator.snapshotCounts(snapshot)
+        Log.i("FrameLock", "$event elapsedMs=${SystemClock.elapsedRealtime() - ShootingSession.startedAt} " +
+            "shot=${snapshot ?: coordinator.recordingShotNumber.value} poses=${counts?.poses} " +
+            "tracked=${counts?.tracked} gyro=${counts?.gyro} source=$sourceKind " +
+            "gyroStatus=${gyro.registration} gyroEvents=${gyro.events} arFrames=$arFrames")
+    }
+
+    private fun startTake() {
+        if (!startEnabled || recording) return
+        when (sourceKind) {
+            TakeSource.STAGED -> chooseReplay(record = true)
+            TakeSource.LIVE, TakeSource.REPLAY -> beginTake()
+            TakeSource.NONE -> return
+        }
+    }
+
+    private fun beginTake() {
+        if (recording) return
+        ShootingSession.startedAt = SystemClock.elapsedRealtime()
+        val started = coordinator.startTakeRecording()
+        if (!started) {
+            logTake("startTakeRecording rejected")
+            Toast.makeText(this@ArActivity, "Cannot start. Check actors and lock the shot.", Toast.LENGTH_SHORT).show()
+            updateWarning()
+            return
+        }
+        gyro.setActive(needsGyro(sourceKind, recording = true, liveShot = false), retry = true)
+        logTake("startTakeRecording")
+        ShootingSession.timeline = TakeTimeline()
+        practiceProgress.reset()
+        practiceComplete = false
+        nextPracticeCheck = 0L
+        setupOpen = false
+        showTimer()
+        updateWarning()
+    }
+
+    private fun stopTake(reason: String) {
+        if (!recording) return
+        logTake("stopTakeAndAnalyze reason=$reason")
+        if (active is ReplayPoseSource) {
+            replayLabel = "Replay"
+            switchSource(null)
+        }
+        val review = coordinator.stopTakeAndAnalyze(emptyList())
+        content.removeCallbacks(tick)
+        timer = ""
+        updateWarning()
+        if (review != null) {
+            logTake("stopTakeAndAnalyze snapshot", review.shotNumber)
+            showReview(review)
+        }
+    }
+
+    private fun showReview(review: TakeReview) {
+        ShootingSession.review = review
+        gyro.setActive(false)
+        coordinator.clearLiveMotion()
+        reviewDialog = reviewDialog(review, retake = {
+            ShootingSession.review = null
+            updateWarning()
+            if (testActors) stageReplay()
+        }, keep = {
+            coordinator.keepLatestTakeAsIntentional(review.shotNumber)?.also { ShootingSession.review = it }
+        }).also { it.show() }
+    }
+
+    private fun updateWarning() {
+        val tracking = currentPose?.trackingState
+        val locked = coordinator.lockedSpotForShot(coordinator.currentShot().shotNumber) != null
+        val replay = active is ReplayPoseSource
+        val buttons = takeButtons(coordinator.activeShotIndex.value, coordinator.scenePlan.value.shots.size,
+            locked, tracking, recording, replay)
+        val message = if (experience() == Experience.PRO) takeHint(locked, tracking, recording, replay) else when {
+            tracking != TrackingState.TRACKING -> "Point at a well-lit area and move slowly."
+            recording && practiceComplete -> "Movement complete. Stop when ready."
+            recording -> library[coordinator.currentShot().shotTypeId]?.let(::recipe)?.movement.orEmpty()
+            !locked -> "Mark your subject, then confirm the starting position."
+            else -> "Ready to practice. Tap Start."
+        }
+        if (hint != message) speak(message)
+        hint = message
+        this.buttons = buttons
+        startEnabled = buttons.start && sourceKind != TakeSource.NONE && currentPose != null
+        replayEnabled = active is ReplayPoseSource || (testActors && !recording)
+        masterEnabled = !recording && tracking == TrackingState.TRACKING && mode.ready(coordinator.sceneSetup.value)
+        if (!locked || tracking != TrackingState.TRACKING) shotPanel.clearChecks()
+        val entry = library[coordinator.currentShot().shotTypeId]
+        gyro.setActive(ShootingSession.review == null &&
+            needsGyro(sourceKind, recording, entry?.guidanceLevel == GuidanceLevel.LIVE))
+        val evaluation = coordinator.liveEvaluation.value.takeIf { entry?.guidanceLevel == GuidanceLevel.LIVE && locked }
+        val next = crossing.update(lineWarning(evaluation?.state, tracking),
+            currentPose?.timestampMs, evaluation?.signedDistanceMeters)
+        miniMap.update(actors.positions, currentPose, evaluation?.legalSide, next, mode == SubjectMode.SINGLE)
+        val label = if (experience() == Experience.PRO) { if (mode == SubjectMode.SINGLE) "Single subject · No action line" else next.label } else if (tracking != TrackingState.TRACKING) "Finding the scene" else if (mode == SubjectMode.SINGLE) "Practice your shot" else when(next) { LineWarning.RED -> "Return to the original side"; LineWarning.AMBER -> "Stay on this side"; LineWarning.GREEN -> "Good shooting side"; else -> "Choose a starting position" }
+        if (warningLabel != label) warningLabel = label
+        if (warning == next) return
+        warning = next
+        border.setStroke((6 * resources.displayMetrics.density).toInt(), next.color)
+
+        if (haptics && crossing.vibrate) {
+            getSystemService(Vibrator::class.java)?.vibrate(
+                VibrationEffect.createOneShot(65L, VibrationEffect.DEFAULT_AMPLITUDE)
+            )
+        }
+    }
+
+    private fun resetSetup(next: SubjectMode) {
+        replayLabel = "Replay"
+        ShootingSession.reset(library, next)
+        switchSource(if (cameraReady) live else null)
+        bindShot()
+        status = "Waiting for camera pose…"
+        displayedActors = null
+        displayActors()
+    }
+
+    private fun addActorControls() {
+        setupOpen = coordinator.lockedSpots.value.isEmpty()
+        guideControls = ComposeView(this).apply {
+            setContent {
+                Column(Modifier.fillMaxWidth().glass(22.dp, true).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    shotPanel.Content(buttons) { delta ->
+                        if (coordinator.selectShot(coordinator.activeShotIndex.value + delta)) bindShot()
+                    }
+                    if (setupOpen) Setup()
+                    Body(timer.ifEmpty { hint }, if (buttons.stop) Coral else Paper)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (buttons.reset) RoundAction(Glyph.Settings, "Setup", setupOpen) { setupOpen = !setupOpen }
+                        if (BuildConfig.DEBUG && experience() == Experience.PRO && replayEnabled) {
+                            Box(Modifier.weight(1f)) {
+                                Action(replayLabel, primary = false) {
+                                    if (active is ReplayPoseSource) finishReplay("Replay stopped") else chooseReplay()
+                                }
+                            }
+                        }
+                        Box(Modifier.weight(1f)) {
+                            if (buttons.stop) Action("Stop take", Glyph.Stop) { if (recording) stopTake("button") }
+                            else Action("Start take", Glyph.Play, enabled = startEnabled, onClick = ::startTake)
+                        }
                     }
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                if (e !is Exception && e !is LinkageError) throw e
-                if (isActive) faceTip = "Face check unavailable"
+            }
+        }
+        content.addView(guideControls, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+        displayActors()
+    }
+
+    @Composable
+    private fun Setup() {
+        var selectedMode by remember { mutableStateOf(mode) }
+        var confirm by remember { mutableStateOf<SubjectMode?>(null) }
+        var resetCount by remember { mutableIntStateOf(0) }
+        fun change(choice: SubjectMode) {
+            resetSetup(choice)
+            selectedMode = choice
+            resetCount++
+            confirm = null
+        }
+        Column(Modifier.heightIn(max = 208.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SubjectMode.values().forEach { choice ->
+                    Box(Modifier.weight(1f)) {
+                        Action(choice.title, primary = choice == selectedMode, enabled = choice == SubjectMode.DIALOGUE || library.isNotEmpty()) {
+                            if (choice != mode && !recording) {
+                                if (actors.positions.a == null && coordinator.reviewsByShot.value.isEmpty()) change(choice) else confirm = choice
+                            }
+                        }
+                    }
+                }
+            }
+            Body(actorText, Paper)
+            Action(if (experience() != Experience.PRO) "Confirm starting position" else if (selectedMode == SubjectMode.SINGLE) "Lock camera position" else "Lock from master",
+                Glyph.Lock, enabled = masterEnabled) {
+                when (coordinator.lockAllFromMaster()) {
+                    is LockResult.Locked, is LockResult.LockedWithoutAxis -> {
+                        setupOpen = false
+                        currentPose?.let(::evaluatePose)
+                        updateWarning()
+                    }
+                    LockResult.TooCloseToLine -> Toast.makeText(this@ArActivity, "Move more than 25 cm from the line.", Toast.LENGTH_SHORT).show()
+                    else -> Toast.makeText(this@ArActivity, "Check actors and tracking.", Toast.LENGTH_SHORT).show()
+                }
+            }
+            key(resetCount) {
+                listOf("A", "B").take(if (selectedMode == SubjectMode.SINGLE) 1 else 2).forEach { actor ->
+                    var standing by remember { mutableStateOf(if (actor == "A") ShootingSession.standingA else ShootingSession.standingB) }
+                    Action("$actor · " + if (standing) "Standing" else "Sitting", primary = false) {
+                        standing = !standing
+                        if (actor == "A") ShootingSession.standingA = standing else ShootingSession.standingB = standing
+                    }
+                }
+            }
+            Action(if (haptics) "Crossing vibration on" else "Crossing vibration off", primary = false) {
+                haptics = !haptics
+                getSharedPreferences("creative", 0).edit().putBoolean("haptics", haptics).apply()
+            }
+            Action("Reset marks", Glyph.Retry, false) { confirm = mode }
+            if (experience() == Experience.PRO) {
+                if (BuildConfig.DEBUG) {
+                    Action(if (selectedMode == SubjectMode.SINGLE) "Test subject" else "Test actors", primary = false) {
+                        testActors = true
+                        replayLabel = "Replay"
+                        switchSource(null)
+                        actors.placeTestActors()
+                        displayActors()
+                        stageReplay()
+                    }
+                    var report by remember { mutableStateOf(false) }
+                    Action("ARCore capabilities", primary = false) { report = !report }
+                    if (report) Body(capabilities.summary())
+                }
+                Action("Eyeline benchmark", primary = false) { if (!recording) benchmark.show() }
+            }
+        }
+        confirm?.let { choice ->
+            androidx.compose.ui.window.Dialog({ confirm = null }) {
+                Pane(choice.title) {
+                    Body("Clear the current marks, locks and in-memory take reviews?")
+                    Action("Continue") { change(choice) }
+                    Action("Cancel", primary = false) { confirm = null }
+                }
+            }
+        }
+    }
+    private fun displayActors() {
+        val positions = actors.positions
+        if (positions == displayedActors) return
+        displayedActors = positions
+        updateWarning()
+        actorText = if (experience() == Experience.PRO) mode.placement(positions) else when {
+            positions.a == null -> "Tap the floor where your first subject will stand."
+            mode == SubjectMode.DIALOGUE && positions.b == null -> "Tap where the second person will stand."
+            else -> "Subjects placed. Confirm your starting position."
+        }
+    }
+
+    private fun switchSource(source: PoseSource?, recordReplay: Boolean = false) {
+        val generation = ++sourceGeneration
+        var startWithFirstReplayPose = recordReplay
+        active?.stop()
+        shotPanel.showLight(AmbientLight.UNAVAILABLE)
+        gyro.setActive(false)
+        coordinator.clearLiveMotion()
+        content.removeCallbacks(poseTimeout)
+        active = source
+        if (BuildConfig.DEBUG && recording) logTake("source changed")
+        currentPose = null
+        currentDepth = null
+        liveChecks.clear()
+        updateWarning()
+        nextDisplayMs = 0L
+        source?.start { pose ->
+            val depth = if (source === live) live.depth else null
+            val receivedNs = SystemClock.elapsedRealtimeNanos()
+            runOnUiThread {
+                if (active === source && generation == sourceGeneration) {
+                    if (source is ReplayPoseSource && startWithFirstReplayPose) {
+                        startWithFirstReplayPose = false
+                        beginTake()
+                    }
+                    if (source === live) gyro.align(pose.timestampMs, receivedNs)
+                    acceptPose(pose, if (source === live) "" else "Replay · ", depth)
+                }
             }
         }
     }
 
-    private fun finishTake(target: ShotSession) {
-        sampling?.cancel()
-        sampling = null
-        faceTip = null
-        val observations = samples.toList()
-        samples.clear()
-        replay?.stop()
-        replay = null
-        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        lifecycleScope.launch {
-            val saved = target.finish { observations }
-            if (!saved) showHint("Couldn’t review this take. Try again.")
-            if (target === demo) demo.onPose(walk.first())
+    private fun acceptPose(pose: CameraPose, prefix: String, depth: MeasuredDistance? = null) {
+        currentPose = pose
+        if (recording) {
+            practiceProgress.sample(pose)
+            if (!practiceComplete && pose.timestampMs >= nextPracticeCheck) {
+                nextPracticeCheck = pose.timestampMs + 500
+                practiceComplete = practiceProgress.complete(coordinator.currentShot(), coordinator.sceneSetup.value)
+            }
+        }
+        currentDepth = depth
+        coordinator.onCameraPose(pose, depth)
+        updateWarning()
+        if (recording) ShootingSession.timeline.sample(pose, warning)
+        evaluatePose(pose)
+        if (active === live) {
+            content.removeCallbacks(poseTimeout)
+            content.postDelayed(poseTimeout, 1000L)
+        }
+        val now = SystemClock.elapsedRealtime()
+        if (now >= nextDisplayMs) {
+            nextDisplayMs = now + 100
+            status = String.format(
+                Locale.US, "%s%s\nx %.3f m\nz %.3f m\nyaw %+.3f rad",
+                prefix, pose.trackingState, pose.x, pose.z, pose.yawRad
+            )
+        }
+    }
+
+    private fun stageReplay() {
+        val first = assets.open("table_walk_good.csv").bufferedReader().use(::parsePoseCsv).first()
+        acceptPose(first, "Replay ready · ")
+    }
+
+    private fun chooseReplay(record: Boolean = false) {
+        studioDialog("Replay poses") { dismiss ->
+            Action("Good walk") { dismiss(); startReplay("table_walk_good.csv", record) }
+            Action("Crossing walk", primary = false) { dismiss(); startReplay("table_walk_cross.csv", record) }
+            Action("Cancel", primary = false, onClick = dismiss)
+        }
+    }
+    private fun startReplay(file: String, record: Boolean) {
+        replayLabel = "Stop replay"
+        switchSource(ReplayPoseSource(
+            lifecycleScope,
+            openCsv = { assets.open(file).bufferedReader() },
+            onFinished = ::finishReplay
+        ), recordReplay = record)
+    }
+
+    private fun finishReplay(message: String) {
+        replayLabel = "Replay"
+        status = message
+        if (recording) stopTake("replay") else {
+            switchSource(if (cameraReady && !testActors) live else null)
+            if (testActors) stageReplay()
+        }
+    }
+
+    private var speech: android.speech.tts.TextToSpeech? = null
+    private var voiceReady = false
+
+    private fun speak(instruction: String) {
+        if (voiceReady && instruction.isNotBlank()) {
+            speech?.speak(instruction, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "practice")
+        }
+    }
+
+    private fun startVoice() {
+        if (!getSharedPreferences("creative", 0).getBoolean("voice", false)) return
+        speech = android.speech.tts.TextToSpeech(this) { code ->
+            val engine = speech ?: return@TextToSpeech
+            val local = if (code == android.speech.tts.TextToSpeech.SUCCESS)
+                engine.voices?.firstOrNull { !it.isNetworkConnectionRequired && it.locale.language == "en" } else null
+            voiceReady = local != null && engine.setVoice(local) == android.speech.tts.TextToSpeech.SUCCESS
+            if (voiceReady) speak(hint)
+            else Toast.makeText(this, "Offline English voice unavailable", Toast.LENGTH_SHORT).show()
         }
     }
 
     override fun onResume() {
         super.onResume()
-        if (session === live) checkCamera()
-    }
-
-    private fun checkCamera() {
-        when {
-            checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED -> startCamera()
-            !permissionRequested -> {
-                permissionRequested = true
-                permission.launch(Manifest.permission.CAMERA)
-            }
-            else -> status = CameraStatus.DENIED
-        }
-    }
-
-    private fun retryCamera() {
-        if (status == CameraStatus.DENIED && !shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)) {
-            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
-        } else {
-            permissionRequested = false
-            checkCamera()
+        foreground = true
+        startVoice()
+        VisualAnalysisRuntime.pipeline.start()
+        if (recording) showTimer()
+        if (reviewDialog?.isShowing != true) ShootingSession.review?.let(::showReview)
+        if (testActors && !recording && currentPose == null) stageReplay()
+        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            startCamera()
+        } else if (!requested) {
+            requested = true
+            permission.launch(Manifest.permission.CAMERA)
         }
     }
 
     private fun startCamera() {
-        if (running) return
-        status = CameraStatus.STARTING
+        if (running || isFinishing || isDestroyed || !foreground) return
+        if (CaptureQueue.busy) {
+            status = "Closing capture camera…"
+            content.removeCallbacks(waitForCapture)
+            content.postDelayed(waitForCapture, 100)
+            return
+        }
         try {
-            if (!ar.resume(this)) {
-                status = CameraStatus.INSTALLING
+            if (!session.resume(this, capabilities::refresh)) {
+                status = "Waiting for Google Play Services for AR…"
                 return
             }
             running = true
-            stream.start { pose ->
-                runOnUiThread {
-                    if (running) {
-                        live.place(actors.positions)
-                        live.onPose(pose)
-                        content.removeCallbacks(timeout)
-                        content.postDelayed(timeout, 1000)
+            cameraReady = true
+            if (active == null && !testActors) switchSource(live)
+            val view = preview
+            if (view != null) {
+                view.onResume()
+                return
+            }
+            val surface = GLSurfaceView(this)
+            surface.setOnTouchListener { _, event ->
+                if (!recreate && event.actionMasked == MotionEvent.ACTION_UP) actors.tap(event.x, event.y)
+                true
+            }
+            surface.setEGLContextClientVersion(2)
+            surface.setRenderer(PreviewRenderer(
+                session,
+                rotation = { surface.display?.rotation ?: 0 },
+                onFrame = { frame ->
+                    if (BuildConfig.DEBUG) arFrames++
+                    if (recreate) memory.trackingEpoch(session.frameMemorySessionId)
+                    if (active === live && !recreate) {
+                        session.activeSession?.let {
+                            analysisSource.onFrame(frame, it, surface.display?.rotation ?: 0,
+                                session.sensorOrientationDegrees)
+                        }
+                    }
+                    if (recreate) memory.offer {
+                        val shot = coordinator.currentShot()
+                        val scene = coordinator.scenePlan.value
+                        frame.copyReference(session.frameMemorySessionId, session.frameMemoryCameraId, surface.width, surface.height,
+                            FrameContext(scene.sceneId, shot.shotNumber, shot.shotTypeId, coordinator.sceneSetup.value,
+                                shot.legalSide.takeIf { coordinator.lockedSpotForShot(shot.shotNumber) != null },
+                                coordinator.reviewsForShot(shot.shotNumber).size.takeIf { it > 0 }).takeUnless { testActors })
+                    }
+                    val hint = actors.onFrame(frame)
+                    live.onFrame(frame, session.depthEnabled)
+                    val now = SystemClock.elapsedRealtime()
+                    if (now >= nextLightMs) {
+                        nextLightMs = now + 200
+                        val estimate = frame.lightEstimate
+                        val light = ambientLight(if (estimate.state == LightEstimate.State.VALID)
+                            estimate.pixelIntensity else null)
+                        runOnUiThread {
+                            if (active === live && !testActors) shotPanel.showLight(light)
+                        }
+                    }
+                    if (hint != null || now >= nextActorDisplayMs) {
+                        nextActorDisplayMs = now + 100
+                        runOnUiThread {
+                            displayActors()
+                            if (hint != null) Toast.makeText(this@ArActivity, hint, Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                },
+                onError = { runOnUiThread { showError(it) } },
+                floorScene = {
+                    actors.floorAnchors?.takeUnless { recreate }?.let { anchors ->
+                        val shot = coordinator.currentShot()
+                        val target = coordinator.lockedSpotForShot(shot.shotNumber)
+                        FloorScene(anchors, target, if (target != null) shot.legalSide else null)
                     }
                 }
-            }
-            val previous = surface
-            if (previous != null) {
-                previous.visibility = View.VISIBLE
-                previous.onResume()
-            } else {
-                val view = GLSurfaceView(this)
-                view.setEGLContextClientVersion(2)
-                view.setRenderer(PreviewRenderer(
-                    ar,
-                    rotation = { view.display?.rotation ?: 0 },
-                    onFrame = { frame ->
-                        actors.onFrame(frame)?.let { message -> runOnUiThread { if (running) showHint(message) } }
-                        stream.onFrame(frame)
-                    },
-                    onError = { error -> runOnUiThread { if (running) showError(error) } }
-                ))
-                surface = view
-                content.addView(view, 0)
-            }
-            status = CameraStatus.READY
+            ))
+            preview = surface
+            content.addView(surface, 0)
         } catch (e: Exception) {
             showError(e)
         }
     }
 
     private fun showError(error: Exception) {
-        Log.e(TAG, "AR camera failed", error)
-        if (live.state.value.recording) finishTake(live)
-        stopCamera()
-        status = if (error is UnavailableDeviceNotCompatibleException) CameraStatus.UNAVAILABLE
-            else CameraStatus.ERROR
-    }
-
-    private fun stopCamera() {
-        if (!running) return
-        running = false
-        stream.stop()
-        content.removeCallbacks(timeout)
-        live.loseTracking()
-        surface?.onPause()
-        surface?.visibility = View.INVISIBLE
-        ar.pause()
-        status = CameraStatus.STARTING
+        Log.e("ArActivity", "AR camera failed", error)
+        cameraReady = false
+        if (active === live) switchSource(null)
+        if (testActors || active is ReplayPoseSource) return
+        status = "AR unavailable (${error.javaClass.simpleName}). Use Photo / Video for clean capture."
     }
 
     override fun onPause() {
-        if (session.state.value.recording) finishTake(session)
-        stopCamera()
+        foreground = false
+        voiceReady = false
+        speech?.stop()
+        speech?.shutdown()
+        speech = null
+        VisualAnalysisRuntime.pipeline.stop()
+        if (recreate) exitRecreate()
+        content.removeCallbacks(waitForCapture)
+        if (recording) logTake("onPause retaining take")
+        content.removeCallbacks(tick)
+        cameraReady = false
+        gyro.setActive(false)
+        switchSource(null)
+        replayLabel = "Replay"
+        if (running) {
+            running = false
+            preview?.onPause()
+            session.pause()
+        }
         super.onPause()
     }
 
     override fun onDestroy() {
-        content.removeCallbacks(clearHint)
-        actors.reset()
-        ar.close()
+        memory.close()
+        content.removeCallbacks(tick)
+        reviewDialog?.dismiss()
+        // onPause releases the camera. Only explicit Reset discards process-owned marks.
+        content.removeCallbacks(poseTimeout)
         super.onDestroy()
     }
 
-    private companion object { const val TAG = "ArActivity" }
+    private fun enterRecreate() {
+        recreate = true
+        guideHeader.visibility = View.GONE
+        guideControls.visibility = View.GONE
+        content.foreground = null
+        memory.show()
+    }
+
+    private fun exitRecreate() {
+        recreate = false
+        memory.hide()
+        guideHeader.visibility = View.VISIBLE
+        guideControls.visibility = View.VISIBLE
+        content.foreground = border
+    }
 }

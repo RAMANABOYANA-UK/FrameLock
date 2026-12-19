@@ -18,8 +18,8 @@ internal fun ShotCoach(state: FinderState, demo: Boolean, faces: Boolean,
     Page("Shot coach", title(shot.title), back) {
         Label("01   /   Position", Lime)
         Body(when {
-            demo -> "In Live AR, slowly scan a well-lit floor. Tap at $a’s feet, then $b’s. Keep their marks at least 30 cm apart."
-            state.actors.b == null -> "Sweep the phone slowly over a textured floor. Tap at " +
+            demo -> "In AR guide, scan the floor. Aim the green circle by $a’s feet, then $b’s. Keep their marks at least 30 cm apart."
+            state.actors.b == null -> "Sweep the phone slowly over a textured floor. Aim the green circle at " +
                 (if (state.actors.a == null) "$a’s feet, then $b’s." else "$b’s feet, at least 30 cm from $a.")
             !state.hasLock -> "Stand more than 25 cm from the line between the actors. Lock your side before tracking."
             else -> "Keep both actors on their marks. Stay on the green side of the map and stop moving if tracking drops."

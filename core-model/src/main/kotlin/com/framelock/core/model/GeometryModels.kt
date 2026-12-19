@@ -2,6 +2,9 @@ package com.framelock.core.model
 
 import kotlinx.serialization.Serializable
 
+@Serializable
+data class MotionSample(val timestampMs: Long, val gyroMagnitudeRadS: Double)
+
 /**
  * 2D point on the AR ground plane using ARCore's (x, z) horizontal coordinates in meters.
  */

@@ -145,6 +145,15 @@ private fun DrawScope.photo(image: ImageBitmap, screen: IntSize, fill: Boolean) 
 internal fun StudioTheme(imageId: Int?, camera: ImageBitmap?, reverseDemo: Boolean = false, content: @Composable () -> Unit) {
     var screen by remember { mutableStateOf(IntSize.Zero) }
     val resources = LocalContext.current.resources
+    val preferences = LocalContext.current.getSharedPreferences("creative", 0)
+    var contrast by remember { mutableStateOf(preferences.getBoolean("contrast", false)) }
+    DisposableEffect(preferences) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { p, key ->
+            if (key == "contrast") contrast = p.getBoolean(key, false)
+        }
+        preferences.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
     var frameImage by remember { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(imageId) {
         frameImage = imageId?.let {
@@ -197,6 +206,7 @@ internal fun StudioTheme(imageId: Int?, camera: ImageBitmap?, reverseDemo: Boole
                     .56f to Color.Transparent, 1f to Color.Black.copy(.74f)
                 )))
             }
+            if (contrast && image != null) Box(Modifier.fillMaxSize().background(Ink.copy(.55f)))
             val backdrop = (frost ?: camera)?.let { Backdrop(it, screen, image == null) }
             CompositionLocalProvider(LocalBackdrop provides backdrop) {
                 content()

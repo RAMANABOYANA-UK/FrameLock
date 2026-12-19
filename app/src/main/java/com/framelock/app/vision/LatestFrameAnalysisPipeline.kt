@@ -1,0 +1,138 @@
+package com.framelock.app.vision
+
+import java.io.Closeable
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicBoolean
+
+data class AnalysisPipelineStats(
+    val submitted: Long,
+    val processed: Long,
+    val dropped: Long,
+    val failed: Long
+)
+
+/**
+ * One worker and one waiting frame. New input replaces stale queued work; callers never wait for
+ * inference. Stop invalidates queued/in-flight results from the previous lifecycle generation.
+ */
+internal class LatestFrameAnalysisPipeline<R> internal constructor(
+    private val analyze: (CameraAnalysisFrame) -> R,
+    private val onResult: (CameraAnalysisFrame, R) -> Unit = { _, _ -> }
+) : Closeable {
+    private data class Pending(val generation: Long, val frame: CameraAnalysisFrame)
+    private interface DisposableTask : Runnable { fun discard() }
+
+    private inner class WorkItem(private val pending: Pending) : DisposableTask {
+        private val released = AtomicBoolean(false)
+
+        override fun discard() = releaseImage()
+
+        private fun releaseImage() {
+            if (released.compareAndSet(false, true)) runCatching { pending.frame.deferredImage?.close() }
+        }
+
+        override fun run() {
+            try {
+                val validBefore = synchronized(gate) { running && generation == pending.generation }
+                if (!validBefore) return
+                val ready = pending.frame.copy(
+                    image = pending.frame.image ?: pending.frame.deferredImage?.copyGray(),
+                    deferredImage = null
+                )
+                val result = analyze(ready)
+                processed.incrementAndGet()
+                val validAfter = synchronized(gate) { running && generation == pending.generation }
+                if (validAfter) onResult(ready, result)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            } catch (_: Exception) {
+                failed.incrementAndGet()
+            } finally {
+                releaseImage()
+            }
+        }
+    }
+
+    private val gate = Any()
+    private val queue = ArrayBlockingQueue<Runnable>(1)
+    private val submitted = AtomicLong()
+    private val processed = AtomicLong()
+    private val dropped = AtomicLong()
+    private val failed = AtomicLong()
+    private var generation = 0L
+    private var running = false
+    private var closed = false
+    private val worker = ThreadPoolExecutor(
+        1, 1, 0L, TimeUnit.MILLISECONDS, queue,
+        { task -> Thread(task, "FrameLock visual analysis").apply { isDaemon = true } }
+    )
+
+    internal fun start() = synchronized(gate) {
+        check(!closed) { "Analysis pipeline is closed" }
+        generation++
+        running = true
+        worker.prestartCoreThread()
+    }
+
+    internal fun stop() = synchronized(gate) {
+        if (!running) return@synchronized
+        running = false
+        generation++
+        discardQueued()
+    }
+
+    /** Returns false when lifecycle is stopped. A true return can still be dropped if superseded. */
+    internal fun offer(frame: CameraAnalysisFrame): Boolean = synchronized(gate) {
+        if (!running || closed) {
+            runCatching { frame.deferredImage?.close() }
+            return@synchronized false
+        }
+        submitted.incrementAndGet()
+        val token = generation
+        val task = WorkItem(Pending(token, frame))
+
+        if (!queue.offer(task)) {
+            (queue.poll() as? DisposableTask)?.discard()
+            dropped.incrementAndGet()
+            if (!queue.offer(task)) {
+                dropped.incrementAndGet()
+                task.discard()
+                return@synchronized false
+            }
+        }
+        true
+    }
+
+    internal fun stats() = AnalysisPipelineStats(submitted.get(), processed.get(), dropped.get(), failed.get())
+
+    override fun close() = synchronized(gate) {
+        if (closed) return@synchronized
+        running = false
+        closed = true
+        generation++
+        discardQueued()
+        worker.shutdownNow()
+    }
+
+    private fun discardQueued() {
+        while (true) {
+            val item = queue.poll() as? DisposableTask ?: break
+            item.discard()
+            dropped.incrementAndGet()
+        }
+    }
+}
+
+/** Shared by AR guidance and clean Camera2 preview; inference can be attached in the next stage. */
+internal object VisualAnalysisRuntime {
+    data class Hint(val cameraId: String, val text: String?, val atNs: Long)
+    val hint = kotlinx.coroutines.flow.MutableStateFlow<Hint?>(null)
+    val pipeline = LatestFrameAnalysisPipeline<CameraAnalysisFrame>({ it }) { frame, _ ->
+        frame.camera?.cameraId?.let { id ->
+            hint.value = Hint(id, frameAdvisory(frame), System.nanoTime())
+        }
+    }
+}

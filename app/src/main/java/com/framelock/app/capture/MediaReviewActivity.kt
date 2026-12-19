@@ -1,0 +1,192 @@
+package com.framelock.app.capture
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
+import android.net.Uri
+import android.os.Bundle
+import android.view.View
+import android.widget.*
+import androidx.activity.ComponentActivity
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.text.DateFormat
+import java.util.Date
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.framelock.app.ui.*
+
+class MediaReviewActivity : ComponentActivity() {
+    companion object {
+        fun intent(context: Context, file: File?) = Intent(context, MediaReviewActivity::class.java)
+            .putExtra("selected", file?.name)
+    }
+
+    private lateinit var viewer: FrameLayout
+    private var title by mutableStateOf("Your captures")
+    private var status by mutableStateOf("Loading…")
+    private var playable by mutableStateOf(false)
+    private var playing by mutableStateOf(false)
+    private var video: VideoView? = null
+    private var files by mutableStateOf(emptyList<File>())
+    private var index by mutableIntStateOf(0)
+    private var generation = 0
+
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        viewer = FrameLayout(this)
+        setContent {
+            StudioTheme(still(1), null) {
+                Column(Modifier.fillMaxSize().safeDrawingPadding().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        RoundAction(Glyph.Back, "Back") { finish() }
+                        Label(title, Lime)
+                    }
+                    val file = files.getOrNull(index)
+                    val reference = intent.getStringExtra("reference")?.takeIf {
+                        file != null && file.name == intent.getStringExtra("selected")
+                    }
+                    var before by remember(reference) { mutableStateOf<Bitmap?>(null) }
+                    LaunchedEffect(reference) {
+                        before = reference?.let {
+                            withContext(Dispatchers.IO) {
+                                runCatching {
+                                    val store = com.framelock.app.memory.FrameStore(File(filesDir, "frame-memory"))
+                                    thumbnail(store.image(it))
+                                }.getOrNull()
+                            }
+                        }
+                    }
+                    var compare by remember(index) { mutableStateOf(false) }
+                    Box(Modifier.fillMaxWidth().weight(1f)) {
+                        AndroidView({ viewer }, Modifier.fillMaxSize())
+                        if (compare && reference != null) AndroidView({
+                            ImageView(it).apply { setBackgroundColor(android.graphics.Color.BLACK) }
+                        }, Modifier.fillMaxSize(), update = { it.setImageBitmap(before) })
+                    }
+                    if (before != null && reference != null) Action(if (compare) "Show capture" else "Show saved reference", Glyph.Mark, false) {
+                        compare = !compare
+                    }
+                    Pane(if (file?.name?.startsWith("film-") == true) "Export complete" else "Take review") {
+                        Body(status)
+                        Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                            if (index < files.lastIndex) RoundAction(Glyph.Back, "Previous") { show(index + 1) }
+                            if (playable) RoundAction(if (playing) Glyph.Stop else Glyph.Play, if (playing) "Pause" else "Play", true) {
+                                video?.let { if (it.isPlaying) it.pause() else it.start(); playing = it.isPlaying }
+                            }
+                            if (index > 0) RoundAction(Glyph.Next, "Next") { show(index - 1) }
+                        }
+                        files.getOrNull(index)?.let { file ->
+                            Action("Share", Glyph.Next, false) {
+                                val uri = androidx.core.content.FileProvider.getUriForFile(this@MediaReviewActivity, "$packageName.captures", file)
+                                startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND)
+                                    .setType(if (file.extension == "mp4") "video/mp4" else "image/jpeg")
+                                    .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share capture"))
+                            }
+                        }
+                        Action(if (reference != null) "Back to camera" else "Done", Glyph.Check) { finish() }
+                    }
+                }
+            }
+        }
+        lifecycleScope.launch {
+            files = withContext(Dispatchers.IO) {
+                captureFolder().listFiles().orEmpty().filter { it.extension in setOf("jpg", "mp4") && !it.name.endsWith(".part.mp4") }
+                    .sortedByDescending { it.lastModified() }
+            }
+            show(files.indexOfFirst { it.name == intent.getStringExtra("selected") }.coerceAtLeast(0))
+        }
+    }
+
+    private fun show(position: Int) {
+        val token = ++generation
+        video?.stopPlayback()
+        video = null
+        viewer.removeAllViews()
+        index = position
+        playing = false
+        playable = false
+        val file = files.getOrNull(index)
+        if (file == null) {
+            status = "No captures yet. Return to the camera to make your first shot."
+            viewer.addView(TextView(this).apply {
+                text = "Your film starts here"
+                textSize = 24f
+                gravity = android.view.Gravity.CENTER
+                setTextColor(com.framelock.app.FrameLockStyle.muted)
+            }, FrameLayout.LayoutParams(-1, -1))
+            return
+        }
+        val date = DateFormat.getDateTimeInstance().format(Date(file.lastModified()))
+        title = "${index + 1} / ${files.size}    ·    $date"
+        status = "Saved on this phone · No coaching feedback was collected."
+        if (file.extension == "mp4") {
+            val player = VideoView(this)
+            video = player
+            viewer.addView(player, FrameLayout.LayoutParams(-1, -1, android.view.Gravity.CENTER))
+            playing = false
+            player.setOnPreparedListener {
+                if (generation == token) {
+                    playable = true
+                    status = "${it.duration / 1000.0} s  ·  Saved on this phone · No coaching feedback was collected."
+                    player.seekTo(1)
+                }
+            }
+            player.setOnCompletionListener { playing = false }
+            player.setOnErrorListener { _, _, _ ->
+                status = "Cannot play this file on this device"
+                playable = false
+                true
+            }
+            player.setVideoURI(Uri.fromFile(file))
+        } else {
+            val image = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
+            viewer.addView(image, FrameLayout.LayoutParams(-1, -1))
+            lifecycleScope.launch {
+                val bitmap = withContext(Dispatchers.IO) { runCatching { thumbnail(file) }.getOrNull() }
+                if (token == generation) {
+                    if (bitmap != null) image.setImageBitmap(bitmap) else status = "Cannot decode this photo"
+                }
+            }
+        }
+    }
+
+    private fun thumbnail(file: File): Bitmap {
+        val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.path, opts)
+        opts.inJustDecodeBounds = false
+        while (maxOf(opts.outWidth, opts.outHeight) / opts.inSampleSize.coerceAtLeast(1) > 2048)
+            opts.inSampleSize = opts.inSampleSize.coerceAtLeast(1) * 2
+        val source = checkNotNull(BitmapFactory.decodeFile(file.path, opts))
+        val degrees = when (ExifInterface(file.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+            ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+            ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+            else -> return source
+        }
+        return Bitmap.createBitmap(source, 0, 0, source.width, source.height,
+            Matrix().apply { postRotate(degrees) }, true)
+    }
+
+    override fun onPause() {
+        video?.pause()
+        playing = false
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        video?.stopPlayback()
+        super.onDestroy()
+    }
+}

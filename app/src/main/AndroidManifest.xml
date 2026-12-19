@@ -7,27 +7,41 @@
     <uses-permission android:name="android.permission.VIBRATE" />
 
     <uses-feature android:name="android.hardware.camera.ar" android:required="false" />
-    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <uses-feature android:name="android.hardware.camera" android:required="true" />
     <uses-feature android:glEsVersion="0x00020000" android:required="true" />
+
+    <queries><intent><action android:name="android.intent.action.TTS_SERVICE" /></intent></queries>
 
     <application
         android:allowBackup="false"
-        android:icon="@drawable/ic_framelock"
         android:label="FrameLock"
+        android:icon="@drawable/ic_framelock"
         android:supportsRtl="true">
 
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.captures" android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/captures" />
+        </provider>
         <activity
-            android:name=".ArActivity"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
+            android:name=".StudioActivity" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
+            android:screenOrientation="portrait"
             android:exported="true"
-            android:theme="@android:style/Theme.Material.NoActionBar">
+            android:theme="@style/FrameLockTheme">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
 
-        <!-- The offline rehearsal does not need a camera or ARCore. -->
+        <activity android:name=".capture.FilmProjectActivity" android:exported="false" android:screenOrientation="portrait" android:theme="@style/FrameLockTheme" />
+        <activity android:name=".capture.CaptureActivity" android:exported="false"
+            android:screenOrientation="portrait" android:theme="@style/FrameLockTheme" />
+        <activity android:name=".capture.MediaReviewActivity" android:exported="false"
+            android:screenOrientation="portrait" android:theme="@style/FrameLockTheme" />
+
+        <activity android:name=".CreativeActivity" android:exported="false" android:screenOrientation="portrait" android:theme="@style/FrameLockTheme" />
+        <activity android:name=".ArActivity" android:exported="false" android:screenOrientation="portrait" android:theme="@style/FrameLockTheme" />
+        <!-- Clean Camera2 capture remains available without Play Services for AR. -->
         <meta-data
             android:name="com.google.ar.core"
             android:value="optional" />

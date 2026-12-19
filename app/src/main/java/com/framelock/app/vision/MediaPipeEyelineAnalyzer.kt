@@ -4,13 +4,17 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.util.Log
 import com.framelock.core.model.FrameVisionObservation
 import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.tasks.core.BaseOptions
+import com.google.mediapipe.tasks.core.Delegate
 import com.google.mediapipe.tasks.vision.core.RunningMode
 import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.nio.ByteBuffer
+import java.util.Locale
 import kotlin.math.atan2
 
 /**
@@ -24,6 +28,8 @@ class MediaPipeEyelineAnalyzer(
     private val modelAssetPath: String = "face_landmarker.task"
 ) {
     companion object {
+        private const val TAG = "MediaPipeEyeline"
+
         /**
          * Sign calibration multiplier for Moto Edge 50:
          * +1.0 assumes positive atan2(r02, r22) means looking toward frame-right.
@@ -32,63 +38,7 @@ class MediaPipeEyelineAnalyzer(
         private const val YAW_SIGN = 1.0
     }
 
-    internal fun createLandmarker(): FaceLandmarker {
-        val options = FaceLandmarker.FaceLandmarkerOptions.builder()
-            .setBaseOptions(
-                BaseOptions.builder()
-                    .setModelAssetPath(modelAssetPath)
-                    .build()
-            )
-            .setRunningMode(RunningMode.IMAGE)
-            .setNumFaces(2)
-            .setOutputFacialTransformationMatrixes(true)
-            .build()
-
-        return FaceLandmarker.createFromOptions(context, options)
-    }
-
-    suspend fun analyzeVideoFrames(
-        videoUri: Uri,
-        sampleCount: Int = 8
-    ): List<FrameVisionObservation> = withContext(Dispatchers.Default) {
-        val landmarker = createLandmarker()
-        val retriever = MediaMetadataRetriever()
-        try {
-            retriever.setDataSource(context, videoUri)
-            val durationMs = retriever
-                .extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
-                ?.toLongOrNull()
-                ?.coerceAtLeast(1L)
-                ?: 1000L
-
-            val count = sampleCount.coerceAtLeast(1)
-            val stepMs = (durationMs / (count + 1)).coerceAtLeast(100L)
-
-            (1..count).mapNotNull { index ->
-                val timestampMs = (index * stepMs).coerceAtMost(durationMs)
-                val bitmap = retriever.getFrameAtTime(
-                    timestampMs * 1000L,
-                    MediaMetadataRetriever.OPTION_CLOSEST
-                ) ?: return@mapNotNull null
-
-                observe(landmarker, timestampMs, bitmap)
-            }
-        } finally {
-            runCatching { retriever.release() }
-            runCatching { landmarker.close() }
-        }
-    }
-
-    suspend fun analyzeSamples(frames: List<Pair<Long, Bitmap>>): List<FrameVisionObservation> =
-        withContext(Dispatchers.Default) {
-            if (frames.isEmpty()) return@withContext emptyList()
-            val model = createLandmarker()
-            try {
-                frames.map { (time, bitmap) -> observe(model, time, bitmap) }
-            } finally {
-                model.close()
-            }
-        }
+    internal fun createLandmarker() = createModel(Delegate.CPU)
 
     internal fun observe(model: FaceLandmarker, time: Long, bitmap: Bitmap): FrameVisionObservation {
         val image = BitmapImageBuilder(bitmap).build()
@@ -110,6 +60,109 @@ class MediaPipeEyelineAnalyzer(
             )
         } finally {
             image.close()
+        }
+    }
+
+    internal fun createModel(delegate: Delegate, model: ByteBuffer? = null): FaceLandmarker {
+        val base = BaseOptions.builder().setDelegate(delegate)
+        if (model == null) base.setModelAssetPath(modelAssetPath)
+        else base.setModelAssetBuffer(model)
+        val options = FaceLandmarker.FaceLandmarkerOptions.builder()
+            .setBaseOptions(base.build())
+            .setRunningMode(RunningMode.IMAGE)
+            .setNumFaces(2)
+            .setOutputFacialTransformationMatrixes(true)
+            .build()
+
+        return FaceLandmarker.createFromOptions(context, options)
+    }
+
+    internal fun detect(landmarker: FaceLandmarker, bitmap: Bitmap, timed: ((Long) -> Unit)? = null) =
+        BitmapImageBuilder(bitmap).build().use { image ->
+            val start = System.nanoTime()
+            val result = landmarker.detect(image)
+            timed?.invoke(System.nanoTime() - start)
+            result
+        }
+
+    suspend fun analyzeVideoFrames(
+        videoUri: Uri,
+        sampleCount: Int = 8
+    ): List<FrameVisionObservation> = withContext(Dispatchers.Default) {
+        val retriever = MediaMetadataRetriever()
+        val landmarker = createModel(Delegate.CPU)
+
+        try {
+            retriever.setDataSource(context, videoUri)
+            val durationMs = retriever
+                .extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                ?.toLongOrNull()
+                ?.coerceAtLeast(1L)
+                ?: 1000L
+
+            val count = sampleCount.coerceAtLeast(1)
+            val stepMs = (durationMs / (count + 1)).coerceAtLeast(100L)
+
+            (1..count).mapNotNull { index ->
+                val timestampMs = (index * stepMs).coerceAtMost(durationMs)
+                val bitmap = retriever.getFrameAtTime(
+                    timestampMs * 1000L,
+                    MediaMetadataRetriever.OPTION_CLOSEST
+                ) ?: return@mapNotNull null
+
+                try {
+                    val result = detect(landmarker, bitmap)
+                    val landmarks = result.faceLandmarks().firstOrNull()
+                    if (landmarks.isNullOrEmpty()) {
+                        Log.d(TAG, "Frame ${timestampMs}ms: no face detected")
+                        FrameVisionObservation(
+                            timestampMs = timestampMs,
+                            faceDetected = false
+                        )
+                    } else {
+                        var minX = 1.0
+                        var maxX = 0.0
+                        var minY = 1.0
+                        var maxY = 0.0
+                        for (pt in landmarks) {
+                            val x = pt.x().toDouble()
+                            val y = pt.y().toDouble()
+                            if (x < minX) minX = x
+                            if (x > maxX) maxX = x
+                            if (y < minY) minY = y
+                            if (y > maxY) maxY = y
+                        }
+
+                        val matrix = result.facialTransformationMatrixes()
+                            .orElse(emptyList())
+                            .firstOrNull()
+                        val yawDegrees = matrix?.let { extractHeadYawDegrees(it) }
+                        Log.d(
+                            TAG,
+                            String.format(
+                                Locale.US,
+                                "Frame %dms: yaw=%s",
+                                timestampMs,
+                                yawDegrees?.let { String.format(Locale.US, "%+.1f deg", it) } ?: "null"
+                            )
+                        )
+
+                        FrameVisionObservation(
+                            timestampMs = timestampMs,
+                            faceDetected = true,
+                            headYawDegrees = yawDegrees,
+                            faceHeightRatio = (maxY - minY).coerceIn(0.0, 1.0),
+                            faceCenterX = ((minX + maxX) / 2.0).coerceIn(0.0, 1.0),
+                            faceCenterY = ((minY + maxY) / 2.0).coerceIn(0.0, 1.0)
+                        )
+                    }
+                } finally {
+                    bitmap.recycle()
+                }
+            }
+        } finally {
+            runCatching { retriever.release() }
+            runCatching { landmarker.close() }
         }
     }
 

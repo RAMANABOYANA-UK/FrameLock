@@ -12,23 +12,32 @@ import kotlin.time.TimeSource
 
 internal class ReplayPoseSource(
     private val scope: CoroutineScope,
-    private val poses: List<CameraPose>,
-    private val onFinished: () -> Unit
+    private val openCsv: () -> Reader,
+    private val onFinished: (String) -> Unit,
+    private val preparedPoses: List<CameraPose>? = null
 ) : PoseSource {
+    constructor(scope: CoroutineScope, poses: List<CameraPose>, onFinished: () -> Unit) : this(scope, { error("Prepared replay") }, { onFinished() }, poses)
     private var playback: Job? = null
 
     override fun start(emit: (CameraPose) -> Unit) {
         stop()
         playback = scope.launch {
+            val poses = try {
+                preparedPoses ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { openCsv().use(::parsePoseCsv) }
+            } catch (e: Exception) {
+                ensureActive()
+                onFinished("Replay failed: ${e.message}")
+                return@launch
+            }
             val start = TimeSource.Monotonic.markNow()
             // The first sample is already the locked starting point.
-            for (pose in poses.drop(1)) {
+            for (pose in if (preparedPoses != null) poses.drop(1) else poses) {
                 val offset = pose.timestampMs - poses.first().timestampMs
                 delay(offset - start.elapsedNow().inWholeMilliseconds)
                 ensureActive()
                 emit(pose)
             }
-            onFinished()
+            onFinished("Replay complete")
         }
     }
 

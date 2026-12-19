@@ -21,12 +21,12 @@ import com.framelock.core.continuity.LockResult
 import com.framelock.core.model.ScenePlan
 import kotlinx.coroutines.launch
 
-internal enum class Panel { HOME, FINDER, SHOTS, TAKES, REVIEW, MAP, COACH, TOOLS, RESET, PLAN }
+internal enum class Panel { ARCHIVE, HOME, FINDER, SHOTS, TAKES, REVIEW, MAP, COACH, TOOLS, RESET, PLAN }
 
 @Composable
 internal fun Studio(
-    session: ShotSession,
-    camera: CameraStatus,
+    session: ShotSession, archive: com.framelock.app.TakeArchive, saveReview: (com.framelock.app.Take) -> Unit,
+    camera: CameraStatus, floorReady: Boolean,
     frost: ImageBitmap?,
     hint: String?,
     onMode: (Boolean) -> Unit,
@@ -44,7 +44,15 @@ internal fun Studio(
     val demo = session.rehearsal
     val scope = rememberCoroutineScope()
     var grid by rememberSaveable { mutableStateOf(false) }
-    var haptics by rememberSaveable { mutableStateOf(true) }
+    val prefs = androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("creative", 0)
+    var haptics by remember { mutableStateOf(prefs.getBoolean("haptics", true)) }
+    DisposableEffect(prefs) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { p, key ->
+            if (key == "haptics") haptics = p.getBoolean(key, true)
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
     var panel by remember(session) { mutableStateOf(if (demo) Panel.HOME else Panel.FINDER) }
     var reviewIndex by remember(session) { mutableIntStateOf(-1) }
     var previousCount by remember(session) { mutableIntStateOf(state.takes.size) }
@@ -57,6 +65,7 @@ internal fun Studio(
 
     fun close() {
         panel = when {
+            panel == Panel.ARCHIVE -> Panel.HOME
             panel == Panel.REVIEW && fromHistory -> Panel.TAKES
             panel == Panel.RESET -> Panel.TOOLS
             panel == Panel.PLAN -> Panel.SHOTS
@@ -112,7 +121,9 @@ internal fun Studio(
                 label = "Studio navigation"
             ) { page ->
                 when (page) {
+                    Panel.ARCHIVE -> History(archive, ::close)
                     Panel.HOME -> Welcome(
+                        history = { panel = Panel.ARCHIVE },
                         watch = {
                             if (demo && state.idle) {
                                 session.select(0)
@@ -126,7 +137,7 @@ internal fun Studio(
                         explore = { panel = Panel.FINDER }
                     )
                     Panel.FINDER -> Finder(
-                        state, demo, camera, grid, safeRoute, faceTip, ::home, onRetry, onPlace,
+                        state, demo, camera, floorReady, grid, safeRoute, faceTip, ::home, onRetry, onPlace,
                         onPanel = { panel = it },
                         onShutter = {
                             when {
@@ -157,7 +168,7 @@ internal fun Studio(
                     Panel.MAP -> MapDetail(state, ::close)
                     Panel.TOOLS -> Tools(
                         state, demo, grid, haptics, safeRoute, checkFaces, onCheckFaces, ::close,
-                        onGrid = { grid = it }, onHaptics = { haptics = it },
+                        onGrid = { grid = it }, onHaptics = { prefs.edit().putBoolean("haptics", it).apply() },
                         onRoute = { safeRoute = it }, onIntentional = session::intentional,
                         onLock = ::lock, onReset = { panel = Panel.RESET }
                     )
@@ -171,7 +182,10 @@ internal fun Studio(
                             take = take,
                             latest = reviewIndex == state.takes.indexOfLast { it.review.shotNumber == shot },
                             busy = state.busy, onBack = ::close, onLive = { onMode(false) },
-                            onKeep = { scope.launch { session.keepIntentional(reviewIndex) } },
+                            onKeep = { scope.launch {
+                                session.keepIntentional(reviewIndex)
+                                if (!demo) session.state.value.takes.getOrNull(reviewIndex)?.let(saveReview)
+                            } },
                             onRetake = { corrected ->
                                 session.select(state.scene.shots.indexOfFirst { it.shotNumber == shot })
                                 panel = Panel.FINDER

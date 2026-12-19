@@ -1,30 +1,34 @@
-
 # FrameLock
 
-FrameLock helps a two-person film crew keep screen direction consistent across cuts. Set the line between two actors, lock the master camera side, then watch the map while moving.
+## Start here
 
-## Run the demo
+- **Open camera** starts the rear camera without an AR scan. Allow camera access. Choose Photo or Video and use the round shutter. Video starts silent unless you tap Mic off and grant microphone permission. Stop to review, play or share.
+- **Face guides** follows up to two visible faces in the camera preview. Ask permission before using it. The phone checks downscaled preview images and discards them. Framing arrows and tips stay out of the recording. This does not establish identity or world coordinates.
+- **Gallery** reopens local photos, clips and exported films. Share important work before uninstalling or clearing app data.
+- **Projects** lets you choose a template and record shots or insert existing videos. Use Edit shot to choose and trim takes. Select Create My Film and Export MP4. Use Switch or create project to return to a previous timeline.
+- **Shot ideas** opens the technique library, guided practice, settings and Frame Memory. For matching an earlier composition, use Frame Memory in Photo mode.
+- **9s demo** illustrates a conversation cut using a mirrored still. Tap Watch the fix to compare a safer camera path.
+- **AR guide** is optional rehearsal. Sweep sideways over a textured floor and aim the green circle at each person’s feet, at least 30 cm apart. Use the mark buttons, lock your side and track the take. If the floor is shiny, try a rug or use Open camera without AR. Marks are fixed and need resetting when actors move. Scroll down on the home page to open AR history. Reviews contain path measurements, not video.
 
-Open **FrameLock** in Android Studio, select the **app** configuration and run on Android 8.0 or later. The project uses SDK 35. For a Windows terminal with Android Studio installed in its default location, run the following from the project root.
+The integrated Android build uses Gradle 8.10.2, AGP 8.7.2, SDK 35 and Android Studio’s bundled Java 21. Run `gradlew.bat :app:assembleDebug :app:testDebugUnitTest :core-continuity:test :app:lintDebug`. The APK is under `app/build/outputs/apk/debug`.
 
-```powershell
-$env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
-.\gradlew.bat :app:assembleDebug :app:testDebugUnitTest :core-continuity:test :app:lintDebug
-```
 
-The debug APK is in `app/build/outputs/apk/debug/`.
+**The continuity-aware camera** · Every shot remembers the last.
 
-1. Tap **Watch the 9-second demo**. On a two-person shot the still flips to illustrate a change in screen direction. The 9.3-second path approaches the line at 4.2 seconds and crosses it at 4.8 seconds.
-2. Drag the review timeline to inspect the camera position. Tap a score row to see its reasoning.
-3. Choose **Watch the fix** to turn back before crossing. Compare the two takes under **Reviews**. Alternatively, use **Keep as intentional** on the latest take of a shot if the switch was deliberate.
-4. Open **Explore demo shots → Shots → New scene** to enter a title and two actor names. You can also paste a short script with two speaker names on separate uppercase lines or in the form `Ava: Hello`. Offline planning starts with three shots. Remove shots, cycle their focus or add references from the library. Saving replaces the current plan and clears both sessions.
+Changing camera position between cuts can reverse the apparent relationship between two people. FrameLock locks a legal side from a master shot, follows the phone relative to placed subjects and shows when a move threatens that relationship. A sensor take records evidence for review. The bundled library has **71 shots** including **16 LIVE**, **43 FRAMING_GUIDE** and **12 REFERENCE** entries.
 
-## Use Live AR
+FrameLock has two separate camera paths. **AR guide** uses spatial tracking for rehearsal, motion feedback and timed continuity review. **Photo / Video** opens the rear camera for clean JPEGs or H.264 MP4s, with optional microphone audio. Switching to capture pauses AR. A saved clip has no synchronized tracking, camera overlays or continuity score.
 
-On an ARCore-compatible phone, select **Use my camera** and allow camera access. Move slowly to find the floor. Tap the floor at each actor’s feet, at least 30 cm apart. Stand more than 25 cm away from their line. Tap **Lock this side for all shots**, then **Start tracking**. Use the map to remain on the unshaded side. Tap **Stop and review** to review. Camera tools can lock an individual shot, show a grid, or allow a deliberate crossing.
+**RECREATE · Frame Memory** saves a reference image locally, supports ghost comparison and measured alignment. Open Recreate in the AR guide for same-session metric guidance or inside Photo / Video for visual-only recreation and clean full-resolution capture. Tap Lock Frame, move, then follow the correction and compare the ghost. Saved references can be reopened, renamed, marked with a subject region and deleted after confirmation. [Frame Memory architecture, score and demo](docs/frame-memory.md).
 
-The phone stores the current shot list locally. Reviews and camera paths last for the session. FrameLock does not save video or audio. The demo uses [reference stills](docs/ARTWORK.md) and a CSV path. The wide master gets baseline eyeline and framing points. The score uses verified checks only, so a perfect score alone does not verify every aspect of the shot.
+[Demo and phone checklist](docs/phone-validation.md) · [Architecture and audit](docs/phase1-architecture.md) · [Device support and measurement](docs/compatibility.md)
 
-**Check faces locally** is off by default. With the actors’ permission, enable it for a single-subject shot. The phone samples the preview during the take, shows live framing tips, discards each image and uses the last eight observations for head direction and framing review. Open Shot coach for placement and style advice. Frames with multiple faces are ambiguous. Check the left/right calibration on the target device before relying on it. The bundled [Google MediaPipe Face Landmarker](https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker) uses the [float16 version 1 model bundle](https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task).
+[experience and validation](docs/phase4-experience.md).
 
-Cloud script planning is optional. To enable it with a configured worker, set the two values shown in `local.properties.example` locally. Only the cloud planning button sends script text. Keep the Gemini credential on the worker. Offline planning needs no API key.
+## Phase 5 camera compatibility and projects
+
+The legacy video selector required an exact H.264 CamcorderProfile and recorder-size match. Empty or incompatible profiles stopped camera initialization before preview creation. The selector now considers recorder-advertised sizes, frame durations, AE ranges and AVC surface encoder capabilities. Recording initialization retries are bounded and can drop audio or analysis. Pro settings provide shareable camera diagnostic logs.
+
+Open **Cinematic projects**, choose a template, capture each shot, select preferred takes, reorder or trim, and choose **Create My Film**. Export uses AndroidX Media3 Transformer 1.5.1 to normalize mixed source formats to a 720 × 1280 canvas with H.264 video and AAC audio; silent portions receive silence. Projects persist locally. Adjacent cuts include planned framing suggestions and measured edge-frame brightness comparisons. Subject identity, actual spatial continuity, and appearance consistency remain unverified without sufficient evidence. Device codec compatibility, audio synchronization and exported playback require Android-device testing.
+
+Device regression checklist: open Quick Camera, take a photo, record silent and microphone video, replay, repeat five takes, switch modes, background/resume, record a guided shot, recreate a frame, and export a project. Phone and emulator playback, device-specific compatibility, thermal behavior and first-time user testing remain pending. No actual hardware performance measurements are available.

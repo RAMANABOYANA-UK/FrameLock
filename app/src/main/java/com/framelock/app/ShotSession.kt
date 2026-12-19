@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 
+@kotlinx.serialization.Serializable
 internal data class Take(
     val review: TakeReview,
     val number: Int,
@@ -24,10 +25,12 @@ internal data class Take(
     val legalSide: LegalSide,
     val path: List<CameraPose>,
     val rehearsal: Boolean,
-    val framesChecked: Int
+    val framesChecked: Int,
+    val savedAt: Long = System.currentTimeMillis(),
+    val sceneTitle: String = ""
 ) {
-    val startMs = path.firstOrNull()?.timestampMs ?: 0L
-    val durationMs = (path.lastOrNull()?.timestampMs ?: startMs) - startMs
+    @kotlinx.serialization.Transient val startMs = path.firstOrNull()?.timestampMs ?: 0L
+    @kotlinx.serialization.Transient val durationMs = (path.lastOrNull()?.timestampMs ?: startMs) - startMs
 
     fun poseAt(fraction: Float): CameraPose? {
         if (path.isEmpty()) return null
@@ -69,7 +72,11 @@ internal class ShotSession(val rehearsal: Boolean) {
     private var latest: CameraPose? = null
 
     fun place(positions: ActorPositions) {
-        if (positions.a == null || current.actors.b != null) return
+        if (current.actors.b != null && !current.actors.refining) return
+        if (positions.refining || positions.a == null) {
+            if (positions != current.actors) mutable.value = current.copy(actors = positions)
+            return
+        }
         positions.b?.let { engine.setActorSetup(ActorSetup(actorA = positions.a, actorB = it)) }
         mutable.value = current.copy(actors = positions)
     }
@@ -102,6 +109,7 @@ internal class ShotSession(val rehearsal: Boolean) {
     }
 
     fun lock(all: Boolean): LockResult {
+        if (current.actors.refining) return LockResult.NeedActors
         if (!current.idle) return LockResult.Busy
         if (latest?.trackingState != TrackingState.TRACKING) return LockResult.NoTracking
         val result = if (all) engine.lockAllFromMaster() else engine.lockShot(current.shotIndex)
@@ -163,7 +171,7 @@ internal class ShotSession(val rehearsal: Boolean) {
                 engine.stopTakeAndAnalyze(visionObservations = observations)
             } ?: return false
             val take = Take(review, current.nextTake, current.actors, current.shot.legalSide, path,
-                rehearsal, observations.size)
+                rehearsal, observations.size, sceneTitle = current.scene.title)
             mutable.value = current.copy(takes = current.takes + take)
             return true
         } finally {
