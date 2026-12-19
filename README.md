@@ -9,12 +9,13 @@ FrameLock helps creators plan a shot, rehearse camera movement, compose a frame,
 | Feature | What it does |
 | --- | --- |
 | Shot library | Explore 71 photographic and cinematic techniques with descriptions, visual guides and shooting instructions. |
-| Spatial Director | Place subjects with ARCore anchors, rehearse a camera position and follow world-space action lines, camera docks and movement tunnels. |
-| Interactive shot rehearsal | Rotate and replay an illustrated 3D scene to understand supported camera movements before shooting. |
+| Spatial Director | Place subjects with ARCore anchors, view suggested silhouettes and follow world-space action lines, camera docks and movement tunnels. |
+| Ghost Pacer | Rehearse a movement with a moving gate, adjustable path extent, constant speed, fixed duration, eased, adaptive beginner or manual pacing. |
+| Interactive shot rehearsal | Rotate and replay an illustrated 3D scene, with shot-specific camera position, movement and playback speed. |
 | Continuity engine | Establish an action axis, warn about potential crossings, evaluate camera motion and review tracked takes with explanations. |
 | Camera and video | Capture full-resolution JPEG photographs and H.264 MP4 videos with optional microphone audio, device-aware settings and composition guides. |
 | Frame Memory | Save local reference images and use ghost overlays to recreate a composition. |
-| LightScout and visual intelligence | Compare observed lighting, inspect exposure and receive supported framing and stability guidance using local sensor and image evidence. |
+| LightScout and visual intelligence | Compare observed lighting across spatial viewpoints, inspect exposure regions and receive framing guidance from local face and full-body landmarks when visible. |
 | Cinematic projects | Organize takes, trim and reorder clips, review advisory cut-boundary comparisons and export a portrait or landscape rough cut with Media3. |
 | Replay | Rehearse a dialogue scene using repeatable sample trajectories, including a line-crossing scenario. |
 
@@ -89,20 +90,20 @@ Run the JVM test suites and build the app:
 | Test suite | Tests | Failures |
 | --- | ---: | ---: |
 | Core continuity | 102 | 0 |
-| Android app (debug JVM) | 129 | 0 |
-| Android app (release JVM) | 129 | 0 |
-| Total | 360 | 0 |
+| Android app (debug JVM) | 142 | 0 |
+| Android app (release JVM) | 142 | 0 |
+| Total | 386 | 0 |
 
-The latest local build completed successfully. GitHub Actions runs the core and debug app unit tests on changes to main and pull requests. [CI workflow](.github/workflows/core-tests.yml).
+The latest local build completed successfully. Four Android instrumentation smoke tests also passed on an isolated x86_64 emulator, including camera enumeration, AR availability and the explicit native landmark fallback. GitHub Actions runs the core and debug app unit tests on changes to main and pull requests. [CI workflow](.github/workflows/core-tests.yml).
 
 Emulator trials have exercised photo and video capture, playback, demo-to-camera handoff, LightScout and illustrated movement rehearsal. ARCore session creation failed in the tested emulator, so live world anchoring and real spatial accuracy require compatible physical hardware. Phone-specific recording stability, audio synchronization, thermal performance and sensor accuracy remain to be validated.
 
 ## Current limitations
 
 - AR rehearsal and clean Camera2 capture currently use separate camera sessions. Spatial tracking pauses during clean photo and video capture. Available shot and lock metadata can be preserved locally, while continuous spatial scoring of the recorded clip remains unavailable.
-- Movement tunnels represent an intended optical-center trajectory and an illustrative tolerance. They provide no verified obstacle clearance.
+- Movement tunnels represent an intended optical-center trajectory and an instructional tolerance that widens for uncertain measurements. They provide no verified obstacle clearance.
 - Face and cut-boundary checks are limited to available framing, head-angle and exposure evidence. Subject identity across cuts is unverified.
-- Advanced adaptive pacing, full-body landmark analysis and spatial lighting history are still under development.
+- Subject landmarks are image-space estimates. Metric body placement and calibrated depth or light-source direction require additional evidence. The face and body models suppress ambiguous or low-confidence observations. The pinned MediaPipe artifact does not ship native x86_64 support, so typical x86_64 emulators use the instructional landmark fallback.
 - Device-specific capabilities determine available camera settings, depth support and visual analysis. Ordinary photo and video capture can operate without ARCore.
 
 ## Privacy
