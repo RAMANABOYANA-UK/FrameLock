@@ -1,5 +1,11 @@
 # Camera compatibility and performance measurement
 
+## Phase 6.1 prototype evidence
+
+On the Pixel 8 Android 17/API 37 emulator, Camera2 ID 10 configured 1280 × 960 video at a requested 30 fps with optional analysis. Preview callback cadence was approximately 22–25 fps and one recording interval measured 15 fps. Example preview startup was 373 ms and mode confirmation took 101–160 ms. Managed heap samples were approximately 7–12 MB and thermal status was 0. The recording trials produced 1.987 s and 7.55 s clips. No physical phone Camera2 diagnostics are available for this revision, so actual supported resolutions, frame durations, AE ranges, sustained thermals and whether a phone required audio or analysis fallback are pending.
+
+Debug ArCapabilities supplies the diagnostic dialog. Release suppresses that dialog. Both variants use the shared ArSession runtime depth capability check, session configuration and camera fallback paths. The release build has minification disabled in the current Gradle configuration.
+
 ## Phase 1 support envelope
 
 | Capability | Requirement | Behavior when unavailable |

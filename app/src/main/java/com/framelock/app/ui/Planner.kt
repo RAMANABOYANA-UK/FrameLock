@@ -91,7 +91,14 @@ internal fun Planner(onBack: () -> Unit, onSave: (ScenePlan) -> Unit) {
                         scope.launch {
                             val result = ScriptParser(OkHttpScriptTransport()).parseScript(input)
                             loading = false
-                            if (result.usedFallback) error = "Cloud planning unavailable. Try the offline plan."
+                            if (result.usedFallback) {
+                                val local = ScenePlanner.fromScript(input)
+                                if (local == null) error = "Cloud planning unavailable. Enter the speaker names to create an offline plan."
+                                else {
+                                    accept(local)
+                                    error = "Cloud planning unavailable. Using your offline script plan."
+                                }
+                            }
                             else accept(result.scenePlan)
                         }
                     }

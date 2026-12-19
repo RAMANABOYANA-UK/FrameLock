@@ -33,7 +33,7 @@ import com.framelock.app.LineWarning
 internal fun Finder(
     state: FinderState, demo: Boolean, camera: CameraStatus, floorReady: Boolean, grid: Boolean, safeRoute: Boolean, faceTip: String?,
     home: () -> Unit, onRetry: () -> Unit, onPlace: (Float, Float) -> Unit,
-    onPanel: (Panel) -> Unit, onShutter: () -> Unit
+    onPanel: (Panel) -> Unit, onCapture: () -> Unit, onShutter: () -> Unit
 ) {
     val unavailable = !demo && camera != CameraStatus.READY
     val placing = !demo && !unavailable && state.actors.b == null
@@ -90,7 +90,7 @@ internal fun Finder(
                     if (!state.recording && !unavailable) RoundAction(Glyph.Settings, "Camera tools") { onPanel(Panel.TOOLS) }
                 }
                 if (unavailable) {
-                    CameraMessage(camera, onRetry, home)
+                    CameraMessage(camera, onRetry, onCapture, home)
                 } else {
                     Spacer(Modifier.height(12.dp))
                     Box(Modifier.fillMaxWidth().weight(1f)) {
@@ -114,13 +114,13 @@ internal fun Finder(
                         }
                         if (wide) {
                             Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(.63f).verticalScroll(rememberScrollState())) {
-                                Guidance(state, demo, safeRoute, faceTip, floorReady, mark, onPanel, onShutter)
+                                Guidance(state, demo, safeRoute, faceTip, floorReady, mark, onPanel, onCapture, onShutter)
                             }
                         }
                     }
                     if (!wide) {
                         Box(Modifier.heightIn(max = this@BoxWithConstraints.maxHeight * .48f).verticalScroll(rememberScrollState())) {
-                            Guidance(state, demo, safeRoute, faceTip, floorReady, mark, onPanel, onShutter)
+                            Guidance(state, demo, safeRoute, faceTip, floorReady, mark, onPanel, onCapture, onShutter)
                         }
                     }
                 }
@@ -131,7 +131,7 @@ internal fun Finder(
 
 @Composable
 private fun Guidance(state: FinderState, demo: Boolean, safeRoute: Boolean, face: String?, floorReady: Boolean, mark: () -> Unit,
-                     panel: (Panel) -> Unit, shutter: () -> Unit) {
+                     panel: (Panel) -> Unit, capture: () -> Unit, shutter: () -> Unit) {
     val placing = !demo && state.actors.b == null
     val first = state.actors.a == null
     val name = if (first) "first person" else "second person"
@@ -170,6 +170,11 @@ private fun Guidance(state: FinderState, demo: Boolean, safeRoute: Boolean, face
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         Spacer(Modifier.height(4.dp))
         Body(instruction)
+        if (!demo && state.hasLock && state.ready && warning != LineWarning.RED && warning != LineWarning.AMBER) {
+            state.spatialRoute(state.actors.a)?.let { route ->
+                Body(if (route.aligned) "Close to target" else route.hint, Lime)
+            }
+        }
         if (!demo && (placing || state.actors.refining)) {
             Spacer(Modifier.height(10.dp))
             if (placing && floorReady && state.ready && !state.actors.refining) {
@@ -188,6 +193,10 @@ private fun Guidance(state: FinderState, demo: Boolean, safeRoute: Boolean, face
                 !state.hasLock -> Glyph.Lock
                 else -> Glyph.Play
             }, primary = !tracking, enabled = tracking || (state.ready && state.idle), onClick = shutter)
+        }
+        if (demo || state.idle && !placing && !state.actors.refining) {
+            Spacer(Modifier.height(6.dp))
+            Action("Shoot this shot", Glyph.Camera, primary = false, enabled = !state.busy, onClick = capture)
         }
         if (!tracking) {
             Spacer(Modifier.height(6.dp))
@@ -236,7 +245,7 @@ private fun Grid() {
 }
 
 @Composable
-private fun ColumnScope.CameraMessage(camera: CameraStatus, retry: () -> Unit, demo: () -> Unit) {
+private fun ColumnScope.CameraMessage(camera: CameraStatus, retry: () -> Unit, capture: () -> Unit, demo: () -> Unit) {
     val (title, body) = when (camera) {
         CameraStatus.DENIED -> "Camera access" to "Allow camera access to mark your actors and track your shot."
         CameraStatus.UNAVAILABLE -> "AR isn’t supported" to "Use the demo here or open Live AR on an ARCore-compatible phone."
@@ -253,7 +262,7 @@ private fun ColumnScope.CameraMessage(camera: CameraStatus, retry: () -> Unit, d
         if (camera != CameraStatus.UNAVAILABLE && camera != CameraStatus.STARTING) {
             Action(if (camera == CameraStatus.DENIED) "Enable camera" else "Try again", onClick = retry)
         }
-        DirectCamera()
+        Action("Shoot this shot", Glyph.Camera, onClick = capture)
         Action("Back home", Glyph.Back, primary = false, onClick = demo)
     }
 }

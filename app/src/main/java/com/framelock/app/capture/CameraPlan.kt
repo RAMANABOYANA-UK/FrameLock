@@ -19,10 +19,10 @@ internal data class CameraPlan(
     val id: String, val preview: Size, val output: Format, val rotation: Int,
     val fpsRange: Range<Int>?, val hasSmaller: Boolean,
     val analysis: Size? = null,
-    val intrinsics: AnalysisIntrinsics? = null
+    val intrinsics: AnalysisIntrinsics? = null, val mirrored:Boolean=false
 )
 
-internal fun CameraManager.plan(mode: Mode, display: Int, option: Int, preferredId: String? = null): CameraPlan {
+internal fun CameraManager.plan(mode: Mode, display: Int, option: Int, preferredId: String? = null, profile: Profile? = null): CameraPlan {
     CameraDiagnostics.record("Available camera IDs: ${cameraIdList.joinToString()}")
     val id = preferredId ?: cameraIdList.firstOrNull { getCameraCharacteristics(it)[C.LENS_FACING] == C.LENS_FACING_BACK }
         ?: error("No rear camera available")
@@ -66,7 +66,9 @@ internal fun CameraManager.plan(mode: Mode, display: Int, option: Int, preferred
             supported
         }
     }
-    val format = formats.getOrNull(option) ?: if (mode == Mode.VIDEO && option == 0) {
+    val rate = profile?.let { preferredRate(it, formats.map { f -> f.fps }) }
+    val ordered = if (mode == Mode.VIDEO && rate != null) formats.sortedByDescending { it.fps == rate } else formats
+    val format = ordered.getOrNull(option) ?: if (mode == Mode.VIDEO && option == 0) {
         val fallback = map.getOutputSizes(SurfaceTexture::class.java).orEmpty().minByOrNull { it.width.toLong() * it.height }
             ?: error("Camera preview unavailable")
         Format(fallback.width, fallback.height, 0, 0)
@@ -94,5 +96,5 @@ internal fun CameraManager.plan(mode: Mode, display: Int, option: Int, preferred
     val range = info[C.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES].orEmpty()
         .filter { it.upper == format.fps }.maxByOrNull { it.lower }
     return CameraPlan(id, preview, format, outputRotation(checkNotNull(info[C.SENSOR_ORIENTATION]), if (info[C.LENS_FACING] == C.LENS_FACING_FRONT) -display else display),
-        range, option + 1 < formats.size, analysis, intrinsics)
+        range, option + 1 < formats.size, analysis, intrinsics, info[C.LENS_FACING]==C.LENS_FACING_FRONT)
 }

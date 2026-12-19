@@ -124,6 +124,7 @@ class StudioActivity : ComponentActivity() {
                         restorePlan(plan)
                     },
                     onRetry = ::retryCamera,
+                    onCapture = ::openCapture,
                     onPlace = { x, y -> if (running) actors.tap(x, y) },
                     onReset = {
                         actors.reset()
@@ -175,6 +176,21 @@ class StudioActivity : ComponentActivity() {
             session = live
             checkCamera()
         }
+    }
+
+    private fun openCapture(shot: com.framelock.core.model.ShotPlan) {
+        val target = session
+        if (target.state.value.busy || (target === live && target.state.value.recording)) return
+        val intent = Intent(this, com.framelock.app.capture.CaptureActivity::class.java)
+            .putExtra("coachShot", captureGuideId(shot))
+            .putExtra("shotTitle", shot.title)
+            .putExtra(com.framelock.app.capture.CaptureSceneContext.EXTRA, target.captureContext(shot.shotNumber)?.encode())
+        fun launch() {
+            if (!foreground || isFinishing) return
+            stopCamera()
+            startActivity(intent)
+        }
+        if (target.state.value.recording) finishTake(target, ::launch) else launch()
     }
 
     private fun toggleTake(safeRoute: Boolean) {
@@ -258,7 +274,7 @@ class StudioActivity : ComponentActivity() {
         }
     }
 
-    private fun finishTake(target: ShotSession) {
+    private fun finishTake(target: ShotSession, onFinished: () -> Unit = {}) {
         sampling?.cancel()
         sampling = null
         faceTip = null
@@ -272,6 +288,7 @@ class StudioActivity : ComponentActivity() {
             if (saved && target === live) target.state.value.takes.lastOrNull()?.let(::saveReview)
             if (!saved) showHint("Couldn’t review this take. Try again.")
             if (target === demo) demo.onPose(walk.first())
+            onFinished()
         }
     }
 
@@ -348,12 +365,15 @@ class StudioActivity : ComponentActivity() {
                         }
                         stream.onFrame(frame)
                     },
-                    onError = { error -> runOnUiThread { if (running) showError(error) } },
                     floorScene = {
-                        actors.floorAnchors?.let {
-                            com.framelock.app.ar.gl.FloorScene(it, null, live.state.value.evaluation?.legalSide)
+                        actors.floorAnchors?.let { anchors ->
+                            val state = live.state.value
+                            val target = state.lockedTargets[state.shot.shotNumber]
+                            val spatialRoute = state.spatialRoute(anchors.a.position)
+                            com.framelock.app.ar.gl.FloorScene(anchors,target,state.shot.legalSide.takeIf { state.hasLock },spatialRoute)
                         }
-                    }
+                    },
+                    onError = { error -> runOnUiThread { if (running) showError(error) } }
                 ))
                 surface = view
                 content.addView(view, 0)

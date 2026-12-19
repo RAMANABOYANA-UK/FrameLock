@@ -86,4 +86,6 @@ dependencies {
     implementation("androidx.media3:media3-effect:1.5.1")
 
     testImplementation(libs.junit4)
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
 }

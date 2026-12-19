@@ -154,7 +154,7 @@ internal fun ToggleRow(name: String, on: Boolean, toggle: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = toggle)
         .padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(name, color = Paper, fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-        Switch(checked = on, onCheckedChange = null)
+        Switch(checked = on, onCheckedChange = null, colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor=Lime,checkedThumbColor=Ink))
     }
 }
 

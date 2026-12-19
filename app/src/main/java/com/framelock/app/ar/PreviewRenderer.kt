@@ -27,6 +27,7 @@ internal class PreviewRenderer(
         rewind()
     }
     private val uv = buffer()
+    private val depthUv = buffer()
     private var texture = 0
     private var program = 0
     private var width = 0
@@ -92,6 +93,7 @@ internal class PreviewRenderer(
     override fun onDrawFrame(gl: GL10?) {
         if (failed || width == 0 || height == 0) return
         try {
+            val started = System.nanoTime()
             val frame = session.update(texture, rotation(), width, height)
             onFrame(frame)
             if (frame.timestamp == 0L) return
@@ -109,8 +111,15 @@ internal class PreviewRenderer(
             glDrawArrays(GL_TRIANGLE_STRIP, 0, 4)
             val camera = frame.camera
             if (camera.trackingState == TrackingState.TRACKING) {
-                floorScene()?.let { floor.draw(camera, it.anchors, it.target, it.legal) }
+                floorScene()?.let {
+                    if (session.depthEnabled) frame.transformCoordinates2d(
+                        Coordinates2d.OPENGL_NORMALIZED_DEVICE_COORDINATES, quad,
+                        Coordinates2d.IMAGE_NORMALIZED, depthUv
+                    )
+                    floor.draw(frame,width,height,depthUv,session.depthEnabled,it.anchors, it.target, it.legal, it.route)
+                }
             }
+            com.framelock.app.capture.RuntimeStats.render(System.nanoTime()-started, camera.trackingState == TrackingState.TRACKING)
         } catch (e: Exception) {
             failed = true
             onError(e)

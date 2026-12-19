@@ -51,7 +51,9 @@ internal data class FinderState(
     val elapsedMs: Long = 0,
     val replayDurationMs: Long = 0,
     val busy: Boolean = false,
-    val takes: List<Take> = emptyList()
+    val takes: List<Take> = emptyList(),
+    val lockPoses: Map<Int, CameraPose> = emptyMap(),
+    val lockedTargets: Map<Int, com.framelock.core.model.Vec2> = emptyMap()
 ) {
     val shot get() = scene.shots[shotIndex]
     val ready get() = pose?.trackingState == TrackingState.TRACKING
@@ -59,17 +61,43 @@ internal data class FinderState(
     val warning get() = lineWarning(evaluation?.state, pose?.trackingState)
     val idle get() = !recording && !busy
     val nextTake get() = takes.count { it.review.shotNumber == shot.shotNumber } + 1
+
+    fun spatialRoute(subject: com.framelock.core.model.Vec2?): com.framelock.app.ar.gl.Route? {
+        val start = lockPoses[shot.shotNumber]?.let { with(it) {
+            com.framelock.app.ar.gl.GuidePose(x,heightM,z,yawRad,pitchRad)
+        } } ?: return null
+        val current = pose?.takeIf { ready }?.let { with(it) {
+            com.framelock.app.ar.gl.GuidePose(x,heightM,z,yawRad,pitchRad)
+        } } ?: return null
+        if (!hasLock || subject == null) return null
+        val movement = shot.shotTypeId
+        val moving = movement in setOf("dolly","dolly_in","dolly_out","push_in","pull_out",
+            "arc","orbit","tracking","truck","pedestal","pan","tilt","whip_pan")
+        val target = lockedTargets[shot.shotNumber]
+        return com.framelock.app.ar.gl.route(movement,start,current,subject,
+            override = if (!moving) target?.let { start.copy(x=it.x,z=it.z) } else null)
+    }
 }
 
 /** Each mode owns its own locks and reviews. Rehearsal poses must never enter a live take. */
 internal class ShotSession(val rehearsal: Boolean) {
     private var engine = ContinuityCoordinator(ScriptParser())
+    fun target(number: Int) = engine.lockedSpotForShot(number)
     private var original = engine.scenePlan.value
     private val mutable = MutableStateFlow(FinderState(engine.scenePlan.value))
     val state = mutable.asStateFlow()
     private val current get() = mutable.value
     private val samples = mutableListOf<CameraPose>()
     private var latest: CameraPose? = null
+    private val lockPoses = mutableMapOf<Int, CameraPose>()
+
+    fun captureContext(number: Int): com.framelock.app.capture.CaptureSceneContext? {
+        val shot = current.scene.shots.find { it.shotNumber == number } ?: return null
+        val pose = lockPoses[number]
+        return com.framelock.app.capture.CaptureSceneContext(
+            current.scene.sceneId, shot, engine.sceneSetup.value, target(number),
+            pose?.yawRad, pose?.pitchRad, if (rehearsal) "demo" else "AR rehearsal")
+    }
 
     fun place(positions: ActorPositions) {
         if (current.actors.b != null && !current.actors.refining) return
@@ -84,6 +112,7 @@ internal class ShotSession(val rehearsal: Boolean) {
     fun reset() {
         if (!current.idle) return
         engine = ContinuityCoordinator(ScriptParser())
+        lockPoses.clear()
         engine.openPlan(original)
         latest?.let(engine::onCameraPose)
         mutable.value = FinderState(engine.scenePlan.value, pose = latest)
@@ -113,7 +142,13 @@ internal class ShotSession(val rehearsal: Boolean) {
         if (!current.idle) return LockResult.Busy
         if (latest?.trackingState != TrackingState.TRACKING) return LockResult.NoTracking
         val result = if (all) engine.lockAllFromMaster() else engine.lockShot(current.shotIndex)
-        if (result is LockResult.Locked) sync()
+        if (result is LockResult.Locked) {
+            latest?.let { pose ->
+                if (all) engine.lockedSpots.value.keys.forEach { lockPoses[it] = pose }
+                else lockPoses[result.shotNumber] = pose
+            }
+            sync()
+        }
         return result
     }
 
@@ -122,6 +157,8 @@ internal class ShotSession(val rehearsal: Boolean) {
             scene = engine.scenePlan.value,
             shotIndex = engine.activeShotIndex.value,
             locked = engine.lockedSpots.value.keys,
+            lockPoses = lockPoses.toMap(),
+            lockedTargets = engine.lockedSpots.value.toMap(),
             evaluation = engine.liveEvaluation.value
         )
     }

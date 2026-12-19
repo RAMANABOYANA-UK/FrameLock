@@ -9,9 +9,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.framelock.app.ui.*
+import com.framelock.app.ui.Composition
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -27,7 +29,11 @@ import java.util.Locale
 import com.framelock.app.memory.RecreatePanel
 import com.framelock.app.memory.ReferenceInput
 import com.framelock.app.*
-import com.framelock.app.vision.VisualAnalysisRuntime
+import com.framelock.app.vision.*
+import android.hardware.Sensor
+import android.hardware.SensorManager
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
 
 class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener {
     private lateinit var preview: TextureView
@@ -35,6 +41,7 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
     private var recordingNotice by mutableStateOf<String?>(null)
     private var analysisAvailable by mutableStateOf(false)
     private val framingCue by lazy { intent.getStringExtra("framingCue") }
+    private val sceneContext by lazy { CaptureSceneContext.decode(intent.getStringExtra(CaptureSceneContext.EXTRA)) }
     private var status by mutableStateOf("Getting your camera ready")
     private lateinit var memory: RecreatePanel
     @Volatile private var recreate = false
@@ -53,9 +60,54 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
     private var optionsVisible by mutableStateOf(false)
     private var option = 0
     private var permissionAttempted = false
-    private var guides by mutableStateOf(false)
+    private var facesEnabled by mutableStateOf(false)
     private var explainGuides by mutableStateOf(false)
     private var audio by mutableStateOf(false)
+    private var profile by mutableStateOf<Profile?>(null)
+    private var guides by mutableStateOf(true)
+    private var opacity by mutableFloatStateOf(.85f)
+    private var tool by mutableStateOf(Tool.OFF)
+    private var overrideGuide by mutableStateOf<String?>(null)
+    private var yaw by mutableFloatStateOf(0f)
+    private var tilt by mutableFloatStateOf(0f)
+    private var steady by mutableStateOf<Boolean?>(null)
+    private var style by mutableStateOf(Composition.NONE)
+    private var poseExample by mutableStateOf(false)
+    private var scoutOpen by mutableStateOf(false)
+    private var chosenLight by mutableStateOf<Observation?>(null)
+    private val smart = SmartCapture()
+    private var armed by mutableStateOf(false)
+    private var roll by mutableStateOf<Float?>(null)
+    private var pitch by mutableStateOf<Float?>(null)
+    private var gyroTime = 0L
+    private var moving = true
+    private val sensors by lazy { getSystemService(SensorManager::class.java) }
+    private val orientation = object : SensorEventListener {
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+        override fun onSensorChanged(event: SensorEvent) {
+            val v = event.values
+            if (event.sensor.type == Sensor.TYPE_GYROSCOPE) {
+                val now=System.nanoTime()
+                val dt=(now-gyroTime)/1e9f
+                if (dt in 0f..0.25f) {
+                    yaw-=v[1]*dt
+                    tilt+=v[0]*dt
+                }
+                gyroTime = now
+                moving = v[0]*v[0]+v[1]*v[1]+v[2]*v[2] > .0064f
+                steady=!moving
+            } else {
+                roll = kotlin.math.atan2(-v[0],v[1])
+                pitch = kotlin.math.atan2(v[2],kotlin.math.hypot(v[0],v[1]))
+            }
+        }
+    }
+
+    private fun arm(value: Boolean) {
+        smart.arm(value)
+        armed = value
+    }
+
     private var foreground = false
     private var engine: CaptureEngine? = null
     private var stage by mutableStateOf(Stage.CLOSED)
@@ -90,6 +142,14 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         mode = if ((state?.getBoolean("video") ?: (coach != null || intent.getBooleanExtra("projectCapture", false)))) Mode.VIDEO else Mode.PHOTO
+        profile = when {
+            intent.getBooleanExtra("recreate",false) -> Profile.FRAME_MEMORY
+            coach != null -> Profile.forShot(coach?.id,true)
+            else -> null
+        }
+        val shape=guideFor(coach?.id.orEmpty()).shape
+        if (shape in listOf(Shape.PORTRAIT,Shape.FACE,Shape.BODY)) profile=Profile.PORTRAIT
+        if (shape==Shape.PAIR || shape==Shape.SHOULDER) profile=Profile.DIALOGUE
         FrameLockStyle.init(this)
         frame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         preview = TextureView(this).apply { surfaceTextureListener = this@CaptureActivity }
@@ -110,26 +170,29 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
             if (explainGuides) androidx.compose.ui.window.Dialog({ explainGuides = false }) {
                 Pane("Face guides") {
                     Body("With everyone’s permission, follow up to two faces on this phone. Arrows help you frame the shot. Guides stay out of saved photos and videos.")
-                    Action("Turn on guides", Glyph.Mark) { guides = true; explainGuides = false }
+                    Action("Turn on guides", Glyph.Mark) { facesEnabled = true; explainGuides = false }
                     Action("Cancel", primary = false) { explainGuides = false }
                 }
             }
+            if (scoutOpen) ScoutDialog("",plan?.id,{ scoutOpen=false }) { chosenLight=it }
             StudioTheme(null, null) {
                 Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                     Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         RoundAction(Glyph.Back, "Back") { if (idle) finish() }
-                        Box(Modifier.weight(1f)) { Label(if (memoryVisible) "Frame Memory" else coach?.id?.replace('_', ' ') ?: "Quick camera", Lime) }
-                        if (!memoryVisible && (stage == Stage.READY || stage == Stage.RECORDING)) {
+                        Box(Modifier.weight(1f)) { Label(if (memoryVisible) "Frame Memory" else intent.getStringExtra("shotTitle") ?: coach?.id?.replace('_', ' ') ?: "Quick camera", Lime) }
+                        if (!memoryVisible && !scoutOpen && (stage == Stage.READY || stage == Stage.RECORDING)) {
                             Box(Modifier.glass(24.dp).clickable {
-                                if (guides) guides = false else explainGuides = true
+                                arm(false); if (facesEnabled) facesEnabled = false else explainGuides = true
                             }.padding(horizontal = 12.dp, vertical = 14.dp)) {
-                                Body(if (guides) "Guides on" else "Face guides", if (guides) Lime else Paper)
+                                Body(if (facesEnabled) "Guides on" else "Face guides", if (facesEnabled) Lime else Paper)
                             }
                         }
                         if (idle && !memoryVisible) {
+                            if (analysisAvailable) RoundAction(Glyph.Light, "LightScout") { arm(false); scoutOpen=true }
                             RoundAction(Glyph.Reviews, "Gallery") { openLibrary(null) }
                             if (stage == Stage.READY && mode == Mode.PHOTO) RoundAction(Glyph.Mark, "Frame Memory") {
+                                arm(false)
                                 recreate = true
                                 memoryVisible = true
                                 memory.show()
@@ -138,14 +201,41 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
                     }
                     Box(Modifier.fillMaxWidth().weight(1f).clipToBounds()) {
                         AndroidView({ frame }, Modifier.fillMaxSize())
-                        if (guides && !memoryVisible && (stage == Stage.READY || stage == Stage.RECORDING)) FaceGuides(preview)
-                        if (!memoryVisible && !guides) Column(Modifier.align(Alignment.TopStart).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            framingCue?.let { Pane("AR framing reference") { Body(it, Paper); Body("Saved reference · Live spatial alignment unavailable") } }
+                        if (facesEnabled && !scoutOpen && !memoryVisible && (stage == Stage.READY || stage == Stage.RECORDING)) FaceGuides(preview)
+                        if (!memoryVisible && (guides || scoutOpen)) plan?.let { p ->
+                            val aspect = p.preview.width.toFloat()/p.preview.height
+                            val id=overrideGuide ?: coach?.id ?: profile?.name?.lowercase().orEmpty()
+                            val g=remember(id,style) { if(style==Composition.NONE) guideFor(id) else guideFor(style.name.lowercase()).copy(style=style.name) }
+                            Box(Modifier.align(Alignment.Center).aspectRatio(if (p.rotation%180==0) aspect else 1f/aspect).alpha(opacity).clipToBounds()) {
+                                if(!scoutOpen) GuideOverlay(Composition.valueOf(g.style),poseExample,null,Modifier.fillMaxSize())
+                                LiveDrawing(g,p.id,analysisAvailable,tool,roll,if(steady==null || g.shape!=Shape.ROTATE) null else if(g.motion=="tilt") tilt else yaw,
+                                    if(g.shape==Shape.HOLD || g.shape==Shape.PRODUCT) steady else null,scoutOpen)
+                            }
+                        }
+                        if (!memoryVisible && !scoutOpen) Column(Modifier.align(Alignment.TopEnd).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if(framingCue!=null && stage!=Stage.RECORDING) Label("AR paused · 2D only",Muted)
                             if (stage == Stage.RECORDING) recordingNotice?.let { Pane("Recording notice") { Body(it, Coral) } }
                             else if (stage == Stage.READY && !analysisAvailable) Label("Frame analysis unavailable", Muted)
                         }
-                        if (!memoryVisible && !guides && framingCue == null && analysisAvailable && (stage == Stage.READY || stage == Stage.RECORDING)) {
+                        if (!memoryVisible && !scoutOpen && analysisAvailable && (stage == Stage.READY || stage == Stage.RECORDING)) {
                             val evidence by VisualAnalysisRuntime.hint.collectAsState()
+                            val observation by VisualAnalysisRuntime.observation.collectAsState()
+                            LaunchedEffect(armed) {
+                                while (armed) {
+                                    if (DeviceCapabilityEngine.thermal(applicationContext)>=2) arm(false)
+                                    kotlinx.coroutines.delay(500)
+                                }
+                            }
+                            LaunchedEffect(observation,armed) {
+                                val sample = observation ?: return@LaunchedEffect
+                                val now = System.nanoTime()
+                                val eligible = sample.camera == plan?.id && sample.epoch.isEmpty() &&
+                                    now-sample.time in 0..400_000_000L && now-gyroTime in 0..300_000_000L &&
+                                    !moving && sample.focus in listOf(2,4) && sample.image.detail>.012 &&
+                                    sample.image.highlights<.10 && sample.image.shadows<.25 &&
+                                    stage==Stage.READY && mode==Mode.PHOTO && foreground && !optionsVisible && !scoutOpen
+                                if (smart.update(sample.time/1_000_000,eligible)) trigger()
+                            }
                             var advice by remember { mutableStateOf<String?>(null) }
                             LaunchedEffect(evidence, plan?.id) {
                                 val sample = evidence
@@ -153,19 +243,26 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
                                 kotlinx.coroutines.delay(800)
                                 advice = null
                             }
-                            advice?.let { message ->
-                                Box(Modifier.align(Alignment.TopCenter).padding(12.dp).glass().padding(12.dp)) { Body(message, Paper) }
+                            val appearance = observation?.takeIf { it.camera==plan?.id && System.nanoTime()-it.time in 0..850_000_000L }?.image
+                            val alignment = chosenLight?.let { chosen -> appearance?.let {
+                                if (kotlin.math.abs(it.center-chosen.image.center)<.06) "Center brightness matches your sample" else "Compare center brightness with your sample"
+                            } }
+                            val leveling = if (profile==Profile.ARCHITECTURE && (kotlin.math.abs(roll ?: 0f)>.05f || kotlin.math.abs(pitch ?: 0f)>.09f)) "Level the phone for straight verticals" else null
+                            primaryCue(advice,leveling,alignment,appearance?.advice(LightIntent.BALANCED),
+                                style.tip.takeIf { guides && it.isNotBlank() },if (poseExample) "Optional pose · align shoulders with the outline" else null)?.let { message ->
+                                if (framingCue == null && recordingNotice == null) Box(Modifier.align(Alignment.BottomCenter).padding(bottom=84.dp).glass().padding(8.dp)) { Body(message, Paper) }
                             }
                         }
-                        Column(Modifier.align(Alignment.BottomCenter).padding(10.dp).glass(18.dp).padding(12.dp)) {
+                        if (!scoutOpen) Column(Modifier.align(Alignment.BottomCenter).padding(10.dp).glass(18.dp).padding(12.dp)) {
+                            if (armed) Action("Cancel auto photo · hold steady",primary=false) { arm(false) }
                             Body(status, if (stage == Stage.RECORDING) Coral else Paper)
-                            if (coachHint.isNotBlank() && !memoryVisible) Body(coachHint, Paper)
+                            if (coachHint.isNotBlank() && !memoryVisible && (!guides || coach?.id in listOf("dolly_out","pull_out"))) Body(coachHint, Paper)
                         }
                     }
                     if (memoryVisible) AndroidView({ memory.panel }, Modifier.fillMaxWidth().height(310.dp))
-                    else CameraControls(
+                    else if (!scoutOpen) CameraControls(
                         mode, stage, audio, granted(Manifest.permission.CAMERA), plan?.output?.fps != 0,
-                        ::select, ::trigger, { optionsVisible = true }, {
+                        ::select, ::trigger, { arm(false); optionsVisible = true }, {
                             if (audio) audio = false
                             else if (granted(Manifest.permission.RECORD_AUDIO)) audio = true
                             else microphone.launch(Manifest.permission.RECORD_AUDIO)
@@ -178,6 +275,12 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
 
     @Composable
     private fun Options() {
+        val device by produceState<DeviceCapabilityProfile?>(null) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                DeviceCapabilityEngine.discover(applicationContext)
+            }
+        }
+        var expanded by remember { mutableStateOf("") }
         val manager = getSystemService(android.hardware.camera2.CameraManager::class.java)
         val cameras = remember { runCatching {
             manager.cameraIdList.map { id ->
@@ -199,6 +302,61 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
         androidx.compose.ui.window.Dialog({ optionsVisible = false }) {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Pane("Camera settings") {
+                    fun toggle(name: String) { expanded = if (expanded == name) "" else name }
+                    ToggleRow("Visual guides",guides) { guides=it }
+                    if (guides) {
+                        androidx.compose.material3.Slider(opacity,{ opacity=it },valueRange=.15f..1f,colors=androidx.compose.material3.SliderDefaults.colors(thumbColor=Lime,activeTrackColor=Lime))
+                        Body("Guide opacity · tap a textured detail to follow it. Hold to reset.")
+                        Action("Visual tools · "+tool.name,Glyph.Grid,false) { toggle("tools") }
+                        if (expanded=="tools") {
+                            Body("Zebra at 240/255 · Detail shows strong edges, not focus confirmation.")
+                            Tool.entries.forEach { item -> Action(item.name,primary=tool==item) { tool=item; optionsVisible=false } }
+                        }
+                    }
+                    Action("Smart settings · " + (profile?.name ?: "Auto"), Glyph.Settings,false) { toggle("profile") }
+                    profile?.let { intent ->
+                        Body(intent.objective,Paper)
+                        Body(engine?.feedback ?: "Waiting for camera")
+                        device?.let { info ->
+                            val lens = recommend(intent,info.cameras)
+                            Body(if (lens==null) "Lens recommendation unavailable" else "Lens suggestion · Camera ${lens.id} · ${intent.lens.name.lowercase()}")
+                        }
+                        if (intent.cinema && mode==Mode.VIDEO) plan?.output?.fps?.takeIf { it>0 }?.let {
+                            Body("Target $it fps · creative shutter 1/${it*2} s · exposure stays automatic")
+                        }
+                    }
+                    if (expanded=="profile") {
+                        Action("Use device defaults",primary=false) { profile=null; overrideGuide=null; choose(preferredId,0) }
+                        Profile.entries.forEach { intent ->
+                            Action(intent.name.replace('_',' '),primary=profile==intent) {
+                                overrideGuide=intent.name.lowercase()
+                                style=Composition.NONE
+                                guides=true
+                                profile=intent
+                                choose(preferredId,0)
+                            }
+                        }
+                    }
+                    Action("Composition · ${style.name}",Glyph.Grid,false) { toggle("composition") }
+                    if (expanded=="composition") Composition.entries.forEach { choice ->
+                        Action(choice.name.replace('_',' '),primary=choice==style) { style=choice; guides=true; optionsVisible=false }
+                    }
+                    ToggleRow("Pose Director · manual outline",poseExample) { poseExample=it }
+                    if (mode==Mode.PHOTO) {
+                        Body("Smart Capture takes one photo after 0.9 s of steady motion, focus lock and usable exposure.")
+                        val canArm = smartAvailable(device?.gyro==true, analysisAvailable, device?.cameras?.find { it.id==plan?.id },DeviceCapabilityEngine.thermal(applicationContext))
+                        if (!canArm) Body("Needs autofocus, gyro, active analysis and a cool phone. Use the manual shutter.")
+                        Action("Arm one photo",Glyph.Camera,false,enabled=canArm && stage==Stage.READY) {
+                            optionsVisible=false
+                            arm(true)
+                        }
+                    }
+                    Action("Device compatibility", Glyph.Info,false) { toggle("device") }
+                    if (expanded=="device") {
+                        Body(if (analysisAvailable) "Visual guidance · 3D available through AR practice when tracked" else "Standard capture · use manual guides")
+                        Body(when(device?.spatial) { true -> "ARCore supported"; false -> "ARCore unavailable"; null -> "AR support unknown" })
+                        if (experience()==Experience.PRO) Body(device?.report ?: "Checking camera controls…")
+                    }
                     cameras.forEach { (id, label) ->
                         Action(label, Glyph.Camera, plan?.id == id) { choose(id, 0) }
                     }
@@ -236,6 +394,9 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
     }
 
     private fun disconnect() {
+        arm(false)
+        chosenLight = null
+        scoutOpen = false
         waitingSince = 0L
         gyro.setActive(false)
         motion.clear()
@@ -244,7 +405,14 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
         engine?.close()
         engine = null
         stage = Stage.CLOSED
+        VisualAnalysisRuntime.scopes.value=null
+        roll=null
+        pitch=null
+        steady=null
+        yaw=0f
+        tilt=0f
         VisualAnalysisRuntime.hint.value = null
+        VisualAnalysisRuntime.observation.value = null
     }
 
     private fun connect() {
@@ -268,8 +436,12 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
         }
         waitingSince = 0L
         lateinit var current: CaptureEngine
-        current = CaptureEngine(applicationContext, mode, preferredId, analysisEnabled = { !recreate }) { next, config, error, file ->
+        current = CaptureEngine(applicationContext, mode, preferredId, profile, analysisEnabled = { !recreate }) { next, config, error, file ->
             runOnUiThread {
+                if (file != null) sceneContext?.let { reference ->
+                    runCatching { CaptureSceneContext.save(file, reference) }
+                        .onFailure { Toast.makeText(applicationContext, "Capture saved; scene reference could not be saved.", Toast.LENGTH_SHORT).show() }
+                }
                 if (engine === current && foreground) {
                     stage = next
                     analysisAvailable = current.analysisAvailable
@@ -283,9 +455,11 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
                         coachHint = coach?.let { "Ready when you are. " + it.movement }.orEmpty()
                         val f = config.output
                         if (intent.getBooleanExtra("recreate", false)) { intent.removeExtra("recreate"); recreate = true; memoryVisible = true; memory.show() }
-                        status = error ?: if (experience() != Experience.PRO) "Ready when you are" else "${f.width} × ${f.height}" +
+                        status = error ?: if (experience() != Experience.PRO) "Camera ready" else "${f.width} × ${f.height}" +
                             if (mode == Mode.VIDEO) "   ·   ${f.fps} fps target" else "   ·   JPEG"
                     } else if (next == Stage.RECORDING) {
+                        yaw=0f
+                        tilt=0f
                         started = SystemClock.elapsedRealtime()
                         recordingNotice?.let { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
                         motion.clear()
@@ -322,6 +496,7 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
     }
 
     private fun trigger() {
+        arm(false)
         comparisonId = if (recreate && mode == Mode.PHOTO) memory.referenceId else null
         if (recreate) exitRecreate()
         when (stage) {
@@ -362,6 +537,9 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
     override fun onResume() {
         super.onResume()
         foreground = true
+        listOf(Sensor.TYPE_GRAVITY,Sensor.TYPE_GYROSCOPE).forEach { type ->
+            sensors.getDefaultSensor(type)?.let { sensors.registerListener(orientation,it,SensorManager.SENSOR_DELAY_UI) }
+        }
         VisualAnalysisRuntime.pipeline.start()
         connect()
     }
@@ -370,6 +548,7 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
         VisualAnalysisRuntime.pipeline.stop()
         exitRecreate()
         foreground = false
+        sensors.unregisterListener(orientation)
         disconnect()
         super.onPause()
     }

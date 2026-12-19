@@ -73,6 +73,7 @@ internal fun still(index: Int) = when (index) {
 
 // Small single-weight symbols keep the same silhouette on all supported Android versions.
 internal enum class Glyph(val data: String, val filled: Boolean = false) {
+    Light("M12 2V4M12 20V22M2 12H4M20 12H22M5 5L6 6M18 18L19 19M5 19L6 18M18 6L19 5M17 12A5 5 0 1 1 7 12A5 5 0 1 1 17 12"),
     Launch("M5 19L19 5M6 5H19V18"),
     Gallery("M4 3H20Q22 3 22 5V19Q22 21 20 21H4Q2 21 2 19V5Q2 3 4 3ZM3 17L9 11L13 15L16 12L21 17M15 7H16"),
     Mark("M8 2H4Q2 2 2 4V8 M16 2H20Q22 2 22 4V8 M2 16V20Q2 22 4 22H8 M22 16V20Q22 22 20 22H16"),

@@ -15,22 +15,120 @@ Swipe the framing examples or tap the arrow to compare a two shot, an over-the-s
 The integrated Android build uses Gradle 8.10.2, AGP 8.7.2, SDK 35 and Android Studio’s bundled Java 21. Run `gradlew.bat :app:assembleDebug :app:testDebugUnitTest :core-continuity:test :app:lintDebug`. The APK is under `app/build/outputs/apk/debug`.
 
 
-**The continuity-aware camera** · Every shot remembers the last.
+**An Android camera assistant for photography, filmmaking and visual continuity.**
 
-Changing camera position between cuts can reverse the apparent relationship between two people. FrameLock locks a legal side from a master shot, follows the phone relative to placed subjects and shows when a move threatens that relationship. A sensor take records evidence for review. The bundled library has **71 shots** including **16 LIVE**, **43 FRAMING_GUIDE** and **12 REFERENCE** entries.
+FrameLock helps creators plan a shot, rehearse camera movement, compose a frame, capture clean media and review the result. It combines augmented reality, on-device computer vision and cinematography rules in a mobile workflow designed for both beginners and experienced filmmakers.
 
-FrameLock has two separate camera paths. **AR guide** uses spatial tracking for rehearsal, motion feedback and timed continuity review. **Photo / Video** opens the rear camera for clean JPEGs or H.264 MP4s, with optional microphone audio. Switching to capture pauses AR. A saved clip has no synchronized tracking, camera overlays or continuity score.
+## Features
 
-**RECREATE · Frame Memory** saves a reference image locally, supports ghost comparison and measured alignment. Open Recreate in the AR guide for same-session metric guidance or inside Photo / Video for visual-only recreation and clean full-resolution capture. Tap Lock Frame, move, then follow the correction and compare the ghost. Saved references can be reopened, renamed, marked with a subject region and deleted after confirmation. [Frame Memory architecture, score and demo](docs/frame-memory.md).
+| Feature | What it does |
+| --- | --- |
+| Shot library | Explore 71 photographic and cinematic techniques with descriptions, visual guides and shooting instructions. |
+| Spatial Director | Place subjects with ARCore anchors, rehearse a camera position and follow world-space action lines, camera docks and movement tunnels. |
+| Interactive shot rehearsal | Rotate and replay an illustrated 3D scene to understand supported camera movements before shooting. |
+| Continuity engine | Establish an action axis, warn about potential crossings, evaluate camera motion and review tracked takes with explanations. |
+| Camera and video | Capture full-resolution JPEG photographs and H.264 MP4 videos with optional microphone audio, device-aware settings and composition guides. |
+| Frame Memory | Save local reference images and use ghost overlays to recreate a composition. |
+| LightScout and visual intelligence | Compare observed lighting, inspect exposure and receive supported framing and stability guidance using local sensor and image evidence. |
+| Cinematic projects | Organize takes, trim and reorder clips, review advisory cut-boundary comparisons and export a portrait or landscape rough cut with Media3. |
+| Replay | Rehearse a dialogue scene using repeatable sample trajectories, including a line-crossing scenario. |
 
-[Demo and phone checklist](docs/phone-validation.md) · [Architecture and audit](docs/phase1-architecture.md) · [Device support and measurement](docs/compatibility.md)
+## How it works
 
-[experience and validation](docs/phase4-experience.md).
+1. Select a technique from the shot library or create a planned scene.
+2. Explore the illustrated shot guide and, on compatible devices, enter Spatial Director.
+3. Mark subject positions, confirm a starting position and follow the visual guidance.
+4. Open **Photo / Video** to capture a clean photograph or video.
+5. Review the recorded media, compare available evidence, or assemble selected takes into a cinematic project.
 
-## Phase 5 camera compatibility and projects
+### Guidance and evidence
 
-The legacy video selector required an exact H.264 CamcorderProfile and recorder-size match. Empty or incompatible profiles stopped camera initialization before preview creation. The selector now considers recorder-advertised sizes, frame durations, AE ranges and AVC surface encoder capabilities. Recording initialization retries are bounded and can drop audio or analysis. Pro settings provide shareable camera diagnostic logs.
+FrameLock distinguishes three guidance levels across its shot library.
 
-Open **Cinematic projects**, choose a template, capture each shot, select preferred takes, reorder or trim, and choose **Create My Film**. Export uses AndroidX Media3 Transformer 1.5.1 to normalize mixed source formats to a 720 × 1280 canvas with H.264 video and AAC audio; silent portions receive silence. Projects persist locally. Adjacent cuts include planned framing suggestions and measured edge-frame brightness comparisons. Subject identity, actual spatial continuity, and appearance consistency remain unverified without sufficient evidence. Device codec compatibility, audio synchronization and exported playback require Android-device testing.
+| Level | Entries | Meaning |
+| --- | ---: | --- |
+| Live | 16 | Applicable checks use supported sensor or vision measurements. |
+| Framing guide | 43 | Visual composition and instructional overlays guide the creator. |
+| Reference | 12 | Technique explanations for shots that require equipment, conditions or measurements outside the app's capabilities. |
 
-Device regression checklist: open Quick Camera, take a photo, record silent and microphone video, replay, repeat five takes, switch modes, background/resume, record a guided shot, recreate a frame, and export a project. Phone and emulator playback, device-specific compatibility, thermal behavior and first-time user testing remain pending. No actual hardware performance measurements are available.
+A check with insufficient evidence is reported as unverified. The continuity review separates its published score from additional advisory checks. A take without scorable evidence is shown as unscored.
+
+## Architecture
+
+| Module | Responsibility |
+| --- | --- |
+| `core-model` | Serializable scene, subject, shot, pose and review models, plus the shot library. |
+| `core-continuity` | Pure Kotlin continuity rules, live evaluation, take analysis and script planning. |
+| `app` | Android interface, camera sessions, AR rendering, sensor sampling, local vision analysis, capture, review and export. |
+| `proxy` | Optional script planning endpoint. |
+
+**Technology stack** — Kotlin, Android SDK, Jetpack Compose, Camera2, Google ARCore, OpenGL ES 2.0, MediaPipe Tasks Vision, AndroidX Media3, Kotlin coroutines and serialization, and JUnit.
+
+Spatial coordinates use metres with Y up and X/Z on the ground plane. Camera yaw is zero toward negative Z and increases toward positive X. Pitch increases when looking up. The continuity engine runs independently of Android, which allows deterministic JVM testing and recorded-pose replay.
+
+## Build and run
+
+### Requirements
+
+- Android Studio with JDK 17 or compatible tooling.
+- Android SDK 35 and an Android device or emulator running Android 8.0 (API 26) or later.
+- A rear camera for capture. A compatible device with Google Play Services for AR is required for live world-space guidance.
+
+Clone the repository:
+
+```bash
+git clone https://github.com/RAMANABOYANA-UK/FrameLock.git
+cd FrameLock
+```
+
+Open the project in Android Studio, allow Gradle to sync, select a device and run the `app` configuration. Alternatively, build from the project root:
+
+```bash
+./gradlew :app:assembleDebug
+```
+
+On Windows, use `gradlew.bat :app:assembleDebug`.
+
+The generated APK is available at `app/build/outputs/apk/debug/app-debug.apk`. Install it on a connected device with `adb install -r app/build/outputs/apk/debug/app-debug.apk`.
+
+A previously published prototype is available on the [GitHub Releases page](https://github.com/RAMANABOYANA-UK/FrameLock/releases). Build from the current source for the latest changes.
+
+## Testing and validation
+
+Run the JVM test suites and build the app:
+
+```bash
+./gradlew test :app:assembleDebug
+```
+
+| Test suite | Tests | Failures |
+| --- | ---: | ---: |
+| Core continuity | 102 | 0 |
+| Android app (debug JVM) | 129 | 0 |
+| Android app (release JVM) | 129 | 0 |
+| Total | 360 | 0 |
+
+The latest local build completed successfully. GitHub Actions runs the core and debug app unit tests on changes to main and pull requests. [CI workflow](.github/workflows/core-tests.yml).
+
+Emulator trials have exercised photo and video capture, playback, demo-to-camera handoff, LightScout and illustrated movement rehearsal. ARCore session creation failed in the tested emulator, so live world anchoring and real spatial accuracy require compatible physical hardware. Phone-specific recording stability, audio synchronization, thermal performance and sensor accuracy remain to be validated.
+
+## Current limitations
+
+- AR rehearsal and clean Camera2 capture currently use separate camera sessions. Spatial tracking pauses during clean photo and video capture. Available shot and lock metadata can be preserved locally, while continuous spatial scoring of the recorded clip remains unavailable.
+- Movement tunnels represent an intended optical-center trajectory and an illustrative tolerance. They provide no verified obstacle clearance.
+- Face and cut-boundary checks are limited to available framing, head-angle and exposure evidence. Subject identity across cuts is unverified.
+- Advanced adaptive pacing, full-body landmark analysis and spatial lighting history are still under development.
+- Device-specific capabilities determine available camera settings, depth support and visual analysis. Ordinary photo and video capture can operate without ARCore.
+
+## Privacy
+
+Photos, videos, reference frames and sensor evidence are processed and stored locally. The optional script-planning proxy receives script text only, and local script parsing supports offline operation. Proxy configuration is injected through local build settings or environment variables. No API credentials are required for ordinary camera and guidance features.
+
+## Technical documentation
+
+- [Device compatibility and performance](docs/compatibility.md)
+- [Physical-device validation checklist](docs/phone-validation.md)
+- [Visual Director and camera guides](docs/visual-director.md)
+- [Frame Memory](docs/frame-memory.md)
+- [Visual intelligence audit](docs/visual-intelligence-audit.md)
+- [Frontend verification](docs/frontend-verification.md)

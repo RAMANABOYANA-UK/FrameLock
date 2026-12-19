@@ -34,6 +34,7 @@ internal fun Studio(
     faceTip: String?, checkFaces: Boolean,
     onCheckFaces: (Boolean) -> Unit,
     onRetry: () -> Unit,
+    onCapture: (com.framelock.core.model.ShotPlan) -> Unit,
     onPlace: (Float, Float) -> Unit,
     onReset: () -> Unit,
     onTake: (safeRoute: Boolean) -> Unit,
@@ -139,6 +140,7 @@ internal fun Studio(
                     Panel.FINDER -> Finder(
                         state, demo, camera, floorReady, grid, safeRoute, faceTip, ::home, onRetry, onPlace,
                         onPanel = { panel = it },
+                        onCapture = { onCapture(state.shot) },
                         onShutter = {
                             when {
                                 state.recording || state.hasLock -> onTake(safeRoute)
@@ -186,6 +188,7 @@ internal fun Studio(
                                 session.keepIntentional(reviewIndex)
                                 if (!demo) session.state.value.takes.getOrNull(reviewIndex)?.let(saveReview)
                             } },
+                            onCapture = { state.scene.shots.find { it.shotNumber == shot }?.let(onCapture) },
                             onRetake = { corrected ->
                                 session.select(state.scene.shots.indexOfFirst { it.shotNumber == shot })
                                 panel = Panel.FINDER

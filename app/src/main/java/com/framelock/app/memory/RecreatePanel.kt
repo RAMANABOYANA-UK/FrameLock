@@ -69,6 +69,10 @@ internal class RecreatePanel(
         visibility = View.GONE
         isClickable = false
     }
+    fun spatialTarget(epoch: String) = selected?.spatial?.takeIf {
+        it.sessionId == epoch && it.tracking == com.framelock.core.model.TrackingState.TRACKING &&
+            it.position.size == 3 && it.quaternion.size == 4
+    }
     val referenceId get() = selected?.id
     private var title by mutableStateOf("Frame Memory")
     private var status by mutableStateOf("Save this view or open a saved frame")
