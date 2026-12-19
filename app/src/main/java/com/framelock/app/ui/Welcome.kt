@@ -69,7 +69,7 @@ internal fun Welcome(history: () -> Unit, watch: () -> Unit, live: () -> Unit, e
                 }
                 Column(Modifier.fillMaxWidth(.72f).padding(start = 20.dp, top = 22.dp, bottom = 22.dp)) {
                     Text("Camera", color = Graphite, fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1.3).sp)
-                    Text("Photo, video & face guides", color = Graphite, fontSize = 14.sp, lineHeight = 20.sp)
+                    Text("Photo, video & live coach", color = Graphite, fontSize = 14.sp, lineHeight = 20.sp)
                     Spacer(Modifier.height(22.dp))
                     Row(Modifier.background(Graphite, CircleShape).heightIn(min = 48.dp).padding(horizontal = 17.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {

@@ -1,5 +1,21 @@
 # FrameLock
 
+## Live Coach in 1.4
+
+1. Tap **Open camera → Coach**. Pick a style and read the pose cue. Start coaching only with permission from everyone in the frame. **Edit coach** changes style or stops guidance. Look in **Shot ideas** for the pose direction on each shot.
+2. Frame one person, or two for Couple. For Street, Social and Action, include feet. The overlay connects visible joints. Move in the direction shown on screen. For Product, position the item yourself. The score uses simple rules for composition, edge clutter, brightness and phone movement. It cannot measure artistic quality or verify expressions.
+3. Try the zoom buttons if available. The active camera reports its zoom range on Android 11+. Cropping is possible. Rear camera estimates use reported sensor sizes and focal lengths. A 3× suggestion cannot guarantee a physical telephoto lens.
+4. Optional spoken cues use Android text-to-speech. For one hands-free photo, enable the switch in Photo mode and hold the corrected pose with the phone steady for 1.5 seconds. Missing motion readings, missing joints or unsupported devices prevent automatic capture. Changing zoom or opening Edit coach disarms it. Coaching ends when the shutter is pressed.
+5. **Golden hour today** uses manually entered latitude and longitude and the phone time zone. Estimates use solar elevation between −4° and 6° and ignore weather and terrain.
+
+Pose processing uses the bundled [MediaPipe Pose Landmarker Lite, float16 v1](https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task). With no compatible native library the coach uses face framing instead. Analysis pauses at moderate thermal stress.
+
+## AR takes
+
+For moving paths, select **Ghost pacer · adaptive**. The ring slows when you fall behind and pauses off the path. On supported portrait shots near the target, a recent face location and confident depth sample enable an approximate face-area distance. This is a surface reading, not a body measurement.
+
+After locking a real AR shot, optionally choose **Include silent AR video** before **Start take**. Stop the take to export the primary camera video into **Gallery**. ARCore writes a temporary private sensor dataset, which the app removes after export. Pausing ends the clip. Recording quality depends on ARCore. If recording is unavailable, path tracking can still continue. Reviews retain path measurements separately.
+
 ## Start here
 
 Choose **Open camera** for photos and videos. The four Studio tools are Projects, Shot ideas, Shot planner and AR guide. The demo and AR history appear below the grid.

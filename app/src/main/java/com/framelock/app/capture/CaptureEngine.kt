@@ -51,7 +51,16 @@ internal class CaptureEngine(
     @Volatile var feedback = "Waiting for capture results"
         private set
 
+    private val zoomState=androidx.compose.runtime.mutableFloatStateOf(1f)
+    val reportedZoom get()=zoomState.floatValue
+    private var zoomRatio=1f
+    private var updateZoom:((Float)->Unit)?=null
+    fun zoom(value:Float) {
+        handler.post { if(!cancelled) updateZoom?.invoke(value) }
+    }
     private fun configureIntent(builder: CaptureRequest.Builder) {
+        if(android.os.Build.VERSION.SDK_INT>=30 && zoomRatio!=1f)
+            builder.set(CaptureRequest.CONTROL_ZOOM_RATIO,zoomRatio)
         val intent = profile ?: return
         val info = characteristics ?: return
         if (!controlsEnabled) return
@@ -233,6 +242,8 @@ internal class CaptureEngine(
                             result: TotalCaptureResult
                         ) {
                             if (generation != configurationGeneration || cancelled) return
+                            if(android.os.Build.VERSION.SDK_INT>=30)
+                                result[CaptureResult.CONTROL_ZOOM_RATIO]?.let { zoomState.floatValue=it }
                             analysisSource.onCaptureResult(result,plan)
                             result(request,result)
                         }
@@ -248,6 +259,21 @@ internal class CaptureEngine(
                         controlsEnabled = false
                         feedback = "Automatic fallback · settings unverified"
                         session.setRepeatingRequest(original,callback,handler)
+                    }
+                    if(!recording && android.os.Build.VERSION.SDK_INT>=30) {
+                        updateZoom={ value ->
+                            val range=characteristics?.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE)
+                            if(!cancelled && generation==configurationGeneration && range?.contains(value)==true) {
+                                try {
+                                    request.set(CaptureRequest.CONTROL_ZOOM_RATIO,value)
+                                    session.setRepeatingRequest(request.build(),callback,handler)
+                                    zoomRatio=value
+                                } catch(e:Exception) {
+                                    request.set(CaptureRequest.CONTROL_ZOOM_RATIO,zoomRatio)
+                                    feedback="Zoom unavailable"
+                                }
+                            }
+                        }
                     }
                     CameraDiagnostics.record("Stream ${plan?.id} ${plan?.output} analysis=$includeAnalysis startup ${(System.nanoTime()-openedAt)/1000000} ms")
                     analysisAvailable = includeAnalysis && analysisReader != null

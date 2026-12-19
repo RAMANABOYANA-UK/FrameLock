@@ -59,7 +59,7 @@ internal fun followFaces(previous: List<FaceBox>, detected: List<FaceBox>): List
 }
 
 // Android's built-in CPU detector accepts RGB_565 frames of even width.
-private fun platformBoxes(bitmap: Bitmap): List<FaceBox> {
+internal fun platformBoxes(bitmap: Bitmap): List<FaceBox> {
     val w = bitmap.width.toFloat()
     val h = bitmap.height.toFloat()
     val pixels = bitmap.copy(Bitmap.Config.RGB_565, false) ?: return emptyList()

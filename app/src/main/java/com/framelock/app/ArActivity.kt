@@ -137,6 +137,8 @@ class ArActivity : ComponentActivity() {
     @Volatile private var calibration:Calibration?=null
     private var locked6: Pose6? = null
     private var lockedBasis: SceneBasis? = null
+    private var pacerMeters=0.0
+    private var pacerLastNs=0L
     private var pacerStartedNs: Long? = null
     private var pacerAvailable by mutableStateOf(false)
     private var pacerEnabled by mutableStateOf(false)
@@ -221,7 +223,14 @@ class ArActivity : ComponentActivity() {
             val path=if(pacerAvailable) CinematicPath(r.path.map { it.spatial() }) else null
             val started=pacerStartedNs
             val goal=if (pacerEnabled && started!=null && path!=null && path.length>.05 && current!=null)
-                path.timed((current.timestampNs-started)/1e9,path.duration(.3),Pacing.CONSTANT)
+                {
+                    val (along,off)=path.nearest(current.position)
+                    val dt=((current.timestampNs-pacerLastNs)/1e9).coerceIn(0.0,.1)
+                    pacerLastNs=current.timestampNs
+                    val speed=if(off>.15) 0.0 else (.3+(along-pacerMeters)*.8).coerceIn(.08,.55)
+                    pacerMeters=(pacerMeters+speed*dt).coerceAtMost(path.length)
+                    path.timed(pacerMeters,path.duration(1.0),Pacing.CONSTANT)
+                }
             else r.goal.spatial()
             val referenceOrientation=when {
                 recreate -> memory.spatialTarget(epoch)?.quaternion?.let { q -> Quaternion(q[0],q[1],q[2],q[3]).normalized() }
@@ -234,7 +243,7 @@ class ArActivity : ComponentActivity() {
             val sight=subject?.let { Vector3(it.x,final.position.y,it.z) } // explicit height of the locked camera, not facial geometry
             val correction=if(pacerEnabled && path!=null && current!=null && started!=null) {
                 val (distance,cross)=path.nearest(current.position)
-                val expected=((current.timestampNs-started)/1e9*.3).coerceIn(0.0,path.length)
+                val expected=pacerMeters
                 when { cross>.15 -> "Return to the path"; distance-expected>.15 -> "Slow down"; expected-distance>.15 -> "Follow the moving collar"; else -> error?.correction() }
             } else if(r.progress>=.98 || r.goal.distance(now)<.25) error?.correction() else null
             r.copy(rig=final,subjectTarget=sight,sceneAnchors=listOfNotNull(anchors?.a?.vector(),anchors?.b?.vector()),aligned=error?.verified==true,
@@ -265,6 +274,9 @@ class ArActivity : ComponentActivity() {
         progress = rig?.progress?.toFloat()
         spatialHint = if(faceRequired && error!=null && error.local.length()<.15 && composition==false)
             "Adjust framing to align the face with the guide" else rig?.hint ?: "Step back if clear and reset your starting mark."
+        if(faceRequired && face!=null) faceDepth?.takeIf { it.first==faceProbe?.latest?.timestampNs }?.let {
+            spatialHint+=" · Face area ~%.2f m".format(it.second)
+        }
     }
 
     private fun targetReferenceMoved(basis:SceneBasis?):Boolean {
@@ -274,6 +286,11 @@ class ArActivity : ComponentActivity() {
     }
 
     private var currentPose: CameraPose? = null
+    private val clip by lazy { com.framelock.app.capture.ArClip(applicationContext) }
+    private var saveClip by mutableStateOf(false)
+    private var filming by mutableStateOf(false)
+    private val faceDepthReader=com.framelock.app.ar.CentreDepthReader()
+    @Volatile private var faceDepth:Pair<Long,Double>?=null
     private var currentDepth: MeasuredDistance? = null
     private var cameraReady = false
     private val poseTimeout = Runnable {
@@ -432,6 +449,11 @@ class ArActivity : ComponentActivity() {
             return
         }
         gyro.setActive(needsGyro(sourceKind, recording = true, liveShot = false), retry = true)
+        if(saveClip && active===live && cameraReady) {
+            filming=clip.start(session.activeSession)
+            if(!filming) Toast.makeText(this,"AR video unavailable. Tracking only.",Toast.LENGTH_LONG).show()
+        }
+        saveClip=false
         logTake("startTakeRecording")
         ShootingSession.timeline = TakeTimeline()
         practiceProgress.reset()
@@ -444,6 +466,7 @@ class ArActivity : ComponentActivity() {
 
     private fun stopTake(reason: String) {
         if (!recording) return
+        if(filming) { filming=false;clip.stop() }
         logTake("stopTakeAndAnalyze reason=$reason")
         if (active is ReplayPoseSource) {
             replayLabel = "Replay"
@@ -540,11 +563,15 @@ class ArActivity : ComponentActivity() {
                     }
                     if (setupOpen) Setup()
 
-                    if (timer.isNotEmpty()) Label(timer,Coral)
+                    if (timer.isNotEmpty()) Label(if(filming) "REC  ·  $timer" else timer,Coral)
+                    if(startEnabled && !recording && cameraReady && active===live)
+                        Action(if(saveClip) "Silent AR video on · tap to disable" else "Include silent AR video", primary=false) { saveClip=!saveClip }
                     Body(if (warning == LineWarning.RED) "Return to the original side" else spatialHint.ifBlank { hint },Paper)
                     progress?.let { Meter(it) }
                     if (pacerAvailable && !recording) {
-                        Action(if(pacerEnabled) "Stop ghost pacer" else "Ghost pacer · 0.3 m/s", primary=false) {
+                        Action(if(pacerEnabled) "Stop ghost pacer" else "Ghost pacer · adaptive", primary=false) {
+                            pacerMeters=0.0
+                            pacerLastNs=0L
                             pacerEnabled=!pacerEnabled
                             pacerStartedNs=if(pacerEnabled) measured6?.timestampNs else null
                         }
@@ -856,6 +883,12 @@ class ArActivity : ComponentActivity() {
                     val right=frame.camera.displayOrientedPose.xAxis
                     displayRoll=right[1].toDouble().takeIf { it.isFinite() }
                     measured6=frame.measuredPose6(session.frameMemorySessionId)
+                    val probe=faceProbe?.latest
+                    val mark=probe?.center
+                    faceDepth=if(session.depthEnabled && mark!=null && probe.epoch==session.frameMemorySessionId &&
+                        frame.timestamp-probe.timestampNs in 0L..400_000_000L && measured6?.tracked==true)
+                        faceDepthReader.read(frame,mark.x,mark.y)?.takeIf { (it.confidence ?: 0.0)>=.7 }
+                            ?.let { probe.timestampNs to it.metres } else null
                     live.onFrame(frame, session.depthEnabled)
                     val now = SystemClock.elapsedRealtime()
                     if (now >= nextLightMs) {
@@ -902,6 +935,9 @@ class ArActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        saveClip=false
+        if(filming) { filming=false;clip.stop() }
+        faceDepth=null
         foreground = false
         clearRoute()
         scoutOpen = false

@@ -14,7 +14,9 @@ internal class CentreDepthReader {
     private val centre = floatArrayOf(0.5f, 0.5f)
     private val uv = FloatArray(2)
 
-    fun read(frame: Frame): MeasuredDistance? {
+    fun read(frame: Frame, x:Float=.5f,y:Float=.5f): MeasuredDistance? {
+        centre[0]=x
+        centre[1]=y
         frame.transformCoordinates2d(Coordinates2d.VIEW_NORMALIZED, centre, Coordinates2d.IMAGE_NORMALIZED, uv)
         if (uv.any { it !in 0f..1f }) return null
         val mm = available { frame.acquireDepthImage16Bits().use { if (frame.timestamp-it.timestamp in 0..150_000_000L) pixel(it, true) else 0 } } ?: return null
