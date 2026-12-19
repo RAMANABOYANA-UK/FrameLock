@@ -32,7 +32,7 @@ internal fun Bitmap.gray(): GrayFrame {
 
 // Copy the three planes while the AR image is valid. Conversion and feature extraction run on the worker.
 internal fun Frame.copyReference(sessionId: String, cameraId: String?, viewWidth: Int, viewHeight: Int,
-                                 context: FrameContext?): (() -> ReferenceInput)? {
+                                 context: FrameContext?,maxDimension:Int=320): (() -> ReferenceInput)? {
     if(timestamp == 0L || viewWidth <= 0 || viewHeight <= 0) return null
     val corners = FloatArray(6)
     transformCoordinates2d(Coordinates2d.VIEW_NORMALIZED, floatArrayOf(0f,0f,1f,0f,0f,1f),
@@ -54,7 +54,7 @@ internal fun Frame.copyReference(sessionId: String, cameraId: String?, viewWidth
         val sourceWidth=image.width
         val sourceHeight=image.height
         val stamp=image.timestamp
-        val scale=320.0/maxOf(viewWidth,viewHeight)
+        val scale=maxDimension.toDouble()/maxOf(viewWidth,viewHeight)
         val width=(viewWidth*scale).toInt().coerceAtLeast(1)
         val height=(viewHeight*scale).toInt().coerceAtLeast(1)
         val convert: () -> ReferenceInput = {

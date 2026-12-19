@@ -29,8 +29,9 @@ import kotlin.math.roundToInt
  * Main thread owns the overlay and locked bitmaps. The single worker owns all native models.
  * No frame or cutout is persisted. A generation check prevents stale results after clearing.
  */
-internal class PersonGhostController(private val activity:ComponentActivity,shotId:String) {
-    private val slots=slotsFor(shotId)
+internal class PersonGhostController(private val activity:ComponentActivity,shotId:String,
+    side:com.framelock.core.model.LegalSide?=null,private val spatial:Boolean=false) {
+    private val slots=mirroredSlots(slotsFor(shotId),side)
     private val wholeBody=guideFor(shotId).shape==Shape.BODY
     val available=slots.isNotEmpty()
     val supported=available && NativeVision.supported
@@ -43,18 +44,37 @@ internal class PersonGhostController(private val activity:ComponentActivity,shot
     private var generation=0
     private var pending:Pair<Float,Float>?=null
     private var replacement:Int?=null
+    private var refreshing=false
     private var people=emptyList<LockedPerson>()
+    private val bitmapLock=Any()
     private var next=0L
     private var lastPublished=0L
-    private var thermalPaused=false
+    @Volatile private var thermalPaused=false
     private val busy=AtomicBoolean()
     private val worker=Executors.newSingleThreadExecutor()
     private val analyzer=MediaPipeEyelineAnalyzer(activity.applicationContext)
     private var detector:FaceLandmarker?=null
     private var segmenter:PersonCutout?=null
     private var body:BodyLandmarker?=null
+    private var lastBodyTime=0L
+    private var lastBody:BodySignature?=null
     private var videoTime=0L
-    val view=PersonGhostView(activity,slots,::tap)
+    val view=PersonGhostView(activity,slots,::tap).apply { this.spatial=this@PersonGhostController.spatial }
+    @Volatile var worldBillboards:Map<Int,WorldBillboard> = emptyMap()
+        private set
+    private var rotationBase:com.framelock.app.ar.gl.Quaternion?=null
+    private var currentRotation:com.framelock.app.ar.gl.Quaternion?=null
+    private var intrinsics:GhostIntrinsics?=null
+    private var rotationVersion=-1L
+    fun updateRotation(rotation:com.framelock.app.ar.gl.Quaternion?,calibration:GhostIntrinsics?,version:Long) {
+        if(rotationVersion!=version) { rotationBase=null; rotationVersion=version }
+        currentRotation=rotation; intrinsics=calibration
+        view.homography=if(rotation!=null && rotationBase!=null && calibration!=null)
+            rotationHomography(calibration,rotationBase!!,rotation) else null
+        view.invalidate()
+    }
+    fun drawWorld(frame:com.google.ar.core.Frame,renderer:GhostBillboardRenderer,anchors:Map<Int,WorldBillboard>) =
+        synchronized(bitmapLock) { if(thermalPaused) renderer.clear() else renderer.draw(frame,people,anchors,slots) }
 
     private val watchdog=object:Runnable {
         override fun run() {
@@ -74,6 +94,9 @@ internal class PersonGhostController(private val activity:ComponentActivity,shot
         generation++
         pending=null
         replacement=null
+        refreshing=false
+        rotationBase=null
+        view.homography=null
         next=0
         lastPublished=0
         thermalPaused=false
@@ -96,9 +119,23 @@ internal class PersonGhostController(private val activity:ComponentActivity,shot
         if(index<0) return
         generation++
         replacement=index
+        refreshing=false
         pending=null
         publish(people.map { if(it.index==index) it.copy(matched=false,matchSinceMs=null) else it },emptyList())
         status="Tap the new face for subject $role."
+    }
+
+    fun refresh(role:String) {
+        if(!active) return
+        val index=slots.indexOfFirst { it.role==role }
+        val person=people.firstOrNull { it.index==index }
+        val face=person?.lastFace
+        if(face==null || SystemClock.elapsedRealtime()-person.lastSeenMs>500) {
+            status="Wait for a visible tracked subject before refreshing."; return
+        }
+        generation++
+        replacement=index; refreshing=true; pending=face.cx to face.cy
+        status="Hold the subject still while refreshing."
     }
 
     fun clear() {
@@ -106,6 +143,9 @@ internal class PersonGhostController(private val activity:ComponentActivity,shot
         pending=null
         view.acceptTouches=active && !thermalPaused
         replacement=null
+        refreshing=false
+        rotationBase=null
+        view.homography=null
         publish(emptyList(),emptyList())
         status="Tap a visible face to lock it."
         lastPublished=0
@@ -132,7 +172,8 @@ internal class PersonGhostController(private val activity:ComponentActivity,shot
     }
 
     /** The supplier is invoked only after the intake throttle and worker ownership checks. */
-    fun offer(bitmap:(Int)->Bitmap?) {
+    fun canCopyWorldFrame()=!busy.get()
+    fun offer(worldFrame:GhostWorldFrame?=null,deferred:Boolean=false,bitmap:(Int)->Bitmap?) {
         if(!active || isClosed) return
         val now=SystemClock.elapsedRealtime()
         val interval=ghostIntervalMs(DeviceCapabilityEngine.thermal(activity.applicationContext))
@@ -153,28 +194,50 @@ internal class PersonGhostController(private val activity:ComponentActivity,shot
         view.acceptTouches=true
         if(now<next || !busy.compareAndSet(false,true)) return
         val request=pending
+        val refresh=refreshing
         val desiredIndex=replacement ?: slots.indices.firstOrNull { i -> people.none { it.index==i } }
         val snapshot=people
         val token=generation
-        val frame=try { bitmap(if(request!=null) 960 else 480) } catch(_:Exception) { null }
-        if(frame==null) { busy.set(false); return }
+        val capturedRotation=currentRotation
+        val capturedIntrinsics=intrinsics
+        val warped=view.homography?.copyOf()
+        val viewHeight=view.height.toFloat()
+        val rotationEvidenceMissing=rotationBase!=null && (capturedRotation==null || capturedIntrinsics==null)
+        val dimension=if(request!=null) 960 else 480
+        val immediate=if(deferred) null else try { bitmap(dimension) } catch(_:Exception) { null }
+        if(!deferred && immediate==null) { busy.set(false); return }
         pending=null
         next=now+interval
         worker.execute {
+            val frame=immediate ?: try { bitmap(dimension) } catch(_:Exception) { null }
+            if(frame==null) { activity.runOnUiThread { busy.set(false) }; return@execute }
             var created:Bitmap?=null
             try {
                 val analysisStarted=System.nanoTime()
                 val faces=NativeVision.create { detect(frame,now) }
                 if(BuildConfig.DEBUG) Log.d("FrameLock","PersonGhost detect ${(System.nanoTime()-analysisStarted)/1e6} ms")
-                var updated=track(snapshot,if(faces.size>2) emptyList() else faces,frame.width.toFloat()/frame.height,now)
+                if(wholeBody && snapshot.isNotEmpty() && now-lastBodyTime>=500) {
+                    lastBodyTime=now
+                    lastBody=if(DeviceCapabilityEngine.thermal(activity.applicationContext)<2) runCatching {
+                        bodySignature(bodyObservation(frame),frame.width.toFloat()/frame.height)
+                    }.getOrNull() else null
+                }
+                val currentBody=lastBody.takeIf { now-lastBodyTime<=1000 }
+                var updated=track(snapshot,if(faces.size>2 || rotationEvidenceMissing) emptyList() else faces,frame.width.toFloat()/frame.height,now,warped,viewHeight,currentBody)
                 var message=when {
                     faces.size>slots.size && faces.size>2 -> "Multiple people detected. Frame only the intended subjects."
+                    rotationEvidenceMissing -> "Waiting for fresh rotation evidence."
+                    wholeBody && snapshot.isNotEmpty() && currentBody==null -> "Keep the full body visible."
                     updated.isEmpty() -> "Tap a visible face to lock it."
                     updated.any { it.lastFace==null } -> "Subject lost. Use Replace to lock again."
                     updated.all { it.matched } -> "Aligned. Hold steady."
                     else -> updated.firstOrNull { !it.matched }?.let {
                         if(slots[it.index].rearView) "Rear view guide · alignment unverified."
-                        else it.lastFace?.let { face -> instruction(face,slots[it.index],frame.width.toFloat()/frame.height) }
+                        else it.lastFace?.let { face ->
+                            val observed=faces.minByOrNull { b -> kotlin.math.hypot(b.face.cx-face.cx,b.face.cy-face.cy) }
+                            val transform=observed?.let { b -> similarity(b.landmarks.map { p -> GhostPoint(p.x*frame.width/frame.height,p.y) },warpLandmarks(it.landmarks,warped,viewHeight)) }
+                            geometryInstruction(transform,face,slots[it.index],frame.width.toFloat()/frame.height)
+                        }
                     } ?: "Adjust framing."
                 }
                 if(request!=null && desiredIndex!=null) {
@@ -184,19 +247,42 @@ internal class PersonGhostController(private val activity:ComponentActivity,shot
                         val face=faces[selected]
                         val otherAssigned=updated.firstOrNull { it.index!=desiredIndex && it.lastFace!=null &&
                             kotlin.math.hypot(it.lastFace.cx-face.face.cx,it.lastFace.cy-face.face.cy)<.05f }
-                        val crop=if(otherAssigned!=null) null else NativeVision.create { crop(frame,face,faces.filterIndexed { i,_ -> i!=selected }) }
-                        if(crop==null) message=if(wholeBody) "Show the entire person and tap again." else "Separate people and keep the face in frame."
+                        val old=snapshot.firstOrNull { it.index==desiredIndex }
+                        val motion=old?.capturedFace?.let { kotlin.math.hypot(it.cx-face.face.cx,it.cy-face.face.cy) } ?: 1f
+                        val refreshValid=!refresh || (old?.track!=null && motion<=.05f &&
+                            clothingDifference(old.track.clothing,face.clothing)<.2f)
+                        val quality=if(!refreshValid) "Return to the captured position before refreshing" else quality(frame,face)
+                        val crop=if(otherAssigned!=null || quality!=null) null else NativeVision.create {
+                            crop(frame,face,faces.filterIndexed { i,_ -> i!=selected },if(refresh) old?.mask else null,motion)
+                        }
+                        if(crop==null) message=quality ?: if(wholeBody) "Show the entire person and tap again." else "Separate people and keep the face in frame."
                         else {
                             val (image,anchorX,anchorY,faceHeight)=crop
                             created=image
-                            val locked=LockedPerson(desiredIndex,image,anchorX,anchorY,faceHeight,face.face,now)
+                            val billboard=worldFrame?.let { worldBillboard(it,slots[desiredIndex],image.width,image.height,anchorX,anchorY,faceHeight) }
+                            val locked=LockedPerson(desiredIndex,image,anchorX,anchorY,faceHeight,face.face,now,
+                                track=updateTrack(null,face.face,now,face.clothing),landmarks=targetLandmarks(face.landmarks,face.face,slots[desiredIndex],frame.width.toFloat()/frame.height),
+                                world=if(refresh) old?.world ?: billboard else billboard,mask=crop.mask,capturedFace=face.face,body=crop.body)
                             updated=(updated.filter { it.index!=desiredIndex }+locked).sortedBy { it.index }
                             message="Subject ${slots[desiredIndex].role} locked. " +
                                 if(updated.size<slots.size) "Tap the next face." else "Move to match the ghost."
+                            val distance=capturedIntrinsics?.let { estimatedDistance(it.fy,slots[desiredIndex].faceHeight*viewHeight.toDouble()) }
+                            if(distance!=null) message+=" · About ${String.format(java.util.Locale.US,"%.1f",distance)} m away." +
+                                if(distance<.8) " Step back and zoom if available." else ""
+                            worldFrame?.let { worldDistanceHint(it,slots[desiredIndex]) }?.let { message+=" · $it" }
                         }
                     }
                 }
                 val result=updated
+                val luminance=slots.mapIndexed { index,slot ->
+                    val samples=(-2..2).flatMap { y -> (-2..2).map { x ->
+                        val px=((slot.cx+x*slot.faceHeight*.12f)*frame.width).toInt().coerceIn(0,frame.width-1)
+                        val py=((slot.cy+y*slot.faceHeight*.12f)*frame.height).toInt().coerceIn(0,frame.height-1)
+                        val p=frame.getPixel(px,py)
+                        (.299*android.graphics.Color.red(p)+.587*android.graphics.Color.green(p)+.114*android.graphics.Color.blue(p))/255
+                    } }
+                    index to samples.average().toFloat()
+                }.toMap()
                 val createdImage=created
                 activity.runOnUiThread {
                     try { if(token!=generation || !active || isClosed) createdImage?.recycle()
@@ -205,7 +291,9 @@ internal class PersonGhostController(private val activity:ComponentActivity,shot
                         val displayed=if(fresh) result else result.map { it.copy(matched=false,matchSinceMs=null) }
                         val matched=displayed.any { value -> value.matched && people.none { it.index==value.index && it.matched } }
                         publish(displayed,if(fresh) faces else emptyList())
-                        if(createdImage!=null) replacement=null
+                        view.backgroundLuma=luminance
+                        if(createdImage!=null) { replacement=null; refreshing=false }
+                        if(createdImage!=null && rotationBase==null && capturedIntrinsics!=null) rotationBase=capturedRotation
                         status=if(fresh) message else "Waiting for fresh alignment evidence."
                         lastPublished=SystemClock.elapsedRealtime()
                         if(matched && activity.getSharedPreferences("creative",0).getBoolean("haptics",true))
@@ -229,40 +317,91 @@ internal class PersonGhostController(private val activity:ComponentActivity,shot
         val model=detector ?: NativeVision.create {
             FaceLandmarker.createFromOptions(activity.applicationContext,FaceLandmarker.FaceLandmarkerOptions.builder()
                 .setBaseOptions(BaseOptions.builder().setModelAssetPath("face_landmarker.task").setDelegate(Delegate.CPU).build())
-                .setRunningMode(RunningMode.VIDEO).setNumFaces(3).setOutputFacialTransformationMatrixes(true).build())
+                .setRunningMode(RunningMode.VIDEO).setNumFaces(3).setOutputFacialTransformationMatrixes(true)
+                .setOutputFaceBlendshapes(true).build())
         }.also { detector=it }
         videoTime=maxOf(videoTime+1,now)
         return BitmapImageBuilder(bitmap).build().use { image ->
             val result=model.detectForVideo(image,videoTime)
             val matrices=result.facialTransformationMatrixes().orElse(emptyList())
+            val blends=result.faceBlendshapes().orElse(emptyList())
             result.faceLandmarks().mapIndexedNotNull { index,points ->
                 if(points.isEmpty()) return@mapIndexedNotNull null
+                val pose=matrices.getOrNull(index)?.let(::headPose)
+                val labels=blends.getOrNull(index)?.associate { it.categoryName() to it.score() }.orEmpty()
+                val blink=labels["eyeBlinkLeft"]?.let { a -> labels["eyeBlinkRight"]?.let { b -> maxOf(a,b) } }
                 val box=FaceBox(points.minOf { it.x() },points.minOf { it.y() },points.maxOf { it.x() },points.maxOf { it.y() },
-                    matrices.getOrNull(index)?.let(analyzer::extractHeadYawDegrees)?.toFloat())
+                    matrices.getOrNull(index)?.let(analyzer::extractHeadYawDegrees)?.toFloat(),pose,
+                    listOf(33,263,1,61,291).mapNotNull { points.getOrNull(it)?.let { point -> GhostPoint(point.x(),point.y()) } },
+                    blink=blink,jaw=labels["jawOpen"])
                 box.takeIf { it.width>0 && it.height>.025f && it.left>=0 && it.right<=1 && it.top>=0 && it.bottom<=1 }
+                    ?.let { it.copy(clothing=clothing(bitmap,it)) }
             }
         }
     }
 
-    private fun track(previous:List<LockedPerson>,faces:List<FaceBox>,aspect:Float,now:Long):List<LockedPerson> {
-        val assignments=assignFaces(previous.map { it.lastFace?.takeIf { _ -> now-it.lastSeenMs<=1500 } },faces,aspect)
+    private fun track(previous:List<LockedPerson>,faces:List<FaceBox>,aspect:Float,now:Long,warped:FloatArray?,viewHeight:Float,
+                      currentBody:BodySignature?):List<LockedPerson> {
+        val assignments=trackAssignment(previous.map { it.track?.takeIf { _ -> it.lastFace!=null } },faces,now,aspect)
         return previous.mapIndexed { i,person ->
-            val live=assignments[i]?.let { faces[it].face }
-            if(live==null) person.copy(lastFace=person.lastFace?.takeIf { now-person.lastSeenMs<=1500 },matched=false,matchSinceMs=null)
+            val box=assignments[i]?.let { faces[it] }
+            val live=box?.face
+            if(live==null) person.copy(lastFace=person.lastFace?.takeIf { now-person.lastSeenMs<=1500 },matched=false,matchSinceMs=null,errors=emptyList())
             else {
-                val good=canMatch(live,slots[person.index],aspect,person.matched)
+                val state=updateTrack(person.track,live,now,box.clothing)
+                val reference=warpLandmarks(person.landmarks,warped,viewHeight)
+                val error=alignmentError(box,slots[person.index],reference,aspect)
+                val errors=if(error==null) emptyList() else (person.errors+error).takeLast(5)
+                val good=!spatial && (!wholeBody || bodyMatches(person.body,currentBody)==true) &&
+                    medianError(errors)?.let { isMatch(it,person.matched) }==true
                 val since=if(good) person.matchSinceMs ?: now else null
-                person.copy(lastFace=live,lastSeenMs=now,matchSinceMs=since,matched=since!=null && now-since>=400)
+                person.copy(lastFace=state.face,lastSeenMs=now,matchSinceMs=since,matched=since!=null && now-since>=400,
+                    track=state,errors=errors)
             }
         }
     }
 
-    private data class Cut(val image:Bitmap,val anchorX:Float,val anchorY:Float,val heightPx:Float)
+    private fun clothing(bitmap:Bitmap,face:FaceBox):List<Float> {
+        val bins=FloatArray(12); val hsv=FloatArray(3)
+        val left=(face.left*bitmap.width).toInt().coerceIn(0,bitmap.width-1)
+        val right=(face.right*bitmap.width).toInt().coerceIn(left+1,bitmap.width)
+        val top=((face.bottom+face.height*.35f)*bitmap.height).toInt().coerceIn(0,bitmap.height)
+        val bottom=((face.bottom+face.height*1.2f)*bitmap.height).toInt().coerceIn(top,bitmap.height)
+        var count=0
+        for(y in top until bottom step 4) for(x in left until right step 4) {
+            android.graphics.Color.colorToHSV(bitmap.getPixel(x,y),hsv)
+            val bin=if(hsv[1]<.15f) if(hsv[2]<.35f) 10 else 11 else (hsv[0]/36).toInt().coerceIn(0,9)
+            bins[bin]++; count++
+        }
+        return if(count<10) emptyList() else bins.map { it/count }
+    }
 
-    private fun crop(frame:Bitmap,face:FaceBox,others:List<FaceBox>):Cut? {
+    private fun quality(bitmap:Bitmap,face:FaceBox):String? {
+        val x0=(face.left*bitmap.width).toInt().coerceIn(1,bitmap.width-2)
+        val y0=(face.top*bitmap.height).toInt().coerceIn(1,bitmap.height-2)
+        val x1=(face.right*bitmap.width).toInt().coerceIn(x0+1,bitmap.width-1)
+        val y1=(face.bottom*bitmap.height).toInt().coerceIn(y0+1,bitmap.height-1)
+        fun gray(x:Int,y:Int):Double { val p=bitmap.getPixel(x,y); return .299*android.graphics.Color.red(p)+.587*android.graphics.Color.green(p)+.114*android.graphics.Color.blue(p) }
+        var count=0; var clipped=0; var sum=0.0; var square=0.0
+        for(y in y0 until y1 step 2) for(x in x0 until x1 step 2) {
+            val g=gray(x,y); val lap=4*g-gray(x-1,y)-gray(x+1,y)-gray(x,y-1)-gray(x,y+1)
+            if(g<15 || g>240) clipped++
+            sum+=lap; square+=lap*lap; count++
+        }
+        return lockQuality(face,square/count-(sum/count)*(sum/count),clipped.toFloat()/count)
+    }
+
+    private data class Cut(val image:Bitmap,val anchorX:Float,val anchorY:Float,val heightPx:Float,val mask:FloatArray,val body:BodySignature?)
+
+    private fun bodyObservation(frame:Bitmap):com.framelock.app.vision.BodyGeometry? {
+        val model=body ?: BodyLandmarker(activity.applicationContext).also { body=it }
+        return model.observe(frame,0,floatArrayOf(0f,0f,1f,0f,0f,1f))
+    }
+
+    private fun crop(frame:Bitmap,face:FaceBox,others:List<FaceBox>,previous:FloatArray?,motion:Float):Cut? {
+        val observation=if(wholeBody) bodyObservation(frame) else null
         val bodyBounds=if(wholeBody) {
-            val model=body ?: BodyLandmarker(activity.applicationContext).also { body=it }
-            model.observe(frame,0,floatArrayOf(0f,0f,1f,0f,0f,1f))?.fullBounds?.let {
+            observation?.fullBounds?.let {
                 CropBox((it.left-.05f).coerceAtLeast(0f),(it.top-.07f).coerceAtLeast(0f),
                     (it.right+.05f).coerceAtMost(1f),(it.bottom+.04f).coerceAtMost(1f))
             }
@@ -277,16 +416,18 @@ internal class PersonGhostController(private val activity:ComponentActivity,shot
         try {
             val start=System.nanoTime()
             val model=segmenter ?: PersonCutout(activity.applicationContext).also { segmenter=it }
-            val cut=model.cut(bitmap) ?: return null
+            val cut=model.cutWithMask(bitmap,previous,motion) ?: return null
             if(BuildConfig.DEBUG) Log.d("FrameLock","PersonGhost segment ${(System.nanoTime()-start)/1e6} ms")
-            return Cut(cut,(face.face.cx*frame.width-left)/bitmap.width,
-                (face.face.cy*frame.height-top)/bitmap.height,face.height*frame.height)
+            return Cut(cut.bitmap,(face.face.cx*frame.width-left)/bitmap.width,
+                (face.face.cy*frame.height-top)/bitmap.height,face.height*frame.height,cut.alpha,
+                bodySignature(observation,frame.width.toFloat()/frame.height))
         } finally { if(bitmap!==frame) bitmap.recycle() }
     }
 
-    private fun publish(next:List<LockedPerson>,faces:List<FaceBox>) {
+    private fun publish(next:List<LockedPerson>,faces:List<FaceBox>) = synchronized(bitmapLock) {
         val old=people
         people=next
+        worldBillboards=next.mapNotNull { person -> person.world?.let { person.index to it } }.toMap()
         view.render(next,faces)
         for(person in old) if(next.none { it.image===person.image }) person.image.recycle()
     }

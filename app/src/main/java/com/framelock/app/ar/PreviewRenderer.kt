@@ -18,9 +18,11 @@ internal class PreviewRenderer(
     private val rotation: () -> Int,
     private val onFrame: (Frame) -> Unit,
     private val onError: (Exception) -> Unit,
-    private val floorScene: () -> FloorScene? = { null }
+    private val floorScene: () -> FloorScene? = { null },
+    private val ghostDraw: ((Frame,com.framelock.app.ghost.GhostBillboardRenderer)->Unit)? = null
 ) : GLSurfaceView.Renderer {
     private val floor = FloorRenderer()
+    private val ghostRenderer=com.framelock.app.ghost.GhostBillboardRenderer()
     private fun buffer() = ByteBuffer.allocateDirect(8 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
     private val quad = buffer().apply {
         put(floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f))
@@ -78,6 +80,7 @@ internal class PreviewRenderer(
             glGetProgramiv(program, GL_LINK_STATUS, names, 0)
             check(names[0] != 0) { glGetProgramInfoLog(program) }
             floor.create(::shader)
+            if(ghostDraw!=null) ghostRenderer.create(::shader)
         } catch (e: Exception) {
             failed = true
             onError(e)
@@ -118,6 +121,9 @@ internal class PreviewRenderer(
                     )
                     floor.draw(frame,width,height,depthUv,session.depthEnabled,it.anchors, it.target, it.legal, it.route,it.lightMarks,it.placements)
                 }
+                ghostDraw?.invoke(frame,ghostRenderer)
+            } else if(ghostDraw!=null) {
+                ghostRenderer.clear()
             }
             com.framelock.app.capture.RuntimeStats.render(System.nanoTime()-started, camera.trackingState == TrackingState.TRACKING)
         } catch (e: Exception) {

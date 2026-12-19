@@ -88,6 +88,29 @@ class ArActivity : ComponentActivity() {
     private var replayEnabled by mutableStateOf(false)
     private var setupOpen by mutableStateOf(false)
     private var showPlacement by mutableStateOf(true)
+    private var arGhostOn by mutableStateOf(false)
+    @Volatile private var arGhost:com.framelock.app.ghost.PersonGhostController?=null
+    private val ghostAnchors=com.framelock.app.ghost.ArGhostAnchors()
+    private var nextGhostFrame=0L
+    private var nextGhostProjection=0L
+
+    private fun closeArGhost() {
+        arGhost?.let { it.close(); content.removeView(it.view) }
+        arGhost=null
+        arGhostOn=false
+        preview?.queueEvent { ghostAnchors.clear() }
+    }
+
+    private fun toggleArGhost() {
+        if(arGhostOn) { closeArGhost(); return }
+        val shot=coordinator.currentShot()
+        val controller=com.framelock.app.ghost.PersonGhostController(this,shot.shotTypeId,shot.legalSide,true)
+        if(!controller.setActive(true)) {
+            Toast.makeText(this,controller.status,Toast.LENGTH_SHORT).show(); controller.close(); return
+        }
+        arGhost=controller; arGhostOn=true
+        content.addView(controller.view,1,FrameLayout.LayoutParams(-1,-1))
+    }
     private var hint by mutableStateOf("")
     private var timer by mutableStateOf("")
     private val tick = object : Runnable {
@@ -375,8 +398,10 @@ class ArActivity : ComponentActivity() {
                         Box(Modifier.weight(1f)) { Label(warningLabel, androidx.compose.ui.graphics.Color(warning?.color ?: LineWarning.GREY.color)) }
                         if (!buttons.stop) {
                             RoundAction(Glyph.Mark, "Recreate") {
-                                if (cameraReady) enterRecreate() else Toast.makeText(this@ArActivity, "Open Frame Memory from Create for visual matching.", Toast.LENGTH_SHORT).show()
+                                if (cameraReady) { closeArGhost(); enterRecreate() } else Toast.makeText(this@ArActivity, "Open Frame Memory from Create for visual matching.", Toast.LENGTH_SHORT).show()
                             }
+                            if(com.framelock.app.ghost.slotsFor(illustratedShotId).isNotEmpty() && cameraReady)
+                                RoundAction(Glyph.Mark,"Person Ghost",arGhostOn) { toggleArGhost() }
                             RoundAction(Glyph.Camera, "Photo or video") { val shot = coordinator.currentShot()
                                 val entry = library[shot.shotTypeId]
                                 val locked = coordinator.lockedSpotForShot(shot.shotNumber) != null
@@ -389,6 +414,15 @@ class ArActivity : ComponentActivity() {
                                             coordinator.lockedSpotForShot(shot.shotNumber),
                                             masterPose?.yaw, masterPose?.pitch, "AR rehearsal").encode())
                                     .putExtra("framingCue", cue + "\n" + (entry?.let { recipe(it).prepare } ?: ""))) }
+                        }
+                    }
+                    if(arGhostOn) arGhost?.let { ghost ->
+                        Body(ghost.status,Paper)
+                        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                            Box(Modifier.weight(1f)) { Action("Clear",primary=false) { ghost.clear() } }
+                            ghost.slotRoles.forEach { role ->
+                                Box(Modifier.weight(1f)) { Action("Replace $role",primary=false) { ghost.replace(role) } }
+                            }
                         }
                     }
                     if (experience() == Experience.PRO) {
@@ -426,6 +460,7 @@ class ArActivity : ComponentActivity() {
     }
 
     private fun bindShot() {
+        if(arGhostOn) closeArGhost()
         clearRoute()
         crossing = CrossingFeedback()
         val shot = coordinator.currentShot()
@@ -925,7 +960,7 @@ class ArActivity : ComponentActivity() {
                     VisualAnalysisRuntime.epoch = session.frameMemorySessionId
                     if (BuildConfig.DEBUG) arFrames++
                     if (recreate) memory.trackingEpoch(session.frameMemorySessionId)
-                    if (active === live && !recreate) {
+                    if (active === live && !recreate && arGhost==null) {
                         session.activeSession?.let {
                             analysisSource.onFrame(frame, it, surface.display?.rotation ?: 0,
                                 session.sensorOrientationDegrees)
@@ -945,6 +980,23 @@ class ArActivity : ComponentActivity() {
                     measured6=frame.measuredPose6(session.frameMemorySessionId)
                     live.onFrame(frame, session.depthEnabled)
                     val now = SystemClock.elapsedRealtime()
+                    val ghost=arGhost
+                    if(ghost!=null && !recreate && now>=nextGhostProjection) {
+                        nextGhostProjection=now+33
+                        val pose=frame.measuredPose6(session.frameMemorySessionId)
+                        val projection=FloatArray(16).also { frame.camera.getProjectionMatrix(it,0,.1f,30f) }
+                        val depth=live.depth?.takeIf { (it.confidence ?: 0.0)>=.75 && it.metres>0 }?.metres
+                        val context=pose?.let { com.framelock.app.ghost.GhostWorldFrame(it,projection,depth) }
+                        val copy=if(context!=null && now>=nextGhostFrame && ghost.canCopyWorldFrame()) {
+                            nextGhostFrame=now+250
+                            runCatching { frame.copyReference(session.frameMemorySessionId,session.frameMemoryCameraId,surface.width,surface.height,null,480) }.getOrNull()
+                        } else null
+                        runOnUiThread {
+                            if(arGhost===ghost) {
+                                if(copy!=null && context!=null) ghost.offer(context,deferred=true) { copy().bitmap }
+                            }
+                        }
+                    }
                     if (now >= nextLightMs) {
                         nextLightMs = now + 200
                         calibration=frame.imageCalibration()
@@ -964,6 +1016,16 @@ class ArActivity : ComponentActivity() {
                     }
                 },
                 onError = { runOnUiThread { showError(it) } },
+                ghostDraw={ frame,renderer ->
+                    val ghost=arGhost
+                    val activeSession=session.activeSession
+                    if(ghost==null || activeSession==null || recreate || testActors) {
+                        ghostAnchors.clear(); renderer.clear()
+                    } else {
+                        val anchors=ghostAnchors.update(activeSession,ghost.worldBillboards,session.frameMemorySessionId)
+                        ghost.drawWorld(frame,renderer,anchors)
+                    }
+                },
                 floorScene = {
                     val route = guidance?.takeIf { epoch == session.frameMemorySessionId }
                     val marks=scoutMarks.filter { it.epoch==session.frameMemorySessionId && active===live && !recreate && !testActors }
@@ -995,6 +1057,7 @@ class ArActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        if(arGhostOn) closeArGhost()
         foreground = false
         clearRoute()
         resetScout()

@@ -81,6 +81,7 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
     private var roll by mutableStateOf<Float?>(null)
     private var pitch by mutableStateOf<Float?>(null)
     private var gyroTime = 0L
+    private val ghostGyro=com.framelock.app.ghost.GyroHistory()
     private var moving = true
     private val sensors by lazy { getSystemService(SensorManager::class.java) }
     private val orientation = object : SensorEventListener {
@@ -88,6 +89,8 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
         override fun onSensorChanged(event: SensorEvent) {
             val v = event.values
             if (event.sensor.type == Sensor.TYPE_GYROSCOPE) {
+                val axis=com.framelock.app.ghost.displayGyro(v[0].toDouble(),v[1].toDouble(),v[2].toDouble(),preview.display?.rotation ?: 0)
+                ghostGyro.add(event.timestamp,axis.x,axis.y,axis.z)
                 val now=System.nanoTime()
                 val dt=(now-gyroTime)/1e9f
                 if (dt in 0f..0.25f) {
@@ -280,6 +283,11 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
                                     Box(Modifier.weight(1f)) { Action("Clear",primary=false) { people.clear() } }
                                     people.slotRoles.forEach { role ->
                                         Box(Modifier.weight(1f)) { Action("Replace $role",primary=false) { people.replace(role) } }
+                                    }
+                                }
+                                if(stage==Stage.READY) Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                    people.slotRoles.forEach { role ->
+                                        Box(Modifier.weight(1f)) { Action("Refresh $role",primary=false) { people.refresh(role) } }
                                     }
                                 }
                             }
@@ -605,9 +613,17 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
     override fun onSurfaceTextureAvailable(texture: SurfaceTexture, w: Int, h: Int) = connect()
     override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, w: Int, h: Int) = Unit
     override fun onSurfaceTextureUpdated(texture: SurfaceTexture) {
-        if(ghostOn && stage==Stage.READY && preview.width>0 && preview.height>0) people.offer { maxDimension ->
+        if(ghostOn && stage==Stage.READY && preview.width>0 && preview.height>0) {
+            val camera=plan
+            val calibration=camera?.intrinsics?.takeUnless { camera.mirrored }?.let {
+                com.framelock.app.ghost.displayIntrinsics(it,camera.preview.width.toDouble()/camera.preview.height,
+                    camera.rotation,preview.width,preview.height)
+            }
+            people.updateRotation(ghostGyro.at(texture.timestamp),calibration,ghostGyro.version)
+            people.offer { maxDimension ->
             val factor=maxDimension.toDouble()/maxOf(preview.width,preview.height)
             preview.getBitmap((preview.width*factor).toInt().coerceAtLeast(1),(preview.height*factor).toInt().coerceAtLeast(1))
+            }
         }
         if (!recreate || stage != Stage.READY || preview.width == 0 || preview.height == 0) return
         memory.offer {
@@ -634,7 +650,7 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
 
     private fun installPersonGhost() {
         if(::people.isInitialized) frame.removeView(people.view)
-        people=PersonGhostController(this,coach?.id.orEmpty())
+        people=PersonGhostController(this,coach?.id.orEmpty(),sceneContext?.shot?.legalSide)
         // Only the preview TextureView and recorder/ImageReader surfaces feed Camera2.
         // This separate overlay View is never attached to CaptureEngine output surfaces.
         frame.addView(people.view,FrameLayout.LayoutParams(-1,-1,Gravity.CENTER))

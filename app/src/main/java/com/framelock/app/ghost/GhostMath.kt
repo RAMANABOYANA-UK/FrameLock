@@ -3,7 +3,9 @@ package com.framelock.app.ghost
 import kotlin.math.abs
 import kotlin.math.hypot
 
-internal data class FaceBox(val left:Float,val top:Float,val right:Float,val bottom:Float,val yaw:Float?) {
+internal data class FaceBox(val left:Float,val top:Float,val right:Float,val bottom:Float,val yaw:Float?,
+    val pose:HeadPose?=null,val landmarks:List<GhostPoint> = emptyList(),val clothing:List<Float> = emptyList(),
+    val blink:Float?=null,val jaw:Float?=null) {
     val width get()=right-left
     val height get()=bottom-top
     val face get()=LiveFace((left+right)/2,(top+bottom)/2,height,yaw)
