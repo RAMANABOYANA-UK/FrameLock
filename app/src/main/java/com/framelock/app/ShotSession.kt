@@ -61,6 +61,7 @@ internal data class FinderState(
 /** Each mode owns its own locks and reviews. Rehearsal poses must never enter a live take. */
 internal class ShotSession(val rehearsal: Boolean) {
     private var engine = ContinuityCoordinator(ScriptParser())
+    fun target(number: Int) = engine.lockedSpotForShot(number)
     private var original = engine.scenePlan.value
     private val mutable = MutableStateFlow(FinderState(engine.scenePlan.value))
     val state = mutable.asStateFlow()

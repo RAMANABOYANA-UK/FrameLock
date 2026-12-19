@@ -45,7 +45,8 @@ import com.framelock.app.ar.PreviewRenderer
 import com.framelock.app.ar.ArCoreAnalysisSource
 import com.framelock.app.vision.VisualAnalysisRuntime
 import com.google.ar.core.LightEstimate
-import com.framelock.app.ar.gl.FloorScene
+import com.framelock.app.ar.gl.*
+import com.framelock.app.vision.Observation
 import com.framelock.core.model.GuidanceLevel
 import com.framelock.core.model.ShotType
 import com.framelock.core.model.TakeReview
@@ -120,11 +121,67 @@ class ArActivity : ComponentActivity() {
     private var warning by mutableStateOf<LineWarning?>(null)
     private var crossing = CrossingFeedback()
     private var haptics by mutableStateOf(true)
+    private var scoutOpen by mutableStateOf(false)
+    private var epoch by mutableStateOf("")
+    private var recommendation by mutableStateOf<Observation?>(null)
+    private var spatialHint by mutableStateOf("")
+    private var progress by mutableStateOf<Float?>(null)
+    private var origin: GuidePose? = null
+    @Volatile private var masterEpoch: String? = null
+    private var masterPose: GuidePose? = null
+    @Volatile private var guidance: Route? = null
+
+    private fun clearRoute() {
+        origin = null
+        guidance = null
+        progress = null
+        recommendation = null
+        spatialHint = ""
+    }
+
+    private fun direct(pose: CameraPose) {
+        if (epoch != session.frameMemorySessionId || pose.trackingState != TrackingState.TRACKING) {
+            clearRoute()
+            epoch = session.frameMemorySessionId
+            if (pose.trackingState != TrackingState.TRACKING) {
+                spatialHint = "Move slowly over a textured, well-lit floor."
+                return
+            }
+        }
+        val now = pose.guide()
+        val anchors = actors.floorAnchors
+        val shot = coordinator.currentShot()
+        val lock = coordinator.lockedSpotForShot(shot.shotNumber)
+        val saved = memory.spatialTarget(epoch)?.takeIf { recreate }?.let {
+            val angle = com.framelock.app.ar.cameraAngles(it.quaternion.map(Double::toFloat).toFloatArray(),now.yaw)
+            GuidePose(it.position[0],it.position[1],it.position[2],angle.yawRad,angle.pitchRad)
+        }
+        val target = if (recreate) saved else recommendation?.takeIf { it.epoch==epoch }?.pose
+        if (target == null && (recreate || !validLock(masterEpoch,epoch,true) || lock == null || anchors == null || actors.positions.refining)) {
+            guidance = null
+            progress = null
+            spatialHint = when {
+                recreate -> ""
+                actors.positions.refining -> "Move slowly until the floor mark settles."
+                anchors == null -> "Tap the floor at your subject’s feet."
+                else -> "Confirm your starting position."
+            }
+            return
+        }
+        val start = origin ?: (if (target == null) masterPose ?: now else now).copy(x=if (target == null) lock!!.x else now.x,z=if (target == null) lock!!.z else now.z).also { origin = it }
+        val next = route(if (target == null) shot.shotTypeId else "reference",start,now,anchors?.a?.position,target)
+        guidance = next
+        progress = next?.progress?.toFloat()
+        spatialHint = next?.hint ?: "Step back if clear and reset your starting mark."
+    }
+
     private var currentPose: CameraPose? = null
     private var currentDepth: MeasuredDistance? = null
     private var cameraReady = false
     private val poseTimeout = Runnable {
         currentPose = null
+        clearRoute()
+        masterEpoch = null
         shotPanel.showLight(AmbientLight.UNAVAILABLE)
         status = "Waiting for camera pose…"
         updateWarning()
@@ -176,13 +233,20 @@ class ArActivity : ComponentActivity() {
                                 val locked = coordinator.lockedSpotForShot(shot.shotNumber) != null
                                 val cue = (entry?.name ?: shot.title) + if (locked) " · Starting position locked" else " · Position not locked"
                                 startActivity(Intent(this@ArActivity, CaptureActivity::class.java)
+                                    .putExtra("coachShot",shot.shotTypeId)
                                     .putExtra("framingCue", cue + "\n" + (entry?.let { recipe(it).prepare } ?: ""))) }
                         }
                     }
                     if (experience() == Experience.PRO) Row {
                         Box(Modifier.weight(1f)) { Body(status) }
                         AndroidView({ miniMap }, Modifier.size(115.dp).glass(18.dp))
-                    } else if (status.startsWith("AR unavailable") || status.contains("denied")) Body(status)
+                    }
+                    if (status.startsWith("AR unavailable") || status.contains("denied") || currentPose?.trackingState == TrackingState.PAUSED) {
+                        if (experience() != Experience.PRO && currentPose == null) Body(status)
+                        Label("2D example · Camera opens Photo / Video", Lime)
+                        val id = coordinator.currentShot().shotTypeId
+                        key(id) { AndroidView({ ShotIllustrationView(it,id) }, Modifier.fillMaxWidth().height(98.dp)) }
+                    }
                 }
             }
         }
@@ -198,6 +262,7 @@ class ArActivity : ComponentActivity() {
     }
 
     private fun bindShot() {
+        clearRoute()
         crossing = CrossingFeedback()
         val shot = coordinator.currentShot()
         shotPanel.bind(shotPanelModel(shot, library[shot.shotTypeId]))
@@ -298,7 +363,8 @@ class ArActivity : ComponentActivity() {
 
     private fun updateWarning() {
         val tracking = currentPose?.trackingState
-        val locked = coordinator.lockedSpotForShot(coordinator.currentShot().shotNumber) != null
+        val locked = coordinator.lockedSpotForShot(coordinator.currentShot().shotNumber) != null &&
+            (active !== live || validLock(masterEpoch,epoch,currentPose?.trackingState == TrackingState.TRACKING))
         val replay = active is ReplayPoseSource
         val buttons = takeButtons(coordinator.activeShotIndex.value, coordinator.scenePlan.value.shots.size,
             locked, tracking, recording, replay)
@@ -350,13 +416,23 @@ class ArActivity : ComponentActivity() {
         setupOpen = coordinator.lockedSpots.value.isEmpty()
         guideControls = ComposeView(this).apply {
             setContent {
-                Column(Modifier.fillMaxWidth().glass(22.dp, true).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (scoutOpen) ScoutDialog(epoch,session.frameMemoryCameraId,{ scoutOpen=false }) {
+                    recommendation = it
+                    origin = null
+                }
+                if (!scoutOpen) Column(Modifier.fillMaxWidth().glass(22.dp, true).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     shotPanel.Content(buttons) { delta ->
                         if (coordinator.selectShot(coordinator.activeShotIndex.value + delta)) bindShot()
                     }
                     if (setupOpen) Setup()
-                    Body(timer.ifEmpty { hint }, if (buttons.stop) Coral else Paper)
+
+                    if (timer.isNotEmpty()) Label(timer,Coral)
+                    Body(if (warning == LineWarning.RED) "Return to the original side" else spatialHint.ifBlank { hint },Paper)
+                    progress?.let { Meter(it) }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (buttons.reset && epoch.isNotEmpty()) RoundAction(Glyph.Mark,"LightScout", recommendation!=null) {
+                            if (recommendation != null) clearRoute() else scoutOpen = true
+                        }
                         if (buttons.reset) RoundAction(Glyph.Settings, "Setup", setupOpen) { setupOpen = !setupOpen }
                         if (BuildConfig.DEBUG && experience() == Experience.PRO && replayEnabled) {
                             Box(Modifier.weight(1f)) {
@@ -405,6 +481,9 @@ class ArActivity : ComponentActivity() {
                 Glyph.Lock, enabled = masterEnabled) {
                 when (coordinator.lockAllFromMaster()) {
                     is LockResult.Locked, is LockResult.LockedWithoutAxis -> {
+                        clearRoute()
+                        masterEpoch = epoch
+                        masterPose = currentPose?.guide()
                         setupOpen = false
                         currentPose?.let(::evaluatePose)
                         updateWarning()
@@ -517,6 +596,7 @@ class ArActivity : ComponentActivity() {
         }
         val now = SystemClock.elapsedRealtime()
         if (now >= nextDisplayMs) {
+            if (active === live) direct(pose)
             nextDisplayMs = now + 100
             status = String.format(
                 Locale.US, "%s%s\nx %.3f m\nz %.3f m\nyaw %+.3f rad",
@@ -623,6 +703,7 @@ class ArActivity : ComponentActivity() {
                 session,
                 rotation = { surface.display?.rotation ?: 0 },
                 onFrame = { frame ->
+                    VisualAnalysisRuntime.epoch = session.frameMemorySessionId
                     if (BuildConfig.DEBUG) arFrames++
                     if (recreate) memory.trackingEpoch(session.frameMemorySessionId)
                     if (active === live && !recreate) {
@@ -661,11 +742,12 @@ class ArActivity : ComponentActivity() {
                 },
                 onError = { runOnUiThread { showError(it) } },
                 floorScene = {
+                    val route = guidance?.takeIf { epoch == session.frameMemorySessionId }
                     actors.floorAnchors?.takeUnless { recreate }?.let { anchors ->
                         val shot = coordinator.currentShot()
-                        val target = coordinator.lockedSpotForShot(shot.shotNumber)
-                        FloorScene(anchors, target, if (target != null) shot.legalSide else null)
-                    }
+                        val target = coordinator.lockedSpotForShot(shot.shotNumber)?.takeIf { validLock(masterEpoch,session.frameMemorySessionId,true) }
+                        FloorScene(anchors, target, if (target != null) shot.legalSide else null,route)
+                    } ?: route?.takeIf { recreate || recommendation!=null }?.let { FloorScene(FloorAnchors(it.goal.point(),null),null,null,it) }
                 }
             ))
             preview = surface
@@ -685,6 +767,8 @@ class ArActivity : ComponentActivity() {
 
     override fun onPause() {
         foreground = false
+        clearRoute()
+        scoutOpen = false
         voiceReady = false
         speech?.stop()
         speech?.shutdown()

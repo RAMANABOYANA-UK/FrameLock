@@ -1,5 +1,6 @@
 package com.framelock.app.capture
 
+import com.framelock.app.vision.*
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -21,6 +22,8 @@ import java.util.Date
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
@@ -79,6 +82,11 @@ class MediaReviewActivity : ComponentActivity() {
                     }
                     Pane(if (file?.name?.startsWith("film-") == true) "Export complete" else "Take review") {
                         Body(status)
+                        if (file?.extension=="jpg") {
+                            var review by remember(index) { mutableStateOf(false) }
+                            Action("Photography review",Glyph.Info,false) { review=true }
+                            if (review) PhotoReview(file) { review=false }
+                        }
                         Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                             if (index < files.lastIndex) RoundAction(Glyph.Back, "Previous") { show(index + 1) }
                             if (playable) RoundAction(if (playing) Glyph.Stop else Glyph.Play, if (playing) "Pause" else "Play", true) {
@@ -105,6 +113,65 @@ class MediaReviewActivity : ComponentActivity() {
                     .sortedByDescending { it.lastModified() }
             }
             show(files.indexOfFirst { it.name == intent.getStringExtra("selected") }.coerceAtLeast(0))
+        }
+    }
+
+    private fun inspect(file: File): Appearance? = runCatching {
+        val source = thumbnail(file)
+        val small = Bitmap.createScaledBitmap(source,192,192,true)
+        val pixels = IntArray(192*192)
+        small.getPixels(pixels,0,192,0,0,192,192)
+        val gray = ByteArray(pixels.size) { i ->
+            val c = pixels[i]
+            (((c shr 16 and 255)*77+(c shr 8 and 255)*150+(c and 255)*29) shr 8).toByte()
+        }
+        if (small !== source) small.recycle()
+        source.recycle()
+        measure(GrayAnalysisImage(192,192,gray))
+    }.getOrNull()
+
+    @Composable
+    private fun PhotoReview(file: File, close: () -> Unit) {
+        val candidates = remember(file) { files.filter { it.extension=="jpg" && it!=file }.take(4) }
+        var compare by remember { mutableStateOf(false) }
+        val results by produceState<Map<File,Appearance>?>(null,compare) {
+            value = null
+            value = withContext(Dispatchers.Default) {
+                val selection = if (compare) listOf(file)+candidates else listOf(file)
+                selection.mapNotNull { item -> inspect(item)?.let { item to it } }.toMap()
+            }
+        }
+        androidx.compose.ui.window.Dialog(close) {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Pane("Photography review") {
+                    val data = results
+                    val info = data?.get(file)
+                    if (data==null) Body("Measuring image…")
+                    else if (info==null) Body("Image evidence unavailable")
+                    else {
+                        Label("Measured · processed JPEG",Lime)
+                        Body("Center brightness ${(info.center*100).toInt()}% · bright clipping ${(info.highlights*100).toInt()}% · shadows ${(info.shadows*100).toInt()}%")
+                        Label("Advisory · balanced light",Lime)
+                        Body(info.advice(LightIntent.BALANCED) ?: "Review the lighting against your creative intent.")
+                        Body("Texture can affect sharpness. Subject identity, focus, motion, alignment and composition are unverified.")
+                        if (!compare && candidates.isNotEmpty()) Action("Compare with ${candidates.size} recent photos") { compare=true }
+                        if (compare && data.size>1) {
+                            Label("Best frame · technical suggestion",Lime)
+                            Body("Prefer less clipping, then stronger center detail. Choose the expression and framing yourself.")
+                            val sorted = data.entries.sortedWith(compareBy<Map.Entry<File,Appearance>> {
+                                ((it.value.highlights+it.value.shadows)*20).toInt()
+                            }.thenByDescending { it.value.detail })
+                            sorted.forEachIndexed { i, entry ->
+                                Action((if (i==0) "Suggested · " else "")+"Photo ${files.indexOf(entry.key)+1}",primary=i==0) {
+                                    close()
+                                    show(files.indexOf(entry.key))
+                                }
+                            }
+                        }
+                    }
+                    Action("Close",primary=false,onClick=close)
+                }
+            }
         }
     }
 

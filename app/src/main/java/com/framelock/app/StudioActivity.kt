@@ -331,6 +331,13 @@ class StudioActivity : ComponentActivity() {
                         actors.onFrame(frame)?.let { message -> runOnUiThread { if (running) showHint(message) } }
                         stream.onFrame(frame)
                     },
+                    floorScene = {
+                        actors.floorAnchors?.let { anchors ->
+                            val state = live.state.value
+                            val target = live.target(state.shot.shotNumber)
+                            com.framelock.app.ar.gl.FloorScene(anchors,target,state.shot.legalSide.takeIf { state.hasLock })
+                        }
+                    },
                     onError = { error -> runOnUiThread { if (running) showError(error) } }
                 ))
                 surface = view
