@@ -40,9 +40,9 @@ internal class HolographicPreviewView(context: Context, private val shotId: Stri
             paint.color=color
             canvas.drawLine(x,y,u,v,paint)
         }
-        val faint = 0xff405052.toInt()
-        val lime = 0xffd9ff4f.toInt()
-        val white = 0xffdbe6ef.toInt()
+        val faint = 0xff514942.toInt()
+        val lime = 0xffffa126.toInt()
+        val white = 0xfffaf9f6.toInt()
         for(n in -3..3) {
             val p=n*.5
             line(Vector3(-1.5,0.0,p+.5),Vector3(1.5,0.0,p+.5),faint)

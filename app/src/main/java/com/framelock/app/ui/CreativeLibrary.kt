@@ -1,6 +1,13 @@
 package com.framelock.app.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.ui.graphics.drawscope.scale
+import com.framelock.app.capture.poseArt
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -31,45 +38,76 @@ internal fun CreativeLibrary(shots: List<ShotType>, initial: ShotCategory?, rece
         filterShots(shots, query, category, difficulty, guidance)
             .sortedWith(compareByDescending<ShotType> { it.id == recent }.thenBy { shotDifficulty(it) != "Beginner" }.thenBy { it.name })
     }
+    LightStatusBar()
     BackHandler(onBack = onBack)
     StudioTheme(null, null) {
-        Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            CreativeHeader("Shot library", onBack)
-            Field("Search shots", query) { query = it }
+        Column(Modifier.fillMaxSize().background(CanvasWhite).safeDrawingPadding().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.padding(top=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(14.dp)) {
+                RoundAction(Glyph.Back,"Back",onClick=onBack)
+                Text("Shot library",fontSize=28.sp,color=Graphite,fontWeight=FontWeight.Bold,letterSpacing=(-1).sp)
+            }
+            OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),singleLine=true,
+                placeholder={Text("Search by shot or technique",color=Graphite.copy(.6f))},
+                shape=RoundedCornerShape(18.dp),colors=OutlinedTextFieldDefaults.colors(
+                    focusedTextColor=Graphite,unfocusedTextColor=Graphite,unfocusedBorderColor=Outline,
+                    focusedBorderColor=Orange,focusedContainerColor=Color.White,unfocusedContainerColor=Color.White))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 (listOf(null) + ShotCategory.entries).forEach { item ->
-                    Box(Modifier.glass(18.dp, category == item).clickable { category = item }.padding(14.dp)) {
-                        Label(item?.name ?: "All", if (category == item) Lime else Paper)
+                    Box(Modifier.clip(RoundedCornerShape(24.dp)).background(if(category==item) Orange else Outline).clickable { category = item }.padding(14.dp)) {
+                        Label(item?.name ?: "All", Graphite)
                     }
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.weight(1f)) {
+                Box(Modifier.weight(1f).background(Graphite,RoundedCornerShape(18.dp))) {
                     Action(difficulty, primary = false) {
                         val values = listOf("All levels", "Beginner", "Creator", "Advanced")
                         difficulty = values[(values.indexOf(difficulty) + 1) % values.size]
                     }
                 }
-                Box(Modifier.weight(1f)) {
+                Box(Modifier.weight(1f).background(Graphite,RoundedCornerShape(18.dp))) {
                     Action(guidance, primary = false) {
                         val values = listOf("Any guidance", "Live guided", "Guided practice", "Learn only")
                         guidance = values[(values.indexOf(guidance) + 1) % values.size]
                     }
                 }
             }
-            Label("${matches.size} shots", Lime)
-            if (matches.isEmpty()) Body("No matching shots. Try a different search or filter.")
+            Label("${matches.size} shots", Graphite)
+            if (matches.isEmpty()) Body("No matching shots. Try a different search or filter.",Graphite)
             LazyVerticalGrid(GridCells.Fixed(2), Modifier.weight(1f),
                 horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
                 contentPadding = PaddingValues(bottom = 20.dp)) {
                 items(matches, key = { it.id }) { shot ->
-                    Column(Modifier.glass(20.dp, dense = true).clickable { onShot(shot) }.padding(12.dp),
+                    Column(Modifier.clip(RoundedCornerShape(20.dp)).background(Color.White).border(1.dp,Outline,RoundedCornerShape(20.dp)).clickable { onShot(shot) }.padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        AndroidView(factory = { ShotIllustrationView(it, shot.id) }, modifier = Modifier.fillMaxWidth().height(96.dp))
-                        Text(shot.name, color = Paper, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-                        Body(friendlyDescription(shot))
-                        Label(guidanceLabel(shot), Lime, 10)
-                        Label(shotDifficulty(shot), Muted, 10)
+                        val preview=Modifier.fillMaxWidth().height(114.dp).clip(RoundedCornerShape(14.dp)).background(Ink)
+                        if(shot.category.name=="SIZE" || shot.id in setOf("two_shot","single","profile","three_quarter","square_portrait")) {
+                            androidx.compose.foundation.Canvas(preview) {
+                                val scale=when(shot.id) {
+                                    "extreme_close_up" -> 4.5f
+                                    "close_up" -> 3.1f
+                                    "medium_close_up" -> 2.3f
+                                    "medium","square_portrait" -> 1.8f
+                                    "medium_wide","cowboy" -> 1.3f
+                                    "extreme_wide" -> .42f
+                                    "wide" -> .65f
+                                    else -> 1f
+                                }
+                                val pose=when(shot.id) {
+                                    "two_shot","over_the_shoulder" -> com.framelock.app.capture.Look.PAIR
+                                    "insert" -> com.framelock.app.capture.Look.PRODUCT
+                                    "profile","three_quarter" -> com.framelock.app.capture.Look.CINEMA
+                                    else -> com.framelock.app.capture.Look.WORK
+                                }
+                                scale(scale,scale,androidx.compose.ui.geometry.Offset(center.x,size.height*.11f)) {
+                                    poseArt(pose,Orange)
+                                }
+                            }
+                        } else AndroidView(factory = { ShotIllustrationView(it, shot.id) },modifier=preview)
+                        Text(shot.name, color = Graphite, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                        Text(friendlyDescription(shot),fontSize=13.sp,lineHeight=18.sp,color=Graphite.copy(.76f),maxLines=3,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        Label(guidanceLabel(shot), Color(0xFFA04A00), 10)
+                        Label(shotDifficulty(shot), Graphite, 10)
                     }
                 }
             }

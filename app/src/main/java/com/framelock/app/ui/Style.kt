@@ -48,15 +48,16 @@ import com.framelock.app.R
 import java.util.Locale
 import kotlin.math.roundToInt
 
-internal val Lime = Color(0xFFFFAA32)
-internal val Ink = Color(0xFF101010)
+internal val Lime = Color(0xFFFFA126)
+internal val Ink = Color(0xFF10100F)
 internal val Paper = Color(0xFFF6F7F3)
-internal val Muted = Color(0xFFD0CCC5)
+internal val Muted = Color(0xFFC7C5C1)
 internal val Mint = Color(0xFF68F6BA)
 internal val Coral = Color(0xFFFF8074)
 internal val Hairline = Color.White.copy(alpha = .15f)
 internal val FrostPalette = darkColorScheme(
     primary = Lime, onPrimary = Ink, background = Ink, surface = Ink,
+    secondary=Lime, tertiary=Lime, surfaceVariant=Color(0xFF292826), primaryContainer=Color(0xFF503010),
     onBackground = Paper, onSurface = Paper, onSurfaceVariant = Muted
 )
 
@@ -73,6 +74,7 @@ internal fun still(index: Int) = when (index) {
 
 // Small single-weight symbols keep the same silhouette on all supported Android versions.
 internal enum class Glyph(val data: String, val filled: Boolean = false) {
+    Home("M3 10L12 3L21 10V21H15V14H9V21H3Z"),
     Light("M12 2V4M12 20V22M2 12H4M20 12H22M5 5L6 6M18 18L19 19M5 19L6 18M18 6L19 5M17 12A5 5 0 1 1 7 12A5 5 0 1 1 17 12"),
     Planner("M4 4H20V20H4ZM8 9H16M8 13H16M8 17H12"),
     Launch("M5 19L19 5M6 5H19V18"),
@@ -112,7 +114,7 @@ internal fun Symbol(icon: Glyph, size: Dp = 23.dp, color: Color = Paper) {
 @Composable
 internal fun Label(text: String, color: Color = Muted, size: Int = 11) {
     Text(text.uppercase(Locale.US), color = color, fontSize = size.sp, fontWeight = FontWeight.SemiBold,
-        letterSpacing = 1.35.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        letterSpacing = 1.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable
@@ -174,7 +176,10 @@ internal fun StudioTheme(imageId: Int?, camera: ImageBitmap?, reverseDemo: Boole
         }
     }
     MaterialTheme(colorScheme = FrostPalette) {
-        Box(Modifier.fillMaxSize().onSizeChanged { screen = it }) {
+        var entered by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) { entered=true }
+        val reveal by androidx.compose.animation.core.animateFloatAsState(if(entered) 1f else 0f,tween(220),label="Open studio")
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha=.68f+.32f*reveal;translationY=(1f-reveal)*12.dp.toPx() }.onSizeChanged { screen = it }) {
             if (image != null && frost != null) {
                 Crossfade(image to frost, animationSpec = tween(340), label = "Shot dissolve") { (frame, blur) ->
                     // A cut to a mirrored still illustrates the screen-direction change in rehearsal.
@@ -237,12 +242,12 @@ internal fun Modifier.glass(radius: Dp = 22.dp, dense: Boolean = false): Modifie
                         else photo(source.frost, source.size, true)
                     }
                 }
-                drawRect(Ink.copy(if (dense) .86f else .64f))
+                drawRect(Ink.copy(if (dense) .93f else .72f))
                 drawRect(veil)
             }
         }
-        .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(.26f), Color.White.copy(.06f),
-            Lime.copy(.18f))), shape)
+        .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(.20f), Color.White.copy(.065f),
+            Color.White.copy(.12f))), shape)
 }
 
 @Composable
@@ -259,7 +264,7 @@ internal fun Action(text: String, icon: Glyph? = null, primary: Boolean = true,
                     enabled: Boolean = true, onClick: () -> Unit) {
     val color = if (!enabled) Muted else if (primary) Ink else Paper
     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(18.dp))
-        .background(if (enabled && primary) Lime else Color.White.copy(.10f))
+        .background(if (enabled && primary) Lime else Color.White.copy(if(enabled) .095f else .045f))
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
         .padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally)) {

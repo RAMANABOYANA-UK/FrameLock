@@ -118,8 +118,8 @@ internal class FloorRenderer {
         glVertexAttribPointer(1,2,GL_FLOAT,false,20,vertices)
         glUniform1i(style,0)
         when {
-            actual -> glUniform4f(tint,.1f,.87f,1f,.97f)
-            deviation -> glUniform4f(tint,1f,.63f,.12f,.95f)
+            actual -> glUniform4f(tint,1f,.64f,.15f,.97f)
+            deviation -> glUniform4f(tint,1f,.29f,.19f,.95f)
             matched -> glUniform4f(tint,.81f,1f,.21f,1f)
             done -> glUniform4f(tint,.55f,.71f,.84f,.7f)
             else -> glUniform4f(tint,1f,1f,1f,.91f)
@@ -147,7 +147,7 @@ internal class FloorRenderer {
             prior=v
         }
         prior?.let {
-            quad(square(it,.10),2,.1f,.87f,1f,.97f)
+            quad(square(it,.10),2,1f,.64f,.15f,.97f)
             route.pivot?.let { center -> line(it,FloorPoint(center,floor)) }
         }
         actual=false
@@ -161,8 +161,8 @@ internal class FloorRenderer {
                 line(point.point().shifted(-dx,-dz),point.point().shifted(dx,dz),done)
             }
         }
-        quad(square(points.first().point().copy(y=floor),.19),2,.2f,.9f,1f,.9f)
-        quad(square(end.point().copy(y=floor),.25),3,.88f,1f,.35f,.95f)
+        quad(square(points.first().point().copy(y=floor),.19),2,1f,.97f,.89f,.9f)
+        quad(square(end.point().copy(y=floor),.25),3,1f,.68f,.18f,.95f)
         for (i in 1..points.lastIndex) {
             val a = points[i-1].point()
             val b = points[i].point()
@@ -224,7 +224,7 @@ internal class FloorRenderer {
                     line(prior.points[n].floorPoint(),ring.points[n].floorPoint(),done)
                     quad(FloorQuad(prior.points[n].floorPoint(),prior.points[next].floorPoint(),
                         ring.points[n].floorPoint(),ring.points[next].floorPoint()),0,
-                        .65f,.9f,1f,if(done) .035f else .08f)
+                        1f,.82f,.53f,if(done) .035f else .08f)
                 }
             }
         }

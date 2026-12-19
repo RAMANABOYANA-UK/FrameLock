@@ -19,33 +19,35 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val CanvasWhite = Color(0xFFFAF9F6)
-private val Graphite = Color(0xFF141311)
-private val Orange = Color(0xFFFF9D1C)
-private val Outline = Color(0xFFE4E1DB)
+internal val CanvasWhite = Color(0xFFFAF9F6)
+internal val Graphite = Color(0xFF141311)
+internal val Orange = Color(0xFFFF9D1C)
+internal val Outline = Color(0xFFE4E1DB)
 
 @Composable
 internal fun Welcome(history: () -> Unit, watch: () -> Unit, live: () -> Unit, explore: () -> Unit) {
+    LightStatusBar()
     val context = androidx.compose.ui.platform.LocalContext.current
     fun open(type: Class<*>) = context.startActivity(android.content.Intent(context, type))
     Box(Modifier.fillMaxSize().background(CanvasWhite).safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = 520.dp).fillMaxSize().verticalScroll(rememberScrollState())
+        Column(Modifier.widthIn(max = 560.dp).fillMaxSize()) {
+        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 18.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("FrameLock", color = Graphite, fontSize = 28.sp, fontWeight = FontWeight.Black,
                     fontFamily = FontFamily.Serif, letterSpacing = (-1.2).sp)
                 Box(Modifier.padding(start = 3.dp, top = 13.dp).size(7.dp).background(Orange, CircleShape))
                 Spacer(Modifier.weight(1f))
-                Row(Modifier.clip(CircleShape).border(1.dp, Outline, CircleShape)
-                    .clickable(role = Role.Button) {
-                        context.startActivity(com.framelock.app.capture.MediaReviewActivity.intent(context, null))
-                    }.heightIn(min = 48.dp).padding(horizontal = 15.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Symbol(Glyph.Gallery, 18.dp, Graphite)
-                    Text("Gallery", color = Graphite, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Box(Modifier.clip(CircleShape).background(Graphite).clickable(role=Role.Button) {
+                    startLens(context,true)
+                }.heightIn(min=48.dp).padding(horizontal=16.dp),contentAlignment=Alignment.Center) {
+                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)) {
+                        Symbol(Glyph.Mark,18.dp,Orange)
+                        Text("AI Coach",color=Color.White,fontSize=14.sp,fontWeight=FontWeight.Bold)
+                    }
                 }
             }
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(16.dp))
             Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp))
                 .background(Brush.linearGradient(listOf(Color(0xFFFFC56E), Orange)))
                 .clickable(role = Role.Button) { open(com.framelock.app.capture.CaptureActivity::class.java) }) {
@@ -67,10 +69,10 @@ internal fun Welcome(history: () -> Unit, watch: () -> Unit, live: () -> Unit, e
                         }
                     }
                 }
-                Column(Modifier.fillMaxWidth(.72f).padding(start = 20.dp, top = 22.dp, bottom = 22.dp)) {
-                    Text("Camera", color = Graphite, fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1.3).sp)
-                    Text("Photo, video & live coach", color = Graphite, fontSize = 14.sp, lineHeight = 20.sp)
-                    Spacer(Modifier.height(22.dp))
+                Column(Modifier.fillMaxWidth(.72f).padding(start = 20.dp, top = 18.dp, bottom = 18.dp)) {
+                    Text("New shot", color = Graphite, fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1.3).sp)
+                    Text("Photos & video", color = Graphite, fontSize = 14.sp, lineHeight = 20.sp)
+                    Spacer(Modifier.height(16.dp))
                     Row(Modifier.background(Graphite, CircleShape).heightIn(min = 48.dp).padding(horizontal = 17.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                         Symbol(Glyph.Camera, 20.dp, Paper)
@@ -78,7 +80,7 @@ internal fun Welcome(history: () -> Unit, watch: () -> Unit, live: () -> Unit, e
                     }
                 }
             }
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(18.dp))
             Text("Studio tools", color = Graphite, fontWeight = FontWeight.Bold, fontSize = 21.sp, letterSpacing = (-.6).sp)
             Spacer(Modifier.height(12.dp))
             Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -101,6 +103,8 @@ internal fun Welcome(history: () -> Unit, watch: () -> Unit, live: () -> Unit, e
                 PracticeRow("AR history", Glyph.Reviews, history)
             }
         }
+        StudioDock(false)
+        }
     }
 }
 
@@ -108,7 +112,7 @@ internal fun Welcome(history: () -> Unit, watch: () -> Unit, live: () -> Unit, e
 private fun ToolTile(name: String, subtitle: String, icon: Glyph, modifier: Modifier, click: () -> Unit) {
     val shape = RoundedCornerShape(21.dp)
     Column(modifier.fillMaxHeight().clip(shape).background(Color.White).border(1.dp, Outline, shape)
-        .clickable(role = Role.Button, onClick = click).padding(15.dp)) {
+        .clickable(role = Role.Button, onClick = click).padding(12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Box(Modifier.size(36.dp).background(Color(0xFFFFE6C2), CircleShape), contentAlignment = Alignment.Center) {
                 Symbol(icon, 20.dp, Graphite)
@@ -124,7 +128,7 @@ private fun ToolTile(name: String, subtitle: String, icon: Glyph, modifier: Modi
 @Composable
 private fun PracticeRow(name: String, icon: Glyph, click: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = click)
-        .heightIn(min = 57.dp).padding(horizontal = 19.dp, vertical = 12.dp),
+        .heightIn(min = 50.dp).padding(horizontal = 19.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Symbol(icon, 20.dp, Orange)
         Text(name, color = Paper, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
@@ -137,5 +141,48 @@ internal fun DirectCamera() {
     val context = androidx.compose.ui.platform.LocalContext.current
     Action("Open camera without AR", Glyph.Camera, false) {
         context.startActivity(android.content.Intent(context, com.framelock.app.capture.CaptureActivity::class.java))
+    }
+}
+
+internal fun startLens(context:android.content.Context,coach:Boolean) {
+    context.startActivity(android.content.Intent(context,com.framelock.app.capture.CaptureActivity::class.java)
+        .putExtra("openCoach",coach).addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP))
+}
+
+@Composable
+internal fun StudioDock(gallery:Boolean) {
+    val context=androidx.compose.ui.platform.LocalContext.current
+    Row(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=6.dp)
+        .background(Graphite,RoundedCornerShape(28.dp)).padding(6.dp)) {
+        listOf(Glyph.Home to "Home",Glyph.Camera to "Camera",Glyph.Mark to "AI Coach",Glyph.Gallery to "Gallery").forEachIndexed { i,(icon,name) ->
+            val selected=i==if(gallery) 3 else 0
+            val tint=if(selected) Graphite else Color.White
+            Column(Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).background(if(selected) Orange else Color.Transparent)
+                .clickable(enabled=!selected,role=Role.Tab) {
+                    when(i) {
+                        0 -> context.startActivity(android.content.Intent(context,com.framelock.app.StudioActivity::class.java)
+                            .addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP))
+                        3 -> context.startActivity(com.framelock.app.capture.MediaReviewActivity.intent(context,null))
+                        else -> startLens(context,i==2)
+                    }
+                }.padding(vertical=8.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                Symbol(icon,21.dp,tint)
+                Spacer(Modifier.height(3.dp))
+                Text(name,color=tint,fontSize=12.sp,fontWeight=FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun LightStatusBar() {
+    val view=androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.DisposableEffect(view) {
+        val activity=generateSequence(view.context) { (it as? android.content.ContextWrapper)?.baseContext }
+            .filterIsInstance<android.app.Activity>().firstOrNull()
+        val bars=activity?.window?.let { androidx.core.view.WindowCompat.getInsetsController(it,view) }
+        val original=bars?.isAppearanceLightStatusBars ?: false
+        bars?.isAppearanceLightStatusBars=true
+        onDispose { bars?.isAppearanceLightStatusBars=original }
     }
 }

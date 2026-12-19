@@ -1,6 +1,14 @@
 package com.framelock.app.capture
 
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.shape.RoundedCornerShape
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.Modifier
@@ -67,6 +75,7 @@ class FilmProjectActivity : ComponentActivity() {
     }
 
     @Composable
+    @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
     private fun Timeline() {
         val film = project
         var choosing by remember { mutableStateOf(false) }
@@ -116,17 +125,34 @@ class FilmProjectActivity : ComponentActivity() {
             }
         } else {
             val clips = film.shots.filter { it.selected != null }
+            val targets=remember(film.shots.map { it.id }) { film.shots.associate { it.id to BringIntoViewRequester() } }
+            val jumps=rememberCoroutineScope()
             Workspace(film.name, { finish() }, footer = {
                 Action("Create My Film", Glyph.Play, enabled = clips.isNotEmpty()) { confirm = true }
             }) {
                 Pane("Timeline · ${clips.size} of ${film.shots.size} captured") {
                     Meter(clips.size.toFloat() / film.shots.size)
-                    Body("Record each scene or rearrange shots before cutting.")
+                    Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                        film.shots.forEachIndexed { n,part ->
+                            val captured=part.selected!=null
+                            Column(Modifier.width(88.dp).background(if(captured) Lime else Paper.copy(.09f),RoundedCornerShape(12.dp))
+                                .clickable { jumps.launch { targets.getValue(part.id).bringIntoView() } }.padding(9.dp),
+                                verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                                val color=if(captured) Ink else Paper
+                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                                    Label(two(n+1),color)
+                                    Symbol(if(captured) Glyph.Check else Glyph.Camera,16.dp,color)
+                                }
+                                Label(library[part.type]?.name ?: part.type,color,10)
+                            }
+                        }
+                    }
+                    Body("Tap a shot to jump to it. Orange clips are ready.")
                     Action("Switch or create project", Glyph.Slate, false) { choosing = true }
                     failure?.let { Body(it, Coral) }
                 }
                 film.shots.forEachIndexed { index, shot -> key(shot.id) {
-                    Clip(film, index, shot)
+                    Box(Modifier.bringIntoViewRequester(targets.getValue(shot.id))) { Clip(film, index, shot) }
                 } }
                 clips.zipWithNext().forEach { (left, right) ->
                     val previous = library[left.type]

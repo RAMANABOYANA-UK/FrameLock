@@ -62,6 +62,7 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
     private var option = 0
     private var permissionAttempted = false
     private var coaching by mutableStateOf<Coaching?>(null)
+    private var expandedPreview by mutableStateOf(false)
     private var coachMenu by mutableStateOf(false)
     private var facesEnabled by mutableStateOf(false)
     private var explainGuides by mutableStateOf(false)
@@ -170,6 +171,12 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
             androidx.activity.compose.BackHandler(!idle || memoryVisible) {
                 if (stage == Stage.CLOSED) finish() else if (memoryVisible) exitRecreate() else if (stage == Stage.RECORDING) trigger()
             }
+            androidx.compose.runtime.LaunchedEffect(stage) {
+                if (stage==Stage.READY && intent.getBooleanExtra("openCoach",false)) {
+                    intent.removeExtra("openCoach")
+                    coachMenu=true
+                }
+            }
             if (optionsVisible) Options()
             if (coachMenu) CoachMenu(coaching,mode==Mode.PHOTO,{coachMenu=false}) {
                 arm(false)
@@ -185,9 +192,11 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
                 }
             }
             if (scoutOpen) ScoutDialog("",plan?.id,{ scoutOpen=false }) { chosenLight=it }
+            val immersive=expandedPreview && (stage==Stage.READY || stage==Stage.RECORDING)
+            androidx.activity.compose.BackHandler(immersive && stage==Stage.READY) { expandedPreview=false }
             StudioTheme(null, null) {
                 Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-                    Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically,
+                    if(!immersive) Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         RoundAction(Glyph.Back, "Back") { if (idle) finish() }
                         Box(Modifier.weight(1f)) { Label(if (memoryVisible) "Frame Memory" else intent.getStringExtra("shotTitle") ?: coach?.id?.replace('_', ' ') ?: "Camera", Lime) }
@@ -200,7 +209,7 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
                         }
                         if (idle && !memoryVisible) {
                             if (analysisAvailable) RoundAction(Glyph.Light, "LightScout") { arm(false); scoutOpen=true }
-                            RoundAction(Glyph.Reviews, "Gallery") { openLibrary(null) }
+                            RoundAction(Glyph.Gallery, "Gallery") { openLibrary(null) }
                             if (stage == Stage.READY && mode == Mode.PHOTO) RoundAction(Glyph.Mark, "Frame Memory") {
                                 arm(false)
                                 recreate = true
@@ -211,8 +220,22 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
                     }
                     Box(Modifier.fillMaxWidth().weight(1f).clipToBounds()) {
                         AndroidView({ frame }, Modifier.fillMaxSize())
+                        if(immersive) {
+                            Box(Modifier.align(Alignment.TopEnd).padding(12.dp)) {
+                                RoundAction(Glyph.Close,"Exit full screen") { expandedPreview=false }
+                            }
+                            Box(Modifier.align(Alignment.BottomCenter).padding(22.dp).glass(42.dp).padding(7.dp)) {
+                                val recording=stage==Stage.RECORDING
+                                val name=if(recording) "Stop video" else if(mode==Mode.VIDEO) "Record video" else "Take photo"
+                                Box(Modifier.size(70.dp).background(if(recording) Coral else if(mode==Mode.VIDEO) Lime else Paper,
+                                    androidx.compose.foundation.shape.CircleShape).clickable(onClickLabel=name) { trigger() },
+                                    contentAlignment=Alignment.Center) {
+                                    Symbol(if(recording) Glyph.Stop else if(mode==Mode.VIDEO) Glyph.Play else Glyph.Camera,28.dp,Ink)
+                                }
+                            }
+                        }
                         if (facesEnabled && !scoutOpen && !memoryVisible && (stage == Stage.READY || stage == Stage.RECORDING)) FaceGuides(preview)
-                        if (coaching==null && !memoryVisible && (guides || scoutOpen)) plan?.let { p ->
+                        if (!immersive && coaching==null && !memoryVisible && (guides || scoutOpen)) plan?.let { p ->
                             val aspect = p.preview.width.toFloat()/p.preview.height
                             val id=overrideGuide ?: coach?.id ?: profile?.name?.lowercase().orEmpty()
                             val g=remember(id,style) { if(style==Composition.NONE) guideFor(id) else guideFor(style.name.lowercase()).copy(style=style.name) }
@@ -227,7 +250,7 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
                             if (stage == Stage.RECORDING) recordingNotice?.let { Pane("Recording notice") { Body(it, Coral) } }
                             else if (stage == Stage.READY && !analysisAvailable) Label("Frame analysis unavailable", Muted)
                         }
-                        if (coaching==null && !memoryVisible && !scoutOpen && analysisAvailable && (stage == Stage.READY || stage == Stage.RECORDING)) {
+                        if (!immersive && coaching==null && !memoryVisible && !scoutOpen && analysisAvailable && (stage == Stage.READY || stage == Stage.RECORDING)) {
                             val evidence by VisualAnalysisRuntime.hint.collectAsState()
                             val observation by VisualAnalysisRuntime.observation.collectAsState()
                             LaunchedEffect(armed) {
@@ -263,7 +286,7 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
                                 if (framingCue == null && recordingNotice == null) Box(Modifier.align(Alignment.BottomCenter).padding(bottom=84.dp).glass().padding(8.dp)) { Body(message, Paper) }
                             }
                         }
-                        if(!memoryVisible && !scoutOpen && stage==Stage.READY) {
+                        if(!immersive && !memoryVisible && !scoutOpen && stage==Stage.READY) {
                             val zoomSteps=remember(plan) {
                                 if(android.os.Build.VERSION.SDK_INT>=30) runCatching {
                                     val info=getSystemService(android.hardware.camera2.CameraManager::class.java)
@@ -293,21 +316,28 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
                                     }
                                 }
                             }
-                            Box(Modifier.align(Alignment.TopEnd).padding(8.dp).background(Ink.copy(.9f),
-                                androidx.compose.foundation.shape.RoundedCornerShape(24.dp)).clickable {
+                            if(active==null && !armed && (mode==Mode.PHOTO || plan?.output?.fps!=0)) {
+                                Box(Modifier.align(Alignment.CenterEnd).padding(8.dp)) {
+                                    RoundAction(Glyph.Expand,"Full screen") { expandedPreview=true }
+                                }
+                            }
+                            Box(Modifier.align(Alignment.TopEnd).padding(8.dp).glass(24.dp,true).clickable {
                                     if(armed) arm(false)
                                     coaching=coaching?.copy(auto=false)
                                     coachMenu=true
-                                }.padding(16.dp)) { Body(if(active==null) "Coach" else "Edit coach",Lime) }
+                                }.padding(16.dp)) { Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)) {
+                                    Symbol(Glyph.Mark,18.dp,Lime)
+                                    Body(if(active==null) "AI Coach" else "Edit coach",Paper)
+                                } }
                         }
-                        if (coaching==null && !scoutOpen) Column(Modifier.align(Alignment.BottomCenter).padding(10.dp).glass(18.dp).padding(12.dp)) {
+                        if (!immersive && coaching==null && !scoutOpen && (status!="Camera ready" || armed || coachHint.isNotBlank())) Column(Modifier.align(Alignment.BottomCenter).padding(10.dp).glass(18.dp).padding(12.dp)) {
                             if (armed) Action("Cancel auto photo · hold steady",primary=false) { arm(false) }
                             Body(status, if (stage == Stage.RECORDING) Coral else Paper)
                             if (coachHint.isNotBlank() && !memoryVisible && (!guides || coach?.id in listOf("dolly_out","pull_out"))) Body(coachHint, Paper)
                         }
                     }
                     if (memoryVisible) AndroidView({ memory.panel }, Modifier.fillMaxWidth().height(310.dp))
-                    else if (!scoutOpen) CameraControls(
+                    else if (!scoutOpen && !immersive) CameraControls(
                         mode, stage, audio, granted(Manifest.permission.CAMERA), plan?.output?.fps != 0,
                         ::select, ::trigger, { arm(false); optionsVisible = true }, {
                             if (audio) audio = false
@@ -441,6 +471,7 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
     }
 
     private fun disconnect() {
+        expandedPreview=false
         arm(false)
         chosenLight = null
         scoutOpen = false

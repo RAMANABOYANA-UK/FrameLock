@@ -24,7 +24,7 @@ internal class DockCollarView(context:Context):View(context) {
         paint.color=Color.WHITE
         val axis=dominantDockAxis(e)
         canvas.drawCircle(cx,cy,radius,paint)
-        paint.color=if(e.verified) 0xffd9ff4f.toInt() else 0xffffba52.toInt()
+        paint.color=if(e.verified) 0xffffa126.toInt() else 0xffffba52.toInt()
         val dx=(e.local.x/.16).coerceIn(-1.0,1.0).toFloat()*radius
         val dy=(-e.local.y/.16).coerceIn(-1.0,1.0).toFloat()*radius
         val scale=(1+e.local.z/.45).coerceIn(.45,1.55).toFloat()

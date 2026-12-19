@@ -11,6 +11,7 @@ import com.framelock.app.ui.*
 import kotlinx.coroutines.*
 
 import java.time.*
+import androidx.compose.ui.unit.sp
 import androidx.compose.material3.*
 
 internal data class Coaching(val look:Look,val voice:Boolean,val auto:Boolean)
@@ -23,29 +24,44 @@ internal fun CoachMenu(previous:Coaching?,photo:Boolean,close:()->Unit,apply:(Co
     var solar by remember { mutableStateOf(false) }
     androidx.compose.ui.window.Dialog(close) {
         Column(Modifier.background(Ink,androidx.compose.foundation.shape.RoundedCornerShape(24.dp)).padding(16.dp),
-            verticalArrangement=Arrangement.spacedBy(10.dp)) {
-            Label("LIVE COACH",Lime)
-            Body(android.os.Build.MODEL)
-            Column(Modifier.weight(1f,fill=false).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+            verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                Symbol(Glyph.Mark,32.dp,Lime)
+                Column {
+                    Text("AI Coach",color=Paper,fontSize=23.sp,
+                        fontWeight=androidx.compose.ui.text.font.FontWeight.Bold)
+                    Body(android.os.Build.MODEL)
+                }
+            }
+            Column(Modifier.weight(1f,fill=false).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 Look.entries.chunked(2).forEach { pair ->
                     Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                         pair.forEach { item ->
-                            Box(Modifier.weight(1f).background(if(item==look) Lime else Paper.copy(.09f),
+                            Row(Modifier.weight(1f).background(if(item==look) Lime else Paper.copy(.09f),
                                 androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
-                                .clickable { look=item;auto=false }.heightIn(min=48.dp),contentAlignment=Alignment.Center) {
-                                Body(item.title,if(item==look) Ink else Paper)
+                                .clickable { look=item;auto=false }.heightIn(min=54.dp).padding(7.dp),verticalAlignment=Alignment.CenterVertically,
+                                horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                                val tint=if(item==look) Ink else Paper
+                                Canvas(Modifier.size(30.dp)) { poseArt(item,tint) }
+                                Text(item.title,color=tint,fontSize=13.sp,fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold)
                             }
                         }
                     }
                 }
-                Body(look.tip,Paper)
+                androidx.compose.animation.Crossfade(look,label="Pose direction") { choice ->
+                    Row(Modifier.fillMaxWidth().background(Lime.copy(.09f),androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).padding(12.dp),
+                        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        Canvas(Modifier.size(42.dp)) { poseArt(choice,Lime) }
+                        Body(choice.tip,Paper)
+                    }
+                }
                 Row(verticalAlignment=Alignment.CenterVertically) {
-                    Switch(voice,{voice=it},colors=SwitchDefaults.colors(checkedTrackColor=Lime,checkedThumbColor=Ink)); Body("  Voice cues before recording")
+                    Switch(voice,{voice=it},colors=SwitchDefaults.colors(checkedTrackColor=Lime,checkedThumbColor=Ink)); Body("  Spoken tips before recording")
                 }
                 if(photo && look!=Look.PRODUCT) Row(verticalAlignment=Alignment.CenterVertically) {
-                    Switch(auto,{auto=it},colors=SwitchDefaults.colors(checkedTrackColor=Lime,checkedThumbColor=Ink)); Body("  Take one photo after 1.5s steady")
+                    Switch(auto,{auto=it},colors=SwitchDefaults.colors(checkedTrackColor=Lime,checkedThumbColor=Ink)); Body("  Auto photo after 1.5s steady")
                 }
-                Body("Ask everyone first. Pose tracking runs on this device. The score estimates framing, light and steadiness.")
+                Body("Ask everyone first. Pose tracking runs on your phone.")
                 Action("Golden hour today",primary=false) { solar=!solar }
                 if(solar) {
                     Body("Latitude, longitude in degrees · phone time zone")

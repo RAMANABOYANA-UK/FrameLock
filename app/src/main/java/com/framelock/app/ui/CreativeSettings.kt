@@ -1,6 +1,9 @@
 package com.framelock.app.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -28,17 +31,20 @@ internal fun CreativeSettings(current: Experience, onBack: () -> Unit, onLevel: 
             Label("Experience", Lime)
             Body("Choose how much guidance you want to see.")
             Experience.entries.forEach { level ->
-                Column(Modifier.fillMaxWidth().glass(22.dp, dense = true).padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(level.name.lowercase().replaceFirstChar(Char::uppercase), color = Paper,
-                        fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                    Body(when (level) {
-                        Experience.BEGINNER -> "Simple shooting instructions and essential controls."
-                        Experience.CREATOR -> "More creative options and guidance."
-                        Experience.PRO -> "Detailed measurements and camera diagnostics."
-                    })
-                    Action(if (current == level) "Selected" else "Use this experience", Glyph.Check,
-                        primary = current == level, enabled = current != level) { onLevel(level) }
+                val selected=current==level
+                Row(Modifier.fillMaxWidth().background(if(selected) Lime else Paper.copy(.08f),RoundedCornerShape(22.dp))
+                    .clickable { onLevel(level) }.padding(16.dp),verticalAlignment=Alignment.CenterVertically,
+                    horizontalArrangement=Arrangement.spacedBy(14.dp)) {
+                    val tint=if(selected) Ink else Paper
+                    Symbol(if(selected) Glyph.Check else Glyph.Next,22.dp,tint)
+                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                        Text(level.name.lowercase().replaceFirstChar(Char::uppercase),color=tint,fontSize=18.sp,fontWeight=FontWeight.Bold)
+                        Body(when(level) {
+                            Experience.BEGINNER -> "Step-by-step shooting instructions"
+                            Experience.CREATOR -> "Creative tools and visual guides"
+                            Experience.PRO -> "Measurements and camera diagnostics"
+                        },tint)
+                    }
                 }
             }
             val context = androidx.compose.ui.platform.LocalContext.current

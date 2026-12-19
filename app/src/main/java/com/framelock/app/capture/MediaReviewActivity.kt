@@ -42,18 +42,54 @@ class MediaReviewActivity : ComponentActivity() {
     private var playable by mutableStateOf(false)
     private var playing by mutableStateOf(false)
     private var video: VideoView? = null
-    private var files by mutableStateOf(emptyList<File>())
+    private var allFiles by mutableStateOf(emptyList<File>())
+    private var filter by mutableIntStateOf(0)
+    private val files by derivedStateOf {
+        when(filter) {
+            1 -> allFiles.filter { it.extension=="jpg" }
+            2 -> allFiles.filter { it.extension=="mp4" }
+            else -> allFiles
+        }
+    }
     private var index by mutableIntStateOf(0)
     private var generation = 0
+    private var browsing by mutableStateOf(false)
+    private val fromGallery get()=intent.getStringExtra("selected")==null
+    private fun leaveViewer() {
+        if(!fromGallery) { finish();return }
+        generation++
+        video?.stopPlayback()
+        video=null
+        viewer.removeAllViews()
+        browsing=true
+    }
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        browsing=fromGallery
         viewer = FrameLayout(this)
         setContent {
-            StudioTheme(null, null) {
+            val grid=androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+            LaunchedEffect(filter) { grid.scrollToItem(0) }
+            androidx.activity.compose.BackHandler(!browsing && fromGallery) { leaveViewer() }
+            if(browsing) GalleryGrid(files,filter,{ filter=it },grid,{finish()},{ file ->
+                if(file.extension=="jpg") thumbnail(file,420) else {
+                    val retriever=android.media.MediaMetadataRetriever()
+                    try {
+                        retriever.setDataSource(file.path)
+                        if(android.os.Build.VERSION.SDK_INT>=27)
+                        retriever.getScaledFrameAtTime(0,android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC,420,420)
+                    else retriever.getFrameAtTime(0,android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)?.let { frame ->
+                        val scale=420f/maxOf(frame.width,frame.height)
+                        Bitmap.createScaledBitmap(frame,(frame.width*scale).toInt().coerceAtLeast(1),(frame.height*scale).toInt().coerceAtLeast(1),true)
+                    }
+                    } finally { retriever.release() }
+                }
+            }) { browsing=false; show(it) }
+            else StudioTheme(null, null) {
                 Column(Modifier.fillMaxSize().safeDrawingPadding().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        RoundAction(Glyph.Back, "Back") { finish() }
+                        RoundAction(Glyph.Back, "Back") { leaveViewer() }
                         Label(title, Lime)
                     }
                     val file = files.getOrNull(index)
@@ -81,6 +117,7 @@ class MediaReviewActivity : ComponentActivity() {
                     if (before != null && reference != null) Action(if (compare) "Show capture" else "Show saved reference", Glyph.Mark, false) {
                         compare = !compare
                     }
+                    Column(Modifier.weight(1f,fill=false).verticalScroll(rememberScrollState())) {
                     Pane(if (file?.name?.startsWith("film-") == true) "Export complete" else "Take review") {
                         Body(status)
                         file?.let { media ->
@@ -110,17 +147,18 @@ class MediaReviewActivity : ComponentActivity() {
                                     .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share capture"))
                             }
                         }
-                        Action(if (reference != null) "Back to camera" else "Done", Glyph.Check) { finish() }
+                        Action(if (reference != null) "Back to camera" else if(fromGallery) "Back to gallery" else "Done", Glyph.Check) { leaveViewer() }
+                    }
                     }
                 }
             }
         }
         lifecycleScope.launch {
-            files = withContext(Dispatchers.IO) {
+            allFiles = withContext(Dispatchers.IO) {
                 captureFolder().listFiles().orEmpty().filter { it.extension in setOf("jpg", "mp4") && !it.name.endsWith(".part.mp4") }
                     .sortedByDescending { it.lastModified() }
             }
-            show(files.indexOfFirst { it.name == intent.getStringExtra("selected") }.coerceAtLeast(0))
+            if(!browsing) show(files.indexOfFirst { it.name == intent.getStringExtra("selected") }.coerceAtLeast(0))
         }
     }
 
@@ -158,11 +196,25 @@ class MediaReviewActivity : ComponentActivity() {
                     else if (info==null) Body("Image evidence unavailable")
                     else {
                         Label("Measured · processed JPEG",Lime)
-                        Body("Center brightness ${(info.center*100).toInt()}% · bright clipping ${(info.highlights*100).toInt()}% · shadows ${(info.shadows*100).toInt()}%")
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly) {
+                            listOf("Center" to info.center,"Clipping" to info.highlights,"Shadows" to info.shadows).forEach { (name,value) ->
+                                Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                                    Box(Modifier.size(62.dp),contentAlignment=Alignment.Center) {
+                                        androidx.compose.foundation.Canvas(Modifier.fillMaxSize().padding(4.dp)) {
+                                            val stroke=androidx.compose.ui.graphics.drawscope.Stroke(4.dp.toPx(),cap=androidx.compose.ui.graphics.StrokeCap.Round)
+                                            drawCircle(Paper.copy(.14f),style=stroke)
+                                            drawArc(Lime,-90f,360f*value.toFloat().coerceIn(0f,1f),false,style=stroke)
+                                        }
+                                        Body("${(value*100).toInt()}%",Paper)
+                                    }
+                                    Body(name)
+                                }
+                            }
+                        }
                         Label("Advisory · balanced light",Lime)
                         Body(info.advice(LightIntent.BALANCED) ?: "Review the lighting against your creative intent.")
                         Body("Texture can affect sharpness. Subject identity, focus, motion, alignment and composition are unverified.")
-                        if (!compare && candidates.isNotEmpty()) Action("Compare with ${candidates.size} recent photos") { compare=true }
+                        if (!compare && candidates.isNotEmpty()) Action(if(candidates.size==1) "Compare with another photo" else "Compare with ${candidates.size} recent photos") { compare=true }
                         if (compare && data.size>1) {
                             Label("Best frame · technical suggestion",Lime)
                             Body("Prefer less clipping, then stronger center detail. Choose the expression and framing yourself.")
@@ -204,7 +256,7 @@ class MediaReviewActivity : ComponentActivity() {
         }
         val date = DateFormat.getDateTimeInstance().format(Date(file.lastModified()))
         title = "${index + 1} / ${files.size}    ·    $date"
-        status = "Saved on this phone · No coaching feedback was collected."
+        status = "Saved on this phone"
         if (file.extension == "mp4") {
             val player = VideoView(this)
             video = player
@@ -213,7 +265,7 @@ class MediaReviewActivity : ComponentActivity() {
             player.setOnPreparedListener {
                 if (generation == token) {
                     playable = true
-                    status = "${it.duration / 1000.0} s  ·  Saved on this phone · No coaching feedback was collected."
+                    status = "${it.duration / 1000.0} s  ·  Saved on this phone"
                     player.seekTo(1)
                 }
             }
@@ -236,11 +288,11 @@ class MediaReviewActivity : ComponentActivity() {
         }
     }
 
-    private fun thumbnail(file: File): Bitmap {
+    private fun thumbnail(file: File,limit:Int=2048): Bitmap {
         val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.path, opts)
         opts.inJustDecodeBounds = false
-        while (maxOf(opts.outWidth, opts.outHeight) / opts.inSampleSize.coerceAtLeast(1) > 2048)
+        while (maxOf(opts.outWidth, opts.outHeight) / opts.inSampleSize.coerceAtLeast(1) > limit)
             opts.inSampleSize = opts.inSampleSize.coerceAtLeast(1) * 2
         val source = checkNotNull(BitmapFactory.decodeFile(file.path, opts))
         val degrees = when (ExifInterface(file.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)) {

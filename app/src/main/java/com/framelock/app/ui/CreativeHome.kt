@@ -26,22 +26,22 @@ internal fun CreativeHome(
             Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 RoundAction(Glyph.Back, "Back to finder", onClick = onBack)
                 Spacer(Modifier.width(9.dp))
-                Text("Create", color = Paper, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text("Shot ideas", color = Paper, fontSize = 25.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 RoundAction(Glyph.Settings, "Settings", onClick = onSettings)
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Label("Choose a workspace", Lime)
-                Action("Quick Camera", Glyph.Camera, onClick = onCamera)
+                Label("Studio", Lime)
+                Action("Explore shot library", Glyph.Grid, onClick = onLibrary)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    HomeTile("Cinematic projects", "Build your film", Glyph.Slate, Modifier.weight(1f), onProjects)
-                    HomeTile("Shot library", "Explore 71 shots", Glyph.Grid, Modifier.weight(1f), onLibrary)
+                    HomeTile("Projects", "Build your film", Glyph.Slate, Modifier.weight(1f), onProjects)
+                    HomeTile("Camera", "Shoot now", Glyph.Camera, Modifier.weight(1f), onCamera)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     HomeTile("Frame Memory", "Match a saved view", Glyph.Mark, Modifier.weight(1f), onMemory)
                     HomeTile("Conversation", "AR continuity", Glyph.Reviews, Modifier.weight(1f), onDialogue)
                 }
                 Action("Your captures", Glyph.Reviews, false, onClick = onGallery)
-                Label("Learn filmmaking · Explore by goal", Lime)
+                Label("Explore by goal", Lime)
                 goals.chunked(2).forEach { pair ->
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         pair.forEach { (name, description, action) ->

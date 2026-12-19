@@ -131,6 +131,7 @@ internal fun BoxScope.LiveCoach(view:TextureView,config:Coaching,steps:List<Floa
         catch(e:LinkageError) { reading=Reading("Pose model unavailable",0,false) }
     }
     Canvas(Modifier.align(Alignment.Center).aspectRatio(ratio).clipToBounds()) {
+        if(!limited && config.look!=Look.PRODUCT && !reading.ready) poseArt(config.look,Paper.copy(.45f),true)
         fun Joint.pos()=Offset(x*size.width,y*size.height)
         for(body in bodies) {
             for((a,b) in listOf(11 to 12,11 to 13,13 to 15,12 to 14,14 to 16,11 to 23,12 to 24,23 to 24,23 to 25,25 to 27,24 to 26,26 to 28)) {
@@ -141,10 +142,22 @@ internal fun BoxScope.LiveCoach(view:TextureView,config:Coaching,steps:List<Floa
             }
         }
     }
-    Column(Modifier.align(Alignment.BottomCenter).padding(8.dp).background(Ink.copy(.88f),
-        androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).padding(14.dp)) {
-        Label(if(limited) "Face only · pose & auto unavailable" else config.look.title+"   /   "+reading.score+" pts"+if(config.auto) "   •   AUTO ON" else "",Lime)
-        Body(reading.cue,Paper)
-        if(hint.isNotEmpty()) Body(hint)
+    val progress by androidx.compose.animation.core.animateFloatAsState(reading.score/100f,label="Shot score")
+    Row(Modifier.align(Alignment.BottomCenter).padding(10.dp).glass(23.dp,true).padding(14.dp),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+        if(!limited) Box(Modifier.size(52.dp),contentAlignment=Alignment.Center) {
+            Canvas(Modifier.fillMaxSize().padding(3.dp)) {
+                val stroke=androidx.compose.ui.graphics.drawscope.Stroke(4.dp.toPx(),cap=androidx.compose.ui.graphics.StrokeCap.Round)
+                drawCircle(Paper.copy(.18f),style=stroke)
+                drawArc(Lime,-90f,progress*360f,false,style=stroke)
+            }
+            Body(reading.score.toString(),Paper)
+        }
+        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)) {
+            Label(if(limited) "Face only · pose & auto off" else config.look.title+if(config.auto) "   •   AUTO ON" else "",Lime)
+            Body(reading.cue,Paper)
+            if(hint.isNotEmpty()) Body(hint)
+        }
+        CueArrow(reading.cue)
     }
 }

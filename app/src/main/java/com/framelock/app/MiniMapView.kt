@@ -76,7 +76,7 @@ internal class MiniMapView(context: Context) : View(context) {
             route?.let { (it.path+it.traveled).map { p -> p.point().position } }.orEmpty())
         route?.let { r ->
             for (path in listOf(r.path,r.traveled)) {
-                paint.color=if(path===r.traveled) Color.CYAN else if(r.deviating) 0xffffba52.toInt() else Color.WHITE
+                paint.color=if(path===r.traveled) 0xffffa126.toInt() else if(r.deviating) 0xffff6240.toInt() else Color.WHITE
                 paint.strokeWidth=2f*unit
                 var previous:MapPoint?=null
                 for (point in path) {
@@ -116,7 +116,7 @@ internal class MiniMapView(context: Context) : View(context) {
             canvas.drawLine(p.x,p.y,q.x,q.y,paint)
         }
         r.path.zipWithNext().forEach { line(it.first.spatial().position,it.second.spatial().position,Color.WHITE) }
-        r.traveled.zipWithNext().forEach { line(it.first.spatial().position,it.second.spatial().position,Color.CYAN) }
+        r.traveled.zipWithNext().forEach { line(it.first.spatial().position,it.second.spatial().position,0xffffa126.toInt()) }
         ground.forEachIndexed { i,v ->
             val p=map(v)
             drawActor(canvas,p,if(i==0) "A" else "B",minOf(width,height)/150f)
@@ -124,12 +124,12 @@ internal class MiniMapView(context: Context) : View(context) {
         if(ground.size==2) line(ground[0],ground[1],Color.LTGRAY)
         val target=r.rig ?: r.goal.spatial()
         val eye=map(target.position)
-        paint.color=0xffd9ff4f.toInt()
+        paint.color=0xffffa126.toInt()
         canvas.drawCircle(eye.x,eye.y,5f,paint)
-        line(target.position,target.world(Vector3(0.0,0.0,-.4)),0xffd9ff4f.toInt())
+        line(target.position,target.world(Vector3(0.0,0.0,-.4)),0xffffa126.toInt())
         pose?.takeIf { it.trackingState==com.framelock.core.model.TrackingState.TRACKING }?.let {
             val live=it.guide().spatial()
-            line(live.position,live.world(Vector3(0.0,0.0,-.4)),Color.CYAN)
+            line(live.position,live.world(Vector3(0.0,0.0,-.4)),0xffffa126.toInt())
         }
         paint.color=Color.LTGRAY
         paint.textSize=12f*resources.displayMetrics.density

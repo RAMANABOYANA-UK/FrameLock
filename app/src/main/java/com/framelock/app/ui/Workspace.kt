@@ -21,7 +21,7 @@ internal fun Workspace(title: String, back: () -> Unit, footer: @Composable () -
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 RoundAction(Glyph.Back, "Back", onClick = back)
-                Text(title, color = Paper, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                Text(title, color = Paper, fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing=(-.6).sp)
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp), content = body)
             footer()
@@ -33,7 +33,10 @@ internal fun Workspace(title: String, back: () -> Unit, footer: @Composable () -
 @Composable
 internal fun Pane(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxWidth().glass(24.dp, true).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Label(title, Lime)
+        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)) {
+            Box(Modifier.size(4.dp,16.dp).background(Lime,androidx.compose.foundation.shape.CircleShape))
+            Text(title,color=Paper,fontWeight=FontWeight.SemiBold,fontSize=16.sp,lineHeight=21.sp)
+        }
         content()
     }
 }

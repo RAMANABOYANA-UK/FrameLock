@@ -24,7 +24,7 @@ internal fun CameraControls(mode: Mode, stage: Stage, audio: Boolean, permitted:
     val recording = stage == Stage.RECORDING
     val ready = stage == Stage.READY
     val video = mode == Mode.VIDEO
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp).glass(30.dp,true).padding(horizontal=9.dp,vertical=6.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
         if (stage == Stage.CLOSED) {
             Action(if (permitted) "Retry camera" else "Allow camera", Glyph.Camera, onClick = shutter)
@@ -32,7 +32,7 @@ internal fun CameraControls(mode: Mode, stage: Stage, audio: Boolean, permitted:
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween) {
-            Box(Modifier.width(74.dp)) {
+            Box(Modifier.widthIn(min=46.dp,max=64.dp)) {
                 if (ready) RoundAction(Glyph.Settings, "Camera settings", onClick = settings)
             }
             Row(Modifier.glass(26.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -46,7 +46,7 @@ internal fun CameraControls(mode: Mode, stage: Stage, audio: Boolean, permitted:
                     }
                 }
             }
-            Box(Modifier.width(74.dp), contentAlignment = Alignment.CenterEnd) {
+            Box(Modifier.widthIn(min=46.dp,max=64.dp), contentAlignment = Alignment.CenterEnd) {
                 if (video && ready) Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = mic)
                     .padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
                     Text(if (audio) "Mic on" else "Mic off", color = if (audio) Lime else Paper, fontSize = 14.sp)
@@ -57,7 +57,7 @@ internal fun CameraControls(mode: Mode, stage: Stage, audio: Boolean, permitted:
         val diameter by animateDpAsState(if (recording) 29.dp else 57.dp, label = "Shutter")
         Column(Modifier.clip(RoundedCornerShape(20.dp)).clickable(enabled = enabled, role = Role.Button, onClick = shutter)
             .padding(horizontal = 16.dp, vertical = 5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(69.dp).border(2.dp, if (!enabled) Muted else if (recording) Coral else Lime, CircleShape), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(66.dp).border(2.dp, if (!enabled) Muted else if (recording) Coral else Lime, CircleShape), contentAlignment = Alignment.Center) {
                 Box(Modifier.size(diameter)
                     .background(if (!enabled) Muted else if (video) Coral else Paper,
                         if (recording) RoundedCornerShape(7.dp) else CircleShape))

@@ -10,11 +10,11 @@ import com.framelock.core.model.*
 import kotlin.math.*
 
 internal object FrameLockStyle {
-    const val background = 0xff0c1012.toInt()
-    const val surface = 0xff1c2224.toInt()
-    const val raised = 0xff283033.toInt()
-    const val blue = 0xffffaa32.toInt()
-    const val muted = 0xffc2c7c8.toInt()
+    const val background = 0xff10100f.toInt()
+    const val surface = 0xff201f1e.toInt()
+    const val raised = 0xff302e2b.toInt()
+    const val blue = 0xffffa126.toInt()
+    const val muted = 0xffc7c5c1.toInt()
     const val white = 0xfff6f7f3.toInt()
 
     fun rounded(color: Int, radius: Float = 20f): GradientDrawable = GradientDrawable().apply {
@@ -128,7 +128,7 @@ internal class ShotIllustrationView(context: Context, private val shotId: String
         val cx = width * .52f
         val cy = height * .32f
         val t = phase
-        paint.color = 0xffd9e4f2.toInt()
+        paint.color = 0xfffaf9f6.toInt()
         paint.style = Paint.Style.FILL
         val subjectScale = when (shotId) {
             "dolly_in" -> .72f + t * .35f
@@ -139,7 +139,7 @@ internal class ShotIllustrationView(context: Context, private val shotId: String
         }
         canvas.drawCircle(cx, cy, 15f * density * subjectScale, paint)
         if (shotId == "over_the_shoulder") {
-            paint.color = 0xff7b899b.toInt()
+            paint.color = 0xffaaa59d.toInt()
             canvas.drawCircle(cx - 30f * density, cy + 12f * density, 21f * density, paint)
         }
 
