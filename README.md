@@ -14,14 +14,14 @@ $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
 
 The debug APK is in `app/build/outputs/apk/debug/`.
 
-1. Tap **Play demo** on the wide master. The 9.3-second path approaches the line at 4.2 seconds and crosses it at 4.8 seconds.
+1. Tap **Watch the 9-second demo**. On a two-person shot the still flips to illustrate a change in screen direction. The 9.3-second path approaches the line at 4.2 seconds and crosses it at 4.8 seconds.
 2. Drag the review timeline to inspect the camera position. Tap a score row to see its reasoning.
-3. Choose **Try safe route** to turn back before crossing. Compare the two takes under **Reviews**. Alternatively, use **Keep as intentional** on the latest take of a shot if the switch was deliberate.
-4. Open **Shot list → New scene** to enter a title and two actor names. You can also paste a short script with two speaker names on separate uppercase lines or in the form `Ava: Hello`. Offline planning starts with three shots. Remove shots, cycle their focus or add references from the library. Saving replaces the current plan and clears both sessions.
+3. Choose **Watch the fix** to turn back before crossing. Compare the two takes under **Reviews**. Alternatively, use **Keep as intentional** on the latest take of a shot if the switch was deliberate.
+4. Open **Explore demo shots → Shots → New scene** to enter a title and two actor names. You can also paste a short script with two speaker names on separate uppercase lines or in the form `Ava: Hello`. Offline planning starts with three shots. Remove shots, cycle their focus or add references from the library. Saving replaces the current plan and clears both sessions.
 
 ## Use Live AR
 
-On an ARCore-compatible phone, select **Live AR** and allow camera access. Move slowly to find the floor. Tap the floor at each actor’s feet, at least 30 cm apart. Stand more than 25 cm away from their line. Tap **Lock all**, then **Track take**. Use the map to remain on the unshaded side. Tap **End take** to review. Camera tools can lock an individual shot, show a grid, or allow a deliberate crossing.
+On an ARCore-compatible phone, select **Use my camera** and allow camera access. Move slowly to find the floor. Tap the floor at each actor’s feet, at least 30 cm apart. Stand more than 25 cm away from their line. Tap **Lock this side for all shots**, then **Start tracking**. Use the map to remain on the unshaded side. Tap **Stop and review** to review. Camera tools can lock an individual shot, show a grid, or allow a deliberate crossing.
 
 The phone stores the current shot list locally. Reviews and camera paths last for the session. FrameLock does not save video or audio. The demo uses [reference stills](docs/ARTWORK.md) and a CSV path. The wide master gets baseline eyeline and framing points. The score uses verified checks only, so a perfect score alone does not verify every aspect of the shot.
 

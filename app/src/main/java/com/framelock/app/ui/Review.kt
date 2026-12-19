@@ -52,22 +52,26 @@ internal fun TakeReview.tone() = when {
 
 @Composable
 internal fun Review(take: Take, latest: Boolean, busy: Boolean, onBack: () -> Unit,
-                    onKeep: () -> Unit, onRetake: (corrected: Boolean) -> Unit) {
+                    onLive: () -> Unit, onKeep: () -> Unit, onRetake: (corrected: Boolean) -> Unit) {
     val review = take.review
     val crossed = review.crossingEvents.isNotEmpty() && !review.intentionalCross
     Page("Take review", "${if (take.rehearsal) "Demo" else "AR"}   /   Shot ${two(review.shotNumber)}   /   Take ${two(take.number)}", onBack) {
         Summary(review)
-        Timeline(take)
+        if (take.rehearsal && !crossed && review.lineCheck.passed) {
+            Body("The camera stayed on one side. The actors will keep their places on screen when you cut between shots.", Paper)
+            Action("Use my camera", Glyph.Camera, enabled = !busy, onClick = onLive)
+        }
         if (crossed) {
-            Body(if (take.rehearsal) "The camera switched sides. Try the same approach, turning back before the line."
+            Body(if (take.rehearsal) "The camera crossed the line between the actors. They would appear to swap seats. Watch how turning back fixes it."
                 else "Return to the original side of the actors to preserve their screen direction.")
         }
         if (take.rehearsal && crossed) {
-            Action("Try safe route", Glyph.Play, enabled = !busy) { onRetake(true) }
+            Action("Watch the fix", Glyph.Play, enabled = !busy) { onRetake(true) }
         } else {
-            Action(if (review.recommendRetake) "Set up retake" else "Back to viewfinder",
-                Glyph.Mark, enabled = !busy) { onRetake(false) }
+            Action(if (review.recommendRetake) "Set up retake" else "Back to shots", primary = !take.rehearsal || !review.lineCheck.passed,
+                icon = Glyph.Mark, enabled = !busy) { onRetake(false) }
         }
+        Timeline(take)
         if (latest && crossed) {
             Action("Keep as intentional", Glyph.Check, primary = false, enabled = !busy, onClick = onKeep)
         }

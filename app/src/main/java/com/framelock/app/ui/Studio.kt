@@ -21,7 +21,7 @@ import com.framelock.core.continuity.LockResult
 import com.framelock.core.model.ScenePlan
 import kotlinx.coroutines.launch
 
-internal enum class Panel { FINDER, SHOTS, TAKES, REVIEW, MAP, COACH, TOOLS, RESET, PLAN }
+internal enum class Panel { HOME, FINDER, SHOTS, TAKES, REVIEW, MAP, COACH, TOOLS, RESET, PLAN }
 
 @Composable
 internal fun Studio(
@@ -45,11 +45,15 @@ internal fun Studio(
     val scope = rememberCoroutineScope()
     var grid by rememberSaveable { mutableStateOf(false) }
     var haptics by rememberSaveable { mutableStateOf(true) }
-    var panel by remember(session) { mutableStateOf(Panel.FINDER) }
+    var panel by remember(session) { mutableStateOf(if (demo) Panel.HOME else Panel.FINDER) }
     var reviewIndex by remember(session) { mutableIntStateOf(-1) }
     var previousCount by remember(session) { mutableIntStateOf(state.takes.size) }
     var fromHistory by remember(session) { mutableStateOf(false) }
     var safeRoute by remember { mutableStateOf(false) }
+
+    fun home() {
+        if (demo) panel = Panel.HOME else onMode(true)
+    }
 
     fun close() {
         panel = when {
@@ -84,16 +88,19 @@ internal fun Studio(
     LaunchedEffect(state.warning) {
         if (haptics && state.warning == LineWarning.RED) onCross()
     }
-    BackHandler(enabled = panel != Panel.FINDER || state.recording || state.busy || !demo) {
+    BackHandler(enabled = panel != Panel.HOME) {
         when {
             state.busy -> Unit
             panel != Panel.FINDER -> close()
             state.recording -> onTake(false)
-            else -> onMode(true)
+            else -> home()
         }
     }
 
-    StudioTheme(if (demo) still(state.shot.subject.ordinal) else null, frost) {
+    val guided = demo && panel == Panel.FINDER && state.recording && !safeRoute
+    val image = if (demo) still(if (panel == Panel.HOME) 0 else state.shot.subject.ordinal) else null
+    StudioTheme(image, frost, reverseDemo = guided && state.warning == LineWarning.RED &&
+        state.shot.subject == com.framelock.core.model.SubjectFocus.BOTH) {
         Box(Modifier.fillMaxSize()) {
             AnimatedContent(
                 targetState = panel,
@@ -105,9 +112,22 @@ internal fun Studio(
                 label = "Studio navigation"
             ) { page ->
                 when (page) {
+                    Panel.HOME -> Welcome(
+                        watch = {
+                            if (demo && state.idle) {
+                                session.select(0)
+                                session.intentional(false)
+                                safeRoute = false
+                                panel = Panel.FINDER
+                                onTake(false)
+                            }
+                        },
+                        live = { onMode(false) },
+                        explore = { panel = Panel.FINDER }
+                    )
                     Panel.FINDER -> Finder(
-                        state, demo, camera, grid, safeRoute, faceTip, onMode, onRetry, onPlace,
-                        onGrid = { grid = !grid }, onPanel = { panel = it },
+                        state, demo, camera, grid, safeRoute, faceTip, ::home, onRetry, onPlace,
+                        onPanel = { panel = it },
                         onShutter = {
                             when {
                                 state.recording || state.hasLock -> onTake(safeRoute)
@@ -150,7 +170,7 @@ internal fun Studio(
                         Review(
                             take = take,
                             latest = reviewIndex == state.takes.indexOfLast { it.review.shotNumber == shot },
-                            busy = state.busy, onBack = ::close,
+                            busy = state.busy, onBack = ::close, onLive = { onMode(false) },
                             onKeep = { scope.launch { session.keepIntentional(reviewIndex) } },
                             onRetake = { corrected ->
                                 session.select(state.scene.shots.indexOfFirst { it.shotNumber == shot })

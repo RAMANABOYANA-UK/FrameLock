@@ -142,7 +142,7 @@ private fun DrawScope.photo(image: ImageBitmap, screen: IntSize, fill: Boolean) 
 }
 
 @Composable
-internal fun StudioTheme(imageId: Int?, camera: ImageBitmap?, content: @Composable () -> Unit) {
+internal fun StudioTheme(imageId: Int?, camera: ImageBitmap?, reverseDemo: Boolean = false, content: @Composable () -> Unit) {
     var screen by remember { mutableStateOf(IntSize.Zero) }
     val resources = LocalContext.current.resources
     var frameImage by remember { mutableStateOf<ImageBitmap?>(null) }
@@ -164,7 +164,8 @@ internal fun StudioTheme(imageId: Int?, camera: ImageBitmap?, content: @Composab
         Box(Modifier.fillMaxSize().onSizeChanged { screen = it }) {
             if (image != null && frost != null) {
                 Crossfade(image to frost, animationSpec = tween(340), label = "Shot dissolve") { (frame, blur) ->
-                    Canvas(Modifier.fillMaxSize()) {
+                    // A cut to a mirrored still illustrates the screen-direction change in rehearsal.
+                    Canvas(Modifier.fillMaxSize().graphicsLayer { scaleX = if (reverseDemo) -1f else 1f }) {
                         val bounds = IntSize(size.width.toInt(), size.height.toInt())
                         photo(blur, bounds, true)
                         // Fade the top and bottom of the square still into the extended backdrop.

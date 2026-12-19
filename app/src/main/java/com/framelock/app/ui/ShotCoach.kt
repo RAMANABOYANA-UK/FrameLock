@@ -51,8 +51,8 @@ internal fun ShotCoach(state: FinderState, demo: Boolean, faces: Boolean,
             Column(Modifier.fillMaxWidth().glass().padding(vertical = 6.dp)) {
                 ToggleRow("Check faces locally", faces, onFaces)
                 Box(Modifier.padding(16.dp)) {
-                    Body(if (pair) "Choose a single-actor shot in Shot list to get live face tips. Ask permission first."
-                        else "With permission, tap Track take and show one face. Images are checked on this phone and discarded. Actor marks stay fixed.")
+                    Body(if (pair) "Choose a single-actor shot in Shots to get live face tips. Ask permission first."
+                        else "With permission, tap Start tracking and show one face. Images are checked on this phone and discarded. Actor marks stay fixed.")
                 }
             }
         }
