@@ -5,6 +5,7 @@ import android.opengl.Matrix
 import com.framelock.core.model.LegalSide
 import com.framelock.core.model.Vec2
 import com.google.ar.core.Camera
+import com.framelock.app.ar.measuredPose6
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -62,7 +63,11 @@ internal class FloorRenderer {
         glEnableVertexAttribArray(0)
         glEnableVertexAttribArray(1)
         try {
-            route?.let { drawRoute(it,a.y) }
+            route?.let {
+                drawRoute(it,a.y)
+                val targetPose = it.rig ?: it.goal.spatial()
+                frame.measuredPose6(targetPose.frame)?.let { measured -> drawDock(targetPose,measured,it.subjectTarget) }
+            }
             if (axis != null) {
                 if (axis.noGo != null && axis.fade > 0f) {
                     quad(axis.noGo, 0, 1f, 0.06f, 0.09f, 0.38f * axis.fade)
@@ -86,6 +91,19 @@ internal class FloorRenderer {
     private var deviation=false
     private var actual=false
     private var matched=false
+    private fun drawDock(target:Pose6,current:Pose6,subject:Vector3?) {
+        val error=dockError(target.copy(frame="render"),current.copy(frame="render")) ?: return
+        deviation=error.local.length()>.08 || error.angleRad>Math.toRadians(3.0)
+        matched=error.verified
+        actual=false
+        // Keep the collar visible when the optical center falls inside the near plane.
+        for(segment in dockGeometry(target,projection)) {
+            line(segment.a.floorPoint(),segment.b.floorPoint())
+        }
+        subject?.let { line(target.position.floorPoint(),it.floorPoint()) }
+        deviation=false
+        matched=false
+    }
     private fun line(a: FloorPoint, b: FloorPoint, done: Boolean = false) {
         vertices.clear()
         vertex(a,0f,0f)

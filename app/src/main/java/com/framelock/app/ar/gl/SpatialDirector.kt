@@ -12,7 +12,8 @@ internal data class GuidePose(val x: Double, val y: Double, val z: Double, val y
 internal fun CameraPose.guide() = GuidePose(x,heightM,z,yawRad,pitchRad)
 internal fun wrapAngle(angle: Double) = atan2(sin(angle),cos(angle))
 internal data class Route(val path: List<GuidePose>, val goal: GuidePose, val progress: Double, val hint: String, val sightLine: List<GuidePose> = emptyList(),
-    val traveled:List<GuidePose> = emptyList(), val deviating:Boolean=false, val pivot:Vec2?=null, val aligned:Boolean=false)
+    val traveled:List<GuidePose> = emptyList(), val deviating:Boolean=false, val pivot:Vec2?=null, val aligned:Boolean=false,
+    val rig:Pose6?=null, val subjectTarget:Vector3?=null, val sceneAnchors:List<Vector3> = emptyList())
 
 internal fun route(id: String, start: GuidePose, now: GuidePose, subject: Vec2?, override: GuidePose? = null, sweep:Double=PI/4, swept:Double?=null): Route? {
     val dx = now.x-start.x

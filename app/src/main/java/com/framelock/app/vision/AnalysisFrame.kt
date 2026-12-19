@@ -91,5 +91,6 @@ internal data class CameraAnalysisFrame(
     val captureMetadata: AnalysisCaptureMetadata? = null,
     internal val deferredImage: DeferredAnalysisImage? = null,
     val epoch: String = "",
-    val mirrored:Boolean=false
+    val mirrored:Boolean=false,
+    val imageToView:FloatArray?=null
 )

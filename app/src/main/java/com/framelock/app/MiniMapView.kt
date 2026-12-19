@@ -11,6 +11,9 @@ import com.framelock.core.model.CameraPose
 import com.framelock.core.model.LegalSide
 import kotlin.math.atan2
 import kotlin.math.hypot
+import com.framelock.app.ar.gl.*
+import kotlin.math.cos
+import kotlin.math.sin
 
 internal class MiniMapView(context: Context) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -25,6 +28,22 @@ internal class MiniMapView(context: Context) : View(context) {
     var route:com.framelock.app.ar.gl.Route?=null
         set(value) { field=value;invalidate() }
     private var single = false
+    private var isometric=false
+    private var azimuth=0.0
+    private var zoom=1.0
+    init {
+        contentDescription="Spatial map. Tap to switch top-down and isometric views."
+        setOnClickListener { isometric=!isometric; azimuth=0.0; zoom=1.0; invalidate() }
+        setOnLongClickListener { if(isometric) { azimuth+=Math.PI/4; invalidate(); true } else false }
+        val scale=android.view.ScaleGestureDetector(context,object:android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            override fun onScale(detector:android.view.ScaleGestureDetector):Boolean {
+                zoom=(zoom*detector.scaleFactor).coerceIn(.6,2.0)
+                invalidate()
+                return true
+            }
+        })
+        setOnTouchListener { _,event -> scale.onTouchEvent(event); scale.isInProgress }
+    }
 
     fun update(positions: ActorPositions, pose: CameraPose?, side: LegalSide?, color: LineWarning,
                singleSubject: Boolean = false) {
@@ -49,6 +68,10 @@ internal class MiniMapView(context: Context) : View(context) {
         }
 
         val pose = camera
+        if(isometric && route!=null) {
+            drawMiniature(canvas,route!!,pose)
+            return
+        }
         val map = MapProjection(a, b ?: a, pose?.position, width.toFloat(), height.toFloat(), 23 * unit,
             route?.let { (it.path+it.traveled).map { p -> p.point().position } }.orEmpty())
         route?.let { r ->
@@ -71,6 +94,46 @@ internal class MiniMapView(context: Context) : View(context) {
         }
         drawActor(canvas, first, if (single) "S" else "A", unit)
         if (pose != null) drawCamera(canvas, map.project(pose.position), pose.yawRad, unit)
+    }
+
+    private fun drawMiniature(canvas:Canvas,r:Route,pose:CameraPose?) {
+        val ground=r.sceneAnchors
+        val points=r.path.map { it.spatial().position }+r.traveled.map { it.spatial().position }+ground
+        val focus=points.reduce(Vector3::plus)*(1.0/points.size)
+        fun raw(v:Vector3):Pair<Double,Double> {
+            val p=v-focus
+            val x=cos(azimuth)*p.x-sin(azimuth)*p.z
+            val z=sin(azimuth)*p.x+cos(azimuth)*p.z
+            return (x-z)*.707 to ((x+z)*.36-p.y*.80)
+        }
+        val span=points.maxOf { val p=raw(it); maxOf(kotlin.math.abs(p.first),kotlin.math.abs(p.second)) }.coerceAtLeast(.3)
+        val scale=minOf(width,height)*.38/span*zoom
+        fun map(v:Vector3):MapPoint { val p=raw(v); return MapPoint((width/2+p.first*scale).toFloat(),(height/2+p.second*scale).toFloat()) }
+        fun line(a:Vector3,b:Vector3,color:Int) {
+            val p=map(a); val q=map(b)
+            paint.color=color
+            paint.strokeWidth=2f
+            canvas.drawLine(p.x,p.y,q.x,q.y,paint)
+        }
+        r.path.zipWithNext().forEach { line(it.first.spatial().position,it.second.spatial().position,Color.WHITE) }
+        r.traveled.zipWithNext().forEach { line(it.first.spatial().position,it.second.spatial().position,Color.CYAN) }
+        ground.forEachIndexed { i,v ->
+            val p=map(v)
+            drawActor(canvas,p,if(i==0) "A" else "B",minOf(width,height)/150f)
+        }
+        if(ground.size==2) line(ground[0],ground[1],Color.LTGRAY)
+        val target=r.rig ?: r.goal.spatial()
+        val eye=map(target.position)
+        paint.color=0xffd9ff4f.toInt()
+        canvas.drawCircle(eye.x,eye.y,5f,paint)
+        line(target.position,target.world(Vector3(0.0,0.0,-.4)),0xffd9ff4f.toInt())
+        pose?.takeIf { it.trackingState==com.framelock.core.model.TrackingState.TRACKING }?.let {
+            val live=it.guide().spatial()
+            line(live.position,live.world(Vector3(0.0,0.0,-.4)),Color.CYAN)
+        }
+        paint.color=Color.LTGRAY
+        paint.textSize=12f*resources.displayMetrics.density
+        canvas.drawText("3D path",width/2f,height-10f,paint)
     }
 
     private fun drawAxis(canvas: Canvas, a: MapPoint, b: MapPoint, unit: Float) {

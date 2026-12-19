@@ -28,9 +28,12 @@ internal enum class SubjectMode(val title: String) {
     }
 }
 
+internal val spatialPracticeIds = listOf("static", "handheld", "truck", "whip_pan", "pan", "dolly_in", "dolly_out", "arc", "tilt", "pedestal", "tracking", "push_in", "pull_out", "dolly",
+    "medium", "medium_close_up", "close_up", "full", "environmental_portrait", "single", "insert", "macro", "eye_level")
+
 internal fun singlePlan(library: Map<String, ShotType>): ScenePlan {
     // Example distance for the hold and orbit, matching the demo camera's starting radius.
-    val shots = listOf("static", "handheld", "truck", "whip_pan", "pan", "dolly_in", "dolly_out", "arc", "tilt", "pedestal", "tracking", "push_in", "pull_out", "dolly").filter { it in library }.mapIndexed { i, id ->
+    val shots = spatialPracticeIds.filter { it in library }.mapIndexed { i, id ->
         val entry = library.getValue(id)
         val radius = if (id == "static" || id == "arc") 1.5 else null
         entry.defaults.copy(shotNumber = i + 1, subject = SubjectFocus.ACTOR_A, subjectName = "Subject",

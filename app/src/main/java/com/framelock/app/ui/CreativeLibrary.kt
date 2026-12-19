@@ -112,7 +112,7 @@ internal fun CreativeGuide(shot: ShotType, onBack: () -> Unit, onCapture: () -> 
                 Action("Learn more", Glyph.Info, primary = false, onClick = onDetails)
             }
             Action("Try this shot", Glyph.Camera, onClick = onCapture)
-            if (shot.id in setOf("static","handheld","truck","whip_pan","dolly","dolly_in","dolly_out","push_in","pull_out","tracking","tilt","pedestal","arc","pan")) Action("Spatial Director · Practice", Glyph.Mark, primary = false, onClick = onPractice)
+            if (shot.id in com.framelock.app.spatialPracticeIds) Action("Spatial Director · Practice", Glyph.Mark, primary = false, onClick = onPractice)
             Spacer(Modifier.height(8.dp))
         }
     }

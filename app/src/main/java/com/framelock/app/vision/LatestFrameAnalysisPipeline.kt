@@ -133,6 +133,7 @@ internal object VisualAnalysisRuntime {
     val scopes = kotlinx.coroutines.flow.MutableStateFlow<Scope?>(null)
     val observation = kotlinx.coroutines.flow.MutableStateFlow<Observation?>(null)
     @Volatile var epoch = ""
+    @Volatile var faceProbe: ((CameraAnalysisFrame)->Unit)?=null
     val hint = kotlinx.coroutines.flow.MutableStateFlow<Hint?>(null)
     private val pipelineCounter = AtomicLong()
     val pipeline = LatestFrameAnalysisPipeline<CameraAnalysisFrame>({ it }) { frame, _ ->
@@ -152,6 +153,7 @@ internal object VisualAnalysisRuntime {
             }
             if (pipelineCounter.incrementAndGet()%30L==0L) com.framelock.app.capture.CameraDiagnostics.record("Appearance analysis ${(System.nanoTime()-start)/1000} µs")
             hint.value = Hint(id, frameAdvisory(frame), System.nanoTime())
+            if(frame.epoch.isNotEmpty()) faceProbe?.invoke(frame)
         }
     }
 }

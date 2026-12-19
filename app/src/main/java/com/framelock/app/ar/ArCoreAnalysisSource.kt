@@ -61,6 +61,9 @@ internal class ArCoreAnalysisSource(
             }
             val config = session.cameraConfig
             val intr = camera.imageIntrinsics
+            val imageToView=FloatArray(6)
+            frame.transformCoordinates2d(com.google.ar.core.Coordinates2d.IMAGE_NORMALIZED,
+                floatArrayOf(0f,0f,1f,0f,0f,1f),com.google.ar.core.Coordinates2d.VIEW_NORMALIZED,imageToView)
             CameraAnalysisFrame(
             timestampNs = image.timestamp,
             imageWidth = image.width,
@@ -88,6 +91,7 @@ internal class ArCoreAnalysisSource(
             trackingState = tracking,
             image = null,
             epoch = com.framelock.app.vision.VisualAnalysisRuntime.epoch,
+            imageToView=imageToView,
             deferredImage = lease
             )
         } catch (_: Exception) {
