@@ -30,6 +30,7 @@ import com.framelock.app.memory.RecreatePanel
 import com.framelock.app.memory.ReferenceInput
 import com.framelock.app.*
 import com.framelock.app.vision.*
+import com.framelock.app.ghost.PersonGhostController
 import android.hardware.Sensor
 import android.hardware.SensorManager
 import android.hardware.SensorEvent
@@ -38,6 +39,8 @@ import android.hardware.SensorEventListener
 class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener {
     private lateinit var preview: TextureView
     private lateinit var frame: FrameLayout
+    private lateinit var people:PersonGhostController
+    private var ghostOn by mutableStateOf(false)
     private var recordingNotice by mutableStateOf<String?>(null)
     private var analysisAvailable by mutableStateOf(false)
     private var subjectProbe by mutableStateOf<ArFaceProbe?>(null)
@@ -159,6 +162,7 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
         }
         memory = RecreatePanel(this, ::exitRecreate, { if (stage == Stage.READY) trigger() })
         frame.addView(memory.ghost)
+        installPersonGhost()
         coachHint = coach?.prepare.orEmpty()
         setContent {
             androidx.activity.compose.BackHandler(!idle || memoryVisible) {
@@ -173,10 +177,16 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
                         RoundAction(Glyph.Back, "Back") { if (idle) finish() }
                         Box(Modifier.weight(1f)) { Label(if (memoryVisible) "Frame Memory" else intent.getStringExtra("shotTitle") ?: coach?.id?.replace('_', ' ') ?: "Quick camera", Lime) }
                         if (idle && !memoryVisible) {
-                            if (analysisAvailable) Box(Modifier.glass().clickable { arm(false); scoutOpen=true }.padding(10.dp)) { Label("LightScout",Lime) }
+                            if(people.available && stage==Stage.READY) RoundAction(Glyph.Mark,"Ghost",ghostOn) {
+                                arm(false)
+                                ghostOn=people.setActive(!ghostOn)
+                                if(!ghostOn && !people.supported) Toast.makeText(this@CaptureActivity,people.status,Toast.LENGTH_LONG).show()
+                            }
+                            if (analysisAvailable) Box(Modifier.glass().clickable { arm(false); disablePersonGhost(); scoutOpen=true }.padding(10.dp)) { Label("LightScout",Lime) }
                             RoundAction(Glyph.Reviews, "Gallery") { openLibrary(null) }
                             if (stage == Stage.READY && mode == Mode.PHOTO) RoundAction(Glyph.Mark, "Frame Memory") {
                                 arm(false)
+                                disablePersonGhost()
                                 recreate = true
                                 memoryVisible = true
                                 memory.show()
@@ -185,7 +195,7 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
                     }
                     Box(Modifier.fillMaxWidth().weight(1f).clipToBounds()) {
                         AndroidView({ frame }, Modifier.fillMaxSize())
-                        if (!memoryVisible && (guides || scoutOpen)) plan?.let { p ->
+                        if (!memoryVisible && !ghostOn && (guides || scoutOpen)) plan?.let { p ->
                             val aspect = p.preview.width.toFloat()/p.preview.height
                             val id=overrideGuide ?: coach?.id ?: profile?.name?.lowercase().orEmpty()
                             val g=remember(id,style) { if(style==Composition.NONE) guideFor(id) else guideFor(style.name.lowercase()).copy(style=style.name) }
@@ -264,6 +274,15 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
                             }
                         }
                         if (!scoutOpen) Column(Modifier.align(Alignment.BottomCenter).padding(10.dp).glass(18.dp).padding(12.dp)) {
+                            if(ghostOn) {
+                                Body(people.status,Paper)
+                                if(stage==Stage.READY) Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                    Box(Modifier.weight(1f)) { Action("Clear",primary=false) { people.clear() } }
+                                    people.slotRoles.forEach { role ->
+                                        Box(Modifier.weight(1f)) { Action("Replace $role",primary=false) { people.replace(role) } }
+                                    }
+                                }
+                            }
                             if (armed) Action("Cancel auto photo · hold steady",primary=false) { arm(false) }
                             Label(status, if (stage == Stage.RECORDING) Coral else Lime)
                             if (coachHint.isNotBlank() && !memoryVisible && (!guides || coach?.id in listOf("dolly_out","pull_out"))) Body(coachHint, Paper)
@@ -423,6 +442,7 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
 
     private fun disconnect() {
         arm(false)
+        disablePersonGhost()
         chosenLight = null
         scoutOpen = false
         waitingSince = 0L
@@ -517,6 +537,7 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
         if (preview.layoutParams.width != width || preview.layoutParams.height != height)
             preview.layoutParams = FrameLayout.LayoutParams(width, height, Gravity.CENTER)
         if (::memory.isInitialized) memory.ghost.layoutParams = FrameLayout.LayoutParams(width,height,Gravity.CENTER)
+        if (::people.isInitialized) people.view.layoutParams = FrameLayout.LayoutParams(width,height,Gravity.CENTER)
     }
 
     private fun unavailable(reason: String) {
@@ -531,6 +552,7 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
         when (stage) {
             Stage.CLOSED -> if (granted(Manifest.permission.CAMERA)) connect() else permission.launch(Manifest.permission.CAMERA)
             Stage.READY -> {
+                if(ghostOn) people.pauseForCapture()
                 stage = if (mode == Mode.PHOTO) Stage.SAVING else Stage.STARTING
                 status = if (mode == Mode.PHOTO) "Saving photo…" else "Starting video…"
                 engine?.shutter(audio)
@@ -557,6 +579,7 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
     override fun onResume() {
         super.onResume()
         foreground = true
+        if(people.isClosed) installPersonGhost()
         listOf(Sensor.TYPE_GRAVITY,Sensor.TYPE_GYROSCOPE).forEach { type ->
             sensors.getDefaultSensor(type)?.let { sensors.registerListener(orientation,it,SensorManager.SENSOR_DELAY_UI) }
         }
@@ -566,6 +589,8 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
     }
 
     override fun onPause() {
+        disablePersonGhost()
+        people.close()
         VisualAnalysisRuntime.pipeline.stop()
         VisualAnalysisRuntime.faceProbe=null
         subjectProbe?.let { probe -> probe.enabled=false; Thread({ probe.close() },"FrameLock capture landmark close").start() }
@@ -580,6 +605,10 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
     override fun onSurfaceTextureAvailable(texture: SurfaceTexture, w: Int, h: Int) = connect()
     override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, w: Int, h: Int) = Unit
     override fun onSurfaceTextureUpdated(texture: SurfaceTexture) {
+        if(ghostOn && stage==Stage.READY && preview.width>0 && preview.height>0) people.offer { maxDimension ->
+            val factor=maxDimension.toDouble()/maxOf(preview.width,preview.height)
+            preview.getBitmap((preview.width*factor).toInt().coerceAtLeast(1),(preview.height*factor).toInt().coerceAtLeast(1))
+        }
         if (!recreate || stage != Stage.READY || preview.width == 0 || preview.height == 0) return
         memory.offer {
             val factor = 320.0 / maxOf(preview.width, preview.height)
@@ -592,6 +621,7 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
         }
     }
     override fun onDestroy() {
+        if(::people.isInitialized) people.close()
         memory.close()
         super.onDestroy()
     }
@@ -600,6 +630,20 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
         memory.hide()
         memoryVisible = false
 
+    }
+
+    private fun installPersonGhost() {
+        if(::people.isInitialized) frame.removeView(people.view)
+        people=PersonGhostController(this,coach?.id.orEmpty())
+        // Only the preview TextureView and recorder/ImageReader surfaces feed Camera2.
+        // This separate overlay View is never attached to CaptureEngine output surfaces.
+        frame.addView(people.view,FrameLayout.LayoutParams(-1,-1,Gravity.CENTER))
+        fitPreview()
+    }
+
+    private fun disablePersonGhost() {
+        if(::people.isInitialized && !people.isClosed) people.setActive(false)
+        ghostOn=false
     }
     override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
         disconnect()

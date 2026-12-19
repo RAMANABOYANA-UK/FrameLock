@@ -171,7 +171,7 @@ class MediaPipeEyelineAnalyzer(
      * +yaw = subject looking screen-right (LEFT_TO_RIGHT),
      * -yaw = subject looking screen-left (RIGHT_TO_LEFT).
      */
-    private fun extractHeadYawDegrees(matrix4x4: FloatArray): Double? {
+    internal fun extractHeadYawDegrees(matrix4x4: FloatArray): Double? {
         if (matrix4x4.size < 16) return null
         val r02 = matrix4x4[8].toDouble()
         val r22 = matrix4x4[10].toDouble()
