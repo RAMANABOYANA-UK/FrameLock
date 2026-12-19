@@ -18,7 +18,7 @@ internal fun Activity.reviewDialog(
     val body = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(inset, inset, inset, inset)
-        setBackgroundColor(0xFF10151C.toInt())
+        setBackgroundColor(FrameLockStyle.background)
     }
     val scroll = ScrollView(this).apply { addView(body) }
     fun LinearLayout.line(value: String, size: Float, color: Int = Color.WHITE, bold: Boolean = false) {
@@ -43,7 +43,7 @@ internal fun Activity.reviewDialog(
         rows.scored.forEach { body.checkRow(it) }
         val advisory = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xFF263140.toInt())
+            background = FrameLockStyle.rounded(FrameLockStyle.surface, 18f)
             setPadding(inset, 0, inset, inset)
             line("Advisory checks (not in score)", 16f, bold = true)
             if (rows.advisory.isEmpty()) line("No additional checks for this shot.", 14f)

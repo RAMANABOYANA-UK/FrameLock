@@ -155,7 +155,7 @@ class ArActivity : ComponentActivity() {
             insets
         }
         status = TextView(this).apply {
-            setBackgroundColor(0xB0000000.toInt())
+            background = FrameLockStyle.rounded(0xd90c1012.toInt(), 20f)
             setTextColor(android.graphics.Color.WHITE)
             typeface = Typeface.MONOSPACE
             textSize = 14f
@@ -188,7 +188,7 @@ class ArActivity : ComponentActivity() {
                 capture = Button(this@ArActivity).apply {
                     text = "Photo / Video  ›"
                     isAllCaps = false
-                    setBackgroundColor(0xff2074dc.toInt())
+                    background = FrameLockStyle.rounded(FrameLockStyle.blue, 18f)
                     setTextColor(android.graphics.Color.WHITE)
                     setOnClickListener {
                         if (!recording) startActivity(Intent(this@ArActivity, CaptureActivity::class.java))
@@ -363,7 +363,7 @@ class ArActivity : ComponentActivity() {
     private fun addActorControls() {
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xB0000000.toInt())
+            background = FrameLockStyle.rounded(0xd90c1012.toInt(), 20f)
             val inset = (6 * resources.displayMetrics.density).toInt()
             setPadding(inset, 0, inset, inset)
         }

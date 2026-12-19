@@ -40,7 +40,10 @@ internal fun LinearLayout.control(title: String, click: () -> Unit) = Button(con
     minHeight = (48 * resources.displayMetrics.density).toInt()
     setPadding((8 * resources.displayMetrics.density).toInt(), 0, (8 * resources.displayMetrics.density).toInt(), 0)
     setOnClickListener { click() }
-    this@control.addView(this, LinearLayout.LayoutParams(0, -2, 1f))
+    this@control.addView(this, LinearLayout.LayoutParams(0, -2, 1f).apply {
+        val margin = (4 * resources.displayMetrics.density).toInt()
+        setMargins(margin, margin, margin, margin)
+    })
 }
 
 internal fun LinearLayout.caption(title: String) = TextView(context).also {
@@ -136,7 +139,8 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
             setTextColor(Color.WHITE)
             setPadding((16 * resources.displayMetrics.density).toInt(), (13 * resources.displayMetrics.density).toInt(), (16 * resources.displayMetrics.density).toInt(), (13 * resources.displayMetrics.density).toInt())
             background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xdd101923.toInt())
+                setColor(0xdd0c1012.toInt())
+                setStroke(resources.displayMetrics.density.toInt().coerceAtLeast(1), 0x40ffffff)
                 cornerRadius = 18f * resources.displayMetrics.density
             }
             visibility = if (coach != null) View.VISIBLE else View.GONE
@@ -309,11 +313,14 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
         val dark = com.framelock.app.FrameLockStyle.raised
         photo.background = com.framelock.app.FrameLockStyle.rounded(if (mode == Mode.PHOTO) blue else dark, 14f)
         video.background = com.framelock.app.FrameLockStyle.rounded(if (mode == Mode.VIDEO) blue else dark, 14f)
+        photo.setTextColor(if (mode == Mode.PHOTO) FrameLockStyle.background else FrameLockStyle.white)
+        video.setTextColor(if (mode == Mode.VIDEO) FrameLockStyle.background else FrameLockStyle.white)
+        shutter.setTextColor(FrameLockStyle.background)
         mic.visibility = if (mode == Mode.VIDEO) View.VISIBLE else View.GONE
         mic.text = if (audio) "Mic on" else "Mic off"
         smaller.visibility = if (idle && plan?.hasSmaller == true) View.VISIBLE else View.GONE
         shutter.isEnabled = (idle && !(stage == Stage.READY && mode == Mode.VIDEO && plan?.output?.fps == 0)) || stage == Stage.RECORDING
-        shutter.background = com.framelock.app.FrameLockStyle.rounded(if (stage == Stage.RECORDING) 0xffdc4260.toInt() else blue, 18f)
+        shutter.background = com.framelock.app.FrameLockStyle.rounded(if (stage == Stage.RECORDING) 0xffff8074.toInt() else blue, 18f)
         shutter.text = when (stage) {
             Stage.CLOSED -> "Retry"
             Stage.READY -> if (mode == Mode.PHOTO) "Take photo" else "Record video"

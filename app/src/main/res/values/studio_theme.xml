@@ -1,0 +1,27 @@
+<resources>
+    <style name="FrameLockTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#E1FC70</item>
+        <item name="android:windowBackground">#0C1012</item>
+        <item name="android:statusBarColor">#0C1012</item>
+        <item name="android:navigationBarColor">#0C1012</item>
+        <item name="android:colorButtonNormal">#283033</item>
+        <item name="android:textColorPrimary">#F6F7F3</item>
+        <item name="android:textColorSecondary">#C2C7C8</item>
+        <item name="android:buttonStyle">@style/FrameLockButton</item>
+        <item name="android:alertDialogTheme">@style/FrameLockDialog</item>
+    </style>
+    <style name="FrameLockButton" parent="android:style/Widget.Material.Button">
+        <item name="android:background">@drawable/studio_button</item>
+        <item name="android:textColor">#F6F7F3</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+    <style name="FrameLockDialog" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#E1FC70</item>
+        <item name="android:colorBackground">#1C2224</item>
+        <item name="android:textColorPrimary">#F6F7F3</item>
+        <item name="android:textColorSecondary">#C2C7C8</item>
+    </style>
+</resources>

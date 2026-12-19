@@ -14,27 +14,28 @@
     <application
         android:allowBackup="false"
         android:label="FrameLock"
+        android:icon="@drawable/ic_framelock"
         android:supportsRtl="true">
 
         <activity
             android:name=".CreativeActivity"
             android:screenOrientation="portrait"
             android:exported="true"
-            android:theme="@android:style/Theme.Material.NoActionBar">
+            android:theme="@style/FrameLockTheme">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
 
-        <activity android:name=".capture.FilmProjectActivity" android:exported="false" android:screenOrientation="portrait" android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity android:name=".capture.FilmProjectActivity" android:exported="false" android:screenOrientation="portrait" android:theme="@style/FrameLockTheme" />
         <activity android:name=".capture.CaptureActivity" android:exported="false"
-            android:screenOrientation="portrait" android:theme="@android:style/Theme.Material.NoActionBar" />
+            android:screenOrientation="portrait" android:theme="@style/FrameLockTheme" />
         <activity android:name=".capture.MediaReviewActivity" android:exported="false"
-            android:screenOrientation="portrait" android:theme="@android:style/Theme.Material.NoActionBar" />
+            android:screenOrientation="portrait" android:theme="@style/FrameLockTheme" />
 
-        <activity android:name=".StudioActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize" android:theme="@android:style/Theme.Material.NoActionBar" />
-        <activity android:name=".ArActivity" android:exported="false" android:screenOrientation="portrait" android:theme="@android:style/Theme.Material.NoActionBar" />
+        <activity android:name=".StudioActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize" android:theme="@style/FrameLockTheme" />
+        <activity android:name=".ArActivity" android:exported="false" android:screenOrientation="portrait" android:theme="@style/FrameLockTheme" />
         <!-- Clean Camera2 capture remains available without Play Services for AR. -->
         <meta-data
             android:name="com.google.ar.core"

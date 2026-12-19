@@ -72,7 +72,7 @@ internal class ShotPanelView(context: Context, select: (Int) -> Unit) : LinearLa
 
     init {
         orientation = VERTICAL
-        setBackgroundColor(0xD0161D25.toInt())
+        background = FrameLockStyle.rounded(0xe61c2224.toInt(), 22f)
         setPadding((10 * dp).toInt(), 4, (10 * dp).toInt(), 4)
         addView(LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL

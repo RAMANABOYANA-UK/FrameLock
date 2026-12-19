@@ -10,16 +10,17 @@ import com.framelock.core.model.*
 import kotlin.math.*
 
 internal object FrameLockStyle {
-    const val background = 0xff080b10.toInt()
-    const val surface = 0xff141a23.toInt()
-    const val raised = 0xff1c2633.toInt()
-    const val blue = 0xff4895ff.toInt()
-    const val muted = 0xffaab5c3.toInt()
-    const val white = 0xfff4f7fb.toInt()
+    const val background = 0xff0c1012.toInt()
+    const val surface = 0xff1c2224.toInt()
+    const val raised = 0xff283033.toInt()
+    const val blue = 0xffe1fc70.toInt()
+    const val muted = 0xffc2c7c8.toInt()
+    const val white = 0xfff6f7f3.toInt()
 
     fun rounded(color: Int, radius: Float = 20f): GradientDrawable = GradientDrawable().apply {
         setColor(color)
-        cornerRadius = radius *  resourcesDensity
+        cornerRadius = radius * resourcesDensity
+        if (color == surface || color == raised) setStroke(resourcesDensity.toInt().coerceAtLeast(1), 0x30ffffff)
     }
 
     private var resourcesDensity = 1f
@@ -210,7 +211,7 @@ internal fun styledText(context: Context, value: String, size: Float, color: Int
         text = value
         textSize = size
         setTextColor(color)
-        if (bold) setTypeface(null, Typeface.BOLD)
+        if (bold) setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL))
         gravity = Gravity.CENTER_VERTICAL
     }
 

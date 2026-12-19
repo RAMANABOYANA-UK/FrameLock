@@ -63,11 +63,11 @@ internal class RecreatePanel(
     }
     val panel = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
-        setBackgroundColor(0xe6101824.toInt())
+        background = com.framelock.app.FrameLockStyle.rounded(0xe61c2224.toInt(), 22f)
         setPadding(8,8,8,8)
         visibility = View.GONE
     }
-    private val title = TextView(activity).apply { text = "Frame Memory"; setTextColor(Color.WHITE); textSize=16f }
+    private val title = TextView(activity).apply { text = "Frame Memory"; setTextColor(com.framelock.app.FrameLockStyle.blue); textSize=16f }
     private val thumbnail = ImageView(activity).apply { scaleType=ImageView.ScaleType.FIT_CENTER }
     private val status = TextView(activity).apply { textSize=16f; setTextColor(Color.LTGRAY); text="Save this view or open a saved frame" }
     private val opacity = SeekBar(activity).apply {
