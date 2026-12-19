@@ -44,7 +44,15 @@ internal fun Studio(
     val demo = session.rehearsal
     val scope = rememberCoroutineScope()
     var grid by rememberSaveable { mutableStateOf(false) }
-    var haptics by rememberSaveable { mutableStateOf(true) }
+    val prefs = androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("creative", 0)
+    var haptics by remember { mutableStateOf(prefs.getBoolean("haptics", true)) }
+    DisposableEffect(prefs) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { p, key ->
+            if (key == "haptics") haptics = p.getBoolean(key, true)
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
     var panel by remember(session) { mutableStateOf(Panel.FINDER) }
     var reviewIndex by remember(session) { mutableIntStateOf(-1) }
     var previousCount by remember(session) { mutableIntStateOf(state.takes.size) }
@@ -137,7 +145,7 @@ internal fun Studio(
                     Panel.MAP -> MapDetail(state, ::close)
                     Panel.TOOLS -> Tools(
                         state, demo, grid, haptics, safeRoute, checkFaces, onCheckFaces, ::close,
-                        onGrid = { grid = it }, onHaptics = { haptics = it },
+                        onGrid = { grid = it }, onHaptics = { prefs.edit().putBoolean("haptics", it).apply() },
                         onRoute = { safeRoute = it }, onIntentional = session::intentional,
                         onLock = ::lock, onReset = { panel = Panel.RESET }
                     )

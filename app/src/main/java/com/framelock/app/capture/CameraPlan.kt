@@ -22,9 +22,9 @@ internal data class CameraPlan(
     val intrinsics: AnalysisIntrinsics? = null
 )
 
-internal fun CameraManager.plan(mode: Mode, display: Int, option: Int): CameraPlan {
+internal fun CameraManager.plan(mode: Mode, display: Int, option: Int, preferredId: String? = null): CameraPlan {
     CameraDiagnostics.record("Available camera IDs: ${cameraIdList.joinToString()}")
-    val id = cameraIdList.firstOrNull { getCameraCharacteristics(it)[C.LENS_FACING] == C.LENS_FACING_BACK }
+    val id = preferredId ?: cameraIdList.firstOrNull { getCameraCharacteristics(it)[C.LENS_FACING] == C.LENS_FACING_BACK }
         ?: error("No rear camera available")
     val info = getCameraCharacteristics(id)
     CameraDiagnostics.record("Selected camera=$id hardware=${info[C.INFO_SUPPORTED_HARDWARE_LEVEL]}")
@@ -93,6 +93,6 @@ internal fun CameraManager.plan(mode: Mode, display: Int, option: Int): CameraPl
     } else null
     val range = info[C.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES].orEmpty()
         .filter { it.upper == format.fps }.maxByOrNull { it.lower }
-    return CameraPlan(id, preview, format, outputRotation(checkNotNull(info[C.SENSOR_ORIENTATION]), display),
+    return CameraPlan(id, preview, format, outputRotation(checkNotNull(info[C.SENSOR_ORIENTATION]), if (info[C.LENS_FACING] == C.LENS_FACING_FRONT) -display else display),
         range, option + 1 < formats.size, analysis, intrinsics)
 }

@@ -1,20 +1,25 @@
 package com.framelock.app.memory
 
-import android.app.AlertDialog
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.framelock.app.ui.*
+
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.os.SystemClock
-import android.view.Gravity
 import android.view.View
 import android.widget.*
 import androidx.activity.ComponentActivity
 import com.framelock.app.Experience
 import com.framelock.app.experience
-import com.framelock.app.FrameLockStyle
-import com.framelock.app.styledText
-import com.framelock.app.capture.control
-import com.framelock.app.capture.studioPrimary
 import com.framelock.app.capture.LocalMedia
 import com.framelock.app.capture.Mode
 import com.framelock.core.continuity.*
@@ -25,7 +30,6 @@ import java.io.File
 import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.math.roundToInt
 
 internal class RecreatePanel(
     private val activity: ComponentActivity,
@@ -49,8 +53,8 @@ internal class RecreatePanel(
             if (!active) return
             if (selected != null && pending == null && lastUpdate > 0 &&
                 SystemClock.elapsedRealtime()-lastUpdate > 1500) {
-                status.setTextColor(Color.LTGRAY)
-                status.text="Alignment uncertain · Waiting for fresh camera evidence"
+                tint = Muted
+                status="Alignment uncertain · Waiting for fresh camera evidence"
                 stability=AlignmentStability()
             }
             panel.postDelayed(this,500)
@@ -65,65 +69,92 @@ internal class RecreatePanel(
         visibility = View.GONE
         isClickable = false
     }
-    val panel = LinearLayout(activity).apply {
-        orientation = LinearLayout.VERTICAL
-        background = com.framelock.app.FrameLockStyle.rounded(0xe61c2224.toInt(), 22f)
-        setPadding(8,8,8,8)
+    val referenceId get() = selected?.id
+    private var title by mutableStateOf("Frame Memory")
+    private var status by mutableStateOf("Save this view or open a saved frame")
+    private var tint by mutableStateOf(Muted)
+    private var thumbnail by mutableStateOf<Bitmap?>(null)
+    private var entries by mutableStateOf<List<FrameMemory>?>(null)
+    private var removing by mutableStateOf<String?>(null)
+    val panel = androidx.compose.ui.platform.ComposeView(activity).apply {
         visibility = View.GONE
-    }
-    private val title = TextView(activity).apply { text = "Frame Memory"; setTextColor(com.framelock.app.FrameLockStyle.blue); textSize=16f }
-    private val thumbnail = ImageView(activity).apply { scaleType=ImageView.ScaleType.FIT_CENTER }
-    private val status = TextView(activity).apply { textSize=16f; setTextColor(Color.LTGRAY); text="Save this view or open a saved frame" }
-    private val opacity = SeekBar(activity).apply {
-        max=100; progress=45
-        setOnSeekBarChangeListener(object: SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(bar: SeekBar?, value: Int, user: Boolean) {
-                ghostOpacity=value/100f
-                ghost.alpha=ghostOpacity
+        setContent {
+            Column(Modifier.fillMaxWidth().heightIn(max = 310.dp).verticalScroll(rememberScrollState())) {
+                Pane(title) {
+                    Body(status, tint)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.weight(1f)) { Action("Save view") { request("lock") } }
+                        Box(Modifier.weight(1f)) { Action("Library", primary = false) { entries = store.list() } }
+                        RoundAction(Glyph.Close, "Done", onClick = exit)
+                    }
+                    Action(if (cleanShutter == null) "Save a still" else "Take photo", Glyph.Camera) {
+                        if (cleanShutter == null) request("save") else cleanShutter.invoke()
+                    }
+                    thumbnail?.let { image ->
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AndroidView({ ImageView(it) }, Modifier.size(58.dp), update = { it.setImageBitmap(image) })
+                            listOf("Live" to 0f, "Blend" to ghostOpacity, "Saved" to 1f).forEach { (name, alpha) ->
+                                Box(Modifier.weight(1f)) { Action(name, primary = false) { ghost.alpha = alpha } }
+                            }
+                        }
+                        var level by remember { mutableFloatStateOf(ghostOpacity) }
+                        androidx.compose.material3.Slider(level, { level = it; ghostOpacity = it; ghost.alpha = it })
+                        var vibrate by remember { mutableStateOf(vibrateOnMatch) }
+                        Action(if (vibrate) "Vibration on" else "Vibrate when aligned", primary = false) {
+                            vibrate = !vibrate
+                            vibrateOnMatch = vibrate
+                        }
+                        if (activity.experience() == Experience.PRO) Action("Mark subject", primary = false, onClick = ::markSubject)
+                    }
+                }
             }
-            override fun onStartTrackingTouch(bar: SeekBar?)=Unit
-            override fun onStopTrackingTouch(bar: SeekBar?)=Unit
-        })
-    }
-    private val dp = activity.resources.displayMetrics.density
-    private fun row(vararg buttons: Pair<String, () -> Unit>, primary: Boolean = false) {
-        panel.addView(LinearLayout(activity).apply {
-            for ((name, action) in buttons) {
-                if (primary) studioPrimary(name, action) else control(name, action)
+            entries?.let { frames ->
+                androidx.compose.ui.window.Dialog({ entries = null }) {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        Pane("Saved frames") {
+                            if (frames.isEmpty()) Body("Save a view to begin.")
+                            frames.forEach { item -> key(item.id) {
+                                var name by remember { mutableStateOf(item.name) }
+                                val photo by produceState<Bitmap?>(null) {
+                                    value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                        BitmapFactory.decodeFile(store.image(item.id).path)
+                                    }
+                                }
+                                AndroidView({ ImageView(it) }, Modifier.fillMaxWidth().height(108.dp), update = { it.setImageBitmap(photo) })
+                                Field("Reference name", name) { name = it }
+                                Action("Recreate") { entries = null; open(item) }
+                                Action("Rename", primary = false, enabled = name.isNotBlank() && name != item.name) {
+                                    runCatching { store.rename(item, name) }.onSuccess {
+                                        if (selected?.id == it.id) { selected = it; title = it.name }
+                                        entries = store.list()
+                                    }.onFailure { status = "Rename failed"; entries = null }
+                                }
+                                Action(if (removing == item.id) "Confirm deletion" else "Delete", primary = false) {
+                                    if (removing != item.id) removing = item.id else {
+                                        runCatching { store.delete(item.id) }.onSuccess {
+                                            if (selected?.id == item.id) {
+                                                generation++
+                                                selected = null
+                                                descriptors = emptyList()
+                                                ghost.visibility = View.GONE
+                                                thumbnail = null
+                                                title = "Frame Memory"
+                                                status = "Saved frame removed"
+                                            }
+                                        }.onFailure { status = "Delete failed" }
+                                        removing = null
+                                        entries = null
+                                    }
+                                }
+                            } }
+                            Action("Close", primary = false) { entries = null }
+                        }
+                    }
+                }
             }
-        })
-    }
-    init {
-        panel.setPadding((12 * dp).toInt(), (12 * dp).toInt(), (12 * dp).toInt(), (8 * dp).toInt())
-        panel.addView(LinearLayout(activity).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            addView(thumbnail, LinearLayout.LayoutParams((80 * dp).toInt(), (62 * dp).toInt()))
-            addView(LinearLayout(activity).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(styledText(activity, "FRAME MEMORY", 11f, FrameLockStyle.blue, true))
-                addView(title.apply { textSize = 18f; setTextColor(FrameLockStyle.white) })
-            }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = (12 * dp).toInt() })
-        })
-        panel.addView(status.apply {
-            setPadding((8 * dp).toInt(), (8 * dp).toInt(), (8 * dp).toInt(), (8 * dp).toInt())
-            background = FrameLockStyle.rounded(FrameLockStyle.surface, 18f)
-        })
-        row("Save this view" to { request("lock") }, primary = true)
-        row("Saved frames" to ::library, "Done" to exit)
-        panel.addView(styledText(activity, "ALIGN THE SAVED FRAME", 11f, FrameLockStyle.blue, true))
-        row("Live" to { ghost.alpha = 0f }, "Blend" to { ghost.alpha = ghostOpacity }, "Reference" to { ghost.alpha = 1f })
-        panel.addView(opacity)
-        panel.addView(CheckBox(activity).apply {
-            text = "Vibrate when aligned"
-            setTextColor(FrameLockStyle.muted)
-            setOnCheckedChangeListener { _, enabled -> vibrateOnMatch = enabled }
-        })
-        val stillAction = (if (cleanShutter == null) "Save a still" else "Take photo") to {
-            if (cleanShutter == null) request("save") else cleanShutter.invoke()
         }
-        if (activity.experience() == Experience.PRO) row("Mark subject" to ::markSubject)
-        row(stillAction, primary = true)
-    }    fun show() {
+    }
+    fun show() {
         if(active) return
         active=true
         generation++
@@ -135,6 +166,8 @@ internal class RecreatePanel(
         panel.postDelayed(watchdog,500)
     }
     fun hide() {
+        entries = null
+        removing = null
         active=false
         generation++
         pending=null
@@ -149,8 +182,8 @@ internal class RecreatePanel(
         liveEpoch=id
         if(previous!=null) activity.runOnUiThread {
             if(active && liveEpoch==id) {
-                status.setTextColor(Color.LTGRAY)
-                status.text="Spatial tracking changed · Waiting for visual alignment"
+                tint = Muted
+                status="Spatial tracking changed · Waiting for visual alignment"
                 stability=AlignmentStability()
                 alignedPreviously=false
             }
@@ -159,12 +192,12 @@ internal class RecreatePanel(
     private fun request(action: String) {
         if(!active || pending!=null) return
         pending=action
-        status.text="Waiting for camera image…"
+        status="Waiting for camera image…"
         val token=generation
         panel.postDelayed({
             if(active && generation==token && pending==action) {
                 pending=null
-                status.text="Camera image unavailable. Hold steady and try again."
+                status="Camera image unavailable. Hold steady and try again."
             }
         },2500)
     }
@@ -179,8 +212,8 @@ internal class RecreatePanel(
             activity.runOnUiThread { if(active) {
                 lastUpdate=now
                 stability=AlignmentStability()
-                status.setTextColor(Color.LTGRAY)
-                status.text="Alignment paused while phone is hot"
+                tint = Muted
+                status="Alignment paused while phone is hot"
             } }
             return
         }
@@ -211,7 +244,7 @@ internal class RecreatePanel(
                                 check(media.available>32L*1024*1024+bytes.size) { "Free up storage" }
                                 media.pending.writeBytes(bytes)
                                 media.finish()
-                                post(token) { status.text="Saved AR analysis image in Review" }
+                                post(token) { status="Saved AR analysis image in Review" }
                             } else {
                                 val id=UUID.randomUUID().toString()
                                 val memory=FrameMemory(id,"Frame ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date())}",
@@ -222,7 +255,7 @@ internal class RecreatePanel(
                                 val bitmap=BitmapFactory.decodeByteArray(bytes,0,bytes.size)
                                 post(token) {
                                     select(memory,bitmap,features)
-                    status.text=if(features.size<30) "Saved · Low visual texture" else "Reference saved"
+                    status=if(features.size<30) "Saved · Low visual texture" else "Reference saved"
                                 }
                             }
                         } else if(reference!=null) {
@@ -251,12 +284,12 @@ internal class RecreatePanel(
                                     if(filtered.withinTolerance && !alignedPreviously && vibrateOnMatch)
                                         panel.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
                                     alignedPreviously=filtered.withinTolerance
-                                    status.setTextColor(when {
+                                    tint = androidx.compose.ui.graphics.Color(when {
                                         filtered.withinTolerance -> 0xff42d681.toInt()
                                         filtered.score!=null -> 0xffffba32.toInt()
                                         else -> Color.LTGRAY
                                     })
-                                    status.text = if (activity.experience() == Experience.PRO) {
+                                    status = if (activity.experience() == Experience.PRO) {
                                         listOfNotNull(filtered.mode,
                                             filtered.score?.let { "Match $it% · ${filtered.confidence} confidence" },
                                             filtered.instruction,
@@ -277,7 +310,7 @@ internal class RecreatePanel(
                     } finally { frame.bitmap.recycle() }
                     if(com.framelock.app.BuildConfig.DEBUG) android.util.Log.d("FrameLock","Frame Memory workMs=${SystemClock.elapsedRealtime()-start}")
                 } catch(e:Exception) {
-                    post(token) { status.text="Frame Memory error: ${e.message ?: e.javaClass.simpleName}" }
+                    post(token) { status="Frame Memory error: ${e.message ?: e.javaClass.simpleName}" }
                 } finally { busy.set(false) }
             }
         } catch(_:java.util.concurrent.RejectedExecutionException) { busy.set(false) }
@@ -291,65 +324,45 @@ internal class RecreatePanel(
         descriptors=features
         stability=AlignmentStability()
         alignedPreviously=false
-        title.text=memory.name + "\n" + memory.imageKind
+        title=memory.name + "\n" + memory.imageKind
         referenceBitmap=bitmap
-        thumbnail.setImageBitmap(bitmap)
+        thumbnail = bitmap
         ghost.setImageBitmap(bitmap)
         ghost.subject=memory.subject
         ghost.visibility=View.VISIBLE
         ghost.alpha=ghostOpacity
-        status.setTextColor(Color.LTGRAY)
-        status.text="Waiting for alignment"
+        tint = Muted
+        status="Waiting for alignment"
     }
     private fun markSubject() {
         val memory=selected ?: return
         val bitmap=referenceBitmap ?: return
         val selection=SubjectSelection(activity,bitmap,memory.subject)
-        val wrapper=FrameLayout(activity).apply {
-            addView(selection,FrameLayout.LayoutParams(-1,(activity.resources.displayMetrics.heightPixels*0.45).toInt()))
+        activity.studioDialog("Mark the subject") { dismiss ->
+            AndroidView({ selection }, Modifier.fillMaxWidth().height(280.dp))
+            Action("Save region") {
+                val region = selection.region
+                if (region == null || !region.valid()) status = "Select a region at least 10% of image width and height"
+                else runCatching { store.subject(memory, region) }.onSuccess {
+                    selected = it
+                    ghost.subject = region
+                    stability = AlignmentStability()
+                    status = "Subject region saved"
+                }.onFailure { status = "Could not save subject region" }
+                dismiss()
+            }
+            Action("Cancel", primary = false, onClick = dismiss)
         }
-        AlertDialog.Builder(activity).setTitle("Mark the subject").setView(wrapper)
-            .setPositiveButton("Save region") { _,_->
-                val region=selection.region
-                if(region==null || !region.valid()) status.text="Select a region at least 10% of image width and height"
-                else runCatching { store.subject(memory,region) }.onSuccess {
-                    selected=it; ghost.subject=region; stability=AlignmentStability(); status.text="Subject region saved"
-                }.onFailure { status.text="Could not save subject region" }
-            }.setNegativeButton("Cancel",null).show()
-    }
-    private fun library() {
-        val entries=store.list()
-        if(entries.isEmpty()) { status.text="No saved frames yet. Save the current view to start."; return }
-        AlertDialog.Builder(activity).setTitle("Saved frames").setItems(entries.map { it.name }.toTypedArray()) { _, index ->
-            val item=entries[index]
-            AlertDialog.Builder(activity).setTitle(item.name).setItems(arrayOf("Open","Rename","Delete")) { _, action ->
-                when(action) {
-                    0 -> open(item)
-                    1 -> {
-                        val text=EditText(activity).apply { setText(item.name) }
-                        AlertDialog.Builder(activity).setTitle("Rename reference").setView(text)
-                            .setPositiveButton("Save") { _,_-> runCatching { store.rename(item,text.text.toString()) }
-                                .onSuccess { if(selected?.id==it.id) { selected=it; title.text=it.name } }
-                                .onFailure { status.text="Rename failed" } }.setNegativeButton("Cancel",null).show()
-                    }
-                    2 -> AlertDialog.Builder(activity).setMessage("Delete this saved reference?")
-                        .setPositiveButton("Delete") { _,_-> runCatching { store.delete(item.id) }.onSuccess {
-                            if(selected?.id==item.id) { selected=null; descriptors=emptyList(); ghost.visibility=View.GONE
-                                thumbnail.setImageDrawable(null); title.text="Frame Memory"; status.text="Saved frame removed" }
-                        }.onFailure { status.text="Delete failed" } }.setNegativeButton("Cancel",null).show()
-                }
-            }.show()
-        }.setNegativeButton("Close",null).show()
     }
     private fun open(item: FrameMemory) {
         val token=++generation
-        status.text="Opening reference…"
+        status="Opening reference…"
         worker.execute {
             try {
                 val bitmap=checkNotNull(BitmapFactory.decodeFile(store.image(item.id).path)) { "Reference image missing or damaged" }
                 val features=FrameFeatures.extract(bitmap.gray())
                 post(token) { select(item,bitmap,features) }
-            } catch(e:Exception) { post(token) { status.text=e.message ?: "Reference unavailable" } }
+            } catch(e:Exception) { post(token) { status=e.message ?: "Reference unavailable" } }
         }
     }
 }

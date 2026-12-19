@@ -122,9 +122,11 @@ internal class ShotIllustrationView(context: Context, private val shotId: String
         super.onDraw(canvas)
         val width = width.toFloat()
         val height = height.toFloat()
-        canvas.drawColor(FrameLockStyle.surface)
+
+        val scale = minOf(1f, height / (180f * density))
+        val density = this.density * scale
         val cx = width * .52f
-        val cy = height * .38f
+        val cy = height * .32f
         val t = phase
         paint.color = 0xffd9e4f2.toInt()
         paint.style = Paint.Style.FILL
@@ -142,16 +144,16 @@ internal class ShotIllustrationView(context: Context, private val shotId: String
         }
 
         val (phoneX, phoneY) = when (shotId) {
-            "pan" -> width * .22f to height * .82f
-            "tilt" -> width * .5f to height * .82f
-            "dolly_in" -> (width * (.17f + t * .08f)) to height * .82f
-            "dolly_out" -> (width * (.27f - t * .09f)) to height * .82f
+            "pan" -> width * .22f to height * .76f
+            "tilt" -> width * .5f to height * .76f
+            "dolly_in" -> (width * .52f) to height * (.78f - .20f * t)
+            "dolly_out" -> (width * .52f) to height * (.58f + .20f * t)
             "arc" -> (cx + cos(t * 2 * PI).toFloat() * width * .31f) to (cy + sin(t * 2 * PI).toFloat() * height * .23f)
-            "tracking" -> (cx + (t - .5f) * width * .36f) to height * .82f
-            "whip_pan" -> (width * (.12f + t * .76f)) to height * .82f
+            "tracking" -> (cx + (t - .5f) * width * .36f) to height * .76f
+            "whip_pan" -> (width * (.12f + t * .76f)) to height * .76f
             "pedestal" -> width * .5f to (height * (.88f - .14f * (0.5f - cos(t * 2 * PI).toFloat() / 2f)))
-            "handheld" -> (width * .5f + sin(t * 2 * PI).toFloat() * 4f * density) to (height * .82f + cos(t * 4 * PI).toFloat() * 3f * density)
-            else -> width * .5f to height * .82f
+            "handheld" -> (width * .5f + sin(t * 2 * PI).toFloat() * 4f * density) to (height * .76f + cos(t * 4 * PI).toFloat() * 3f * density)
+            else -> width * .5f to height * .76f
         }
         paint.color = FrameLockStyle.blue
         paint.strokeWidth = 2f * density
@@ -179,6 +181,8 @@ internal class ShotIllustrationView(context: Context, private val shotId: String
         }
         paint.style = Paint.Style.FILL
         paint.color = FrameLockStyle.blue
+        canvas.save()
+        if (shotId == "pan" || shotId == "tilt") canvas.rotate(55f * sin(t * PI * 2).toFloat(), phoneX, phoneY)
         canvas.drawLine(phoneX, phoneY - 5f * density, cx, cy + 18f * density, paint)
         val dx = cx - phoneX
         val dy = cy + 18f * density - phoneY
@@ -193,12 +197,13 @@ internal class ShotIllustrationView(context: Context, private val shotId: String
         canvas.drawPath(path, paint)
         paint.color = FrameLockStyle.blue
         canvas.drawRoundRect(phoneX - 10f * density, phoneY - 15f * density, phoneX + 10f * density, phoneY + 15f * density, 5f * density, 5f * density, paint)
+        canvas.restore()
         paint.color = FrameLockStyle.white
         paint.textSize = 11f * density
         canvas.drawText("SUBJECT", cx - 26f * density, cy - 23f * density, paint)
         canvas.drawText("PHONE", phoneX - 19f * density, minOf(phoneY + 30f * density, height - 4f * density), paint)
         val now = android.os.SystemClock.uptimeMillis()
-        if (isShown) {
+        if (isShown && shotId in setOf("pan","tilt","arc","tracking","handheld","whip_pan","pedestal","dolly_in","dolly_out")) {
             if (lastTime != 0L) phase = (phase + (now - lastTime) / 4000f) % 1f
             lastTime = now
             postInvalidateOnAnimation()
@@ -214,4 +219,3 @@ internal fun styledText(context: Context, value: String, size: Float, color: Int
         if (bold) setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL))
         gravity = Gravity.CENTER_VERTICAL
     }
-

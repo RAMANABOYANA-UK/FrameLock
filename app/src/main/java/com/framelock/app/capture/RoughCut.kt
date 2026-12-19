@@ -20,7 +20,7 @@ internal object RoughCut {
     /** Transformer normalizes mixed source video and preserves audio, adding silence for silent clips. */
     @androidx.annotation.OptIn(UnstableApi::class)
     fun export(context: Context, clips: List<Clip>, output: File, cancelled: () -> Boolean,
-               progress: (Int) -> Unit, completed: (Result<Unit>) -> Unit) {
+               progress: (Int) -> Unit, width: Int = 720, completed: (Result<Unit>) -> Unit) {
         require(Looper.myLooper() == Looper.getMainLooper())
         require(clips.isNotEmpty())
         val scratch = File(output.parentFile, output.name + ".part.mp4")
@@ -42,7 +42,7 @@ internal object RoughCut {
                 val item = MediaItem.Builder().setUri(Uri.fromFile(clip.file))
                     .setClippingConfiguration(trim.build()).build()
                 EditedMediaItem.Builder(item).setEffects(Effects(emptyList(), listOf(
-                    Presentation.createForWidthAndHeight(720, 1280, Presentation.LAYOUT_SCALE_TO_FIT)
+                    Presentation.createForWidthAndHeight(width, width * 16 / 9, Presentation.LAYOUT_SCALE_TO_FIT)
                 ))).build()
             }
             val composition = Composition.Builder(EditedMediaItemSequence(items))

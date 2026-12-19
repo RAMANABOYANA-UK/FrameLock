@@ -34,6 +34,7 @@ internal object CaptureQueue {
 internal class CaptureEngine(
     private val context: Context,
     private val mode: Mode,
+    private val preferredId: String? = null,
     private val analysisEnabled: () -> Boolean = { true },
     private val update: (Stage, CameraPlan?, String?, File?) -> Unit
 ) {
@@ -80,7 +81,7 @@ internal class CaptureEngine(
                 val manager = checkNotNull(context.getSystemService(CameraManager::class.java))
                 currentOption = option
                 displayRotation = display
-                val config = manager.plan(mode, display, option)
+                val config = manager.plan(mode, display, option, preferredId)
                 plan = config
                 texture.setDefaultBufferSize(config.preview.width, config.preview.height)
                 preview = Surface(texture)
@@ -239,7 +240,7 @@ internal class CaptureEngine(
                 if (requestedAudio) requestedAudio = false
                 else {
                     val manager = checkNotNull(context.getSystemService(CameraManager::class.java))
-                    val next = runCatching { manager.plan(mode, displayRotation, ++currentOption) }.getOrNull()?.takeIf { it.output.fps > 0 }
+                    val next = runCatching { manager.plan(mode, displayRotation, ++currentOption, preferredId) }.getOrNull()?.takeIf { it.output.fps > 0 }
                     if (next == null) {
                         configure(false, false)
                         return

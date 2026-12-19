@@ -36,7 +36,7 @@ internal class MiniMapView(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         val unit = minOf(width, height) / 150f
-        canvas.drawColor(0xED14202B.toInt())
+        canvas.clipRect(0, 0, width, height)
         val a = actors.a
         val b = actors.b
         if (a == null || (!single && b == null)) {

@@ -1,11 +1,10 @@
 package com.framelock.app.vision
 
-import android.app.AlertDialog
+import androidx.compose.runtime.*
+import com.framelock.app.ui.*
 import android.content.Intent
 import android.net.Uri
-import android.text.InputType
 import android.util.Log
-import android.widget.EditText
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
@@ -42,37 +41,26 @@ internal class BenchmarkPanel(private val activity: ComponentActivity) {
             return
         }
         val bundled = activity.assets.list("")?.contains("face_landmarker.task") == true
-        val input = EditText(activity).apply {
-            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
-            setText(rate.toString())
-            selectAll()
+        activity.studioDialog("Eyeline benchmark") { dismiss ->
+            var input by remember { mutableStateOf(rate.toString()) }
+            Body(if (bundled) "Compare CPU and GPU on a local video." else "First choose a trusted face_landmarker.task, then a local video.")
+            Field("Samples per second · 0.1–60", input) { input = it }
+            val value = input.replace(',', '.').toDoubleOrNull()
+            Action(if (bundled) "Choose video" else "Choose model", enabled = value != null && value in 0.1..60.0) {
+                rate = value ?: return@Action
+                dismiss()
+                if (bundled) videoPicker.launch(localFile("video/*")) else modelPicker.launch(localFile("*/*"))
+            }
+            Action("Cancel", primary = false, onClick = dismiss)
         }
-        AlertDialog.Builder(activity)
-            .setTitle("Eyeline benchmark")
-            .setMessage("CPU then GPU · Samples per second (0.1–60)\n" +
-                if (bundled) "Choose a local recording." else
-                    "Choose a trusted face_landmarker.task file first, then a local recording.")
-            .setView(input)
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton(if (bundled) "Choose video" else "Choose model") { _, _ ->
-                val value = input.text.toString().replace(',', '.').toDoubleOrNull()
-                if (value == null || value !in 0.1..60.0) {
-                    Toast.makeText(activity, "Enter 0.1–60 samples per second", Toast.LENGTH_LONG).show()
-                } else {
-                    rate = value
-                    if (bundled) videoPicker.launch(localFile("video/*"))
-                    else modelPicker.launch(localFile("*/*"))
-                }
-            }.show()
     }
 
     private fun runVideo(video: Uri) {
-        val dialog = AlertDialog.Builder(activity)
-            .setTitle("Eyeline benchmark")
-            .setMessage("Running CPU and GPU passes at $rate samples/s…")
-            .setNegativeButton("Cancel") { _, _ -> running?.cancel() }
-            .setOnCancelListener { running?.cancel() }
-            .show()
+        val dialog = activity.studioDialog("Eyeline benchmark") { dismiss ->
+            Body("Running CPU and GPU passes at $rate samples/s…")
+            Action("Cancel", primary = false) { running?.cancel(); dismiss() }
+        }
+        dialog.setOnCancelListener { running?.cancel() }
         running = activity.lifecycleScope.launch {
             val message = try {
                 withContext(Dispatchers.IO) {
@@ -85,8 +73,10 @@ internal class BenchmarkPanel(private val activity: ComponentActivity) {
                 "Benchmark failed — ${error.message ?: error.javaClass.simpleName}"
             }
             dialog.dismiss()
-            AlertDialog.Builder(activity).setTitle("Eyeline benchmark")
-                .setMessage(message).setPositiveButton("Close", null).show()
+            activity.studioDialog("Eyeline benchmark") { dismiss ->
+                Body(message)
+                Action("Close", onClick = dismiss)
+            }
         }
     }
 }

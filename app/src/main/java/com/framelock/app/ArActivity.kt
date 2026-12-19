@@ -1,7 +1,7 @@
 package com.framelock.app
 
 import android.Manifest
-import android.app.AlertDialog
+
 import android.content.Intent
 import com.framelock.app.capture.CaptureActivity
 import com.framelock.app.capture.CaptureQueue
@@ -9,7 +9,6 @@ import com.framelock.app.memory.RecreatePanel
 import com.framelock.app.memory.copyReference
 import com.framelock.core.model.FrameContext
 import android.content.pm.PackageManager
-import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -20,13 +19,9 @@ import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
 import android.widget.Button
-import android.widget.ScrollView
 import android.view.View
 import android.widget.FrameLayout
-import android.widget.LinearLayout
-import android.widget.TextView
 import android.widget.Toast
-import android.widget.ToggleButton
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.ViewCompat
@@ -56,9 +51,17 @@ import com.framelock.core.model.ShotType
 import com.framelock.core.model.TakeReview
 import com.framelock.core.model.RuleVerdict
 import com.framelock.app.ShootingSession.mode
-import android.widget.RadioGroup
-import android.widget.RadioButton
 import java.util.Locale
+import androidx.compose.runtime.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.framelock.app.ui.*
+import androidx.compose.ui.platform.ComposeView
 
 class ArActivity : ComponentActivity() {
     private val benchmark = com.framelock.app.vision.BenchmarkPanel(this)
@@ -69,71 +72,71 @@ class ArActivity : ComponentActivity() {
     private val sourceKind get() = takeSource(cameraReady && active === live, active is ReplayPoseSource, testActors)
     private var sourceGeneration = 0L
     @Volatile private var arFrames = 0L
-    private var replayButton: Button? = null
+    private var replayLabel by mutableStateOf("Replay")
     private var library = emptyMap<String, ShotType>()
     private lateinit var shotPanel: ShotPanelView
     private val liveChecks = LiveShotPanel()
     private val practiceProgress = PracticeProgress()
     private var practiceComplete = false
     private var nextPracticeCheck = 0L
-    private lateinit var start: Button
-    private lateinit var stop: Button
-    private lateinit var timer: TextView
-    private lateinit var hint: TextView
+    private var buttons by mutableStateOf(TakeButtons(false, false, false, false))
+    private var startEnabled by mutableStateOf(false)
+    private var masterEnabled by mutableStateOf(false)
+    private var replayEnabled by mutableStateOf(false)
+    private var setupOpen by mutableStateOf(false)
+    private var hint by mutableStateOf("")
+    private var timer by mutableStateOf("")
     private val tick = object : Runnable {
         override fun run() {
             if (!recording) return
             val elapsed = SystemClock.elapsedRealtime() - ShootingSession.startedAt
             if (BuildConfig.DEBUG && elapsed >= 1000) logTake("recording")
-            timer.text = "● REC   ${timerText(elapsed)}   ·   Motion data only"
-            timer.postDelayed(this, 1000 - elapsed % 1000)
+            timer = "● REC   ${timerText(elapsed)}   ·   Motion data only"
+            content.postDelayed(this, 1000 - elapsed % 1000)
         }
     }
-    private lateinit var setupPanel: LinearLayout
     private val capabilities = ArCapabilities()
-    private lateinit var setupButton: Button
-    private var reviewDialog: AlertDialog? = null
+    private var reviewDialog: androidx.activity.ComponentDialog? = null
     private val recording get() = coordinator.recordingShotNumber.value != null
-    private lateinit var actorText: TextView
+    private var actorText by mutableStateOf("Starting AR…")
     private var displayedActors: ActorPositions? = null
     private var nextActorDisplayMs = 0L
     private var nextLightMs = 0L
     private lateinit var content: FrameLayout
-    private lateinit var status: TextView
+    private var status by mutableStateOf("Starting AR…")
     private var preview: GLSurfaceView? = null
     private var requested = false
     private var running = false
     private var nextDisplayMs = 0L
-    private lateinit var masterButton: Button
-    private lateinit var warningLabel: TextView
-    private lateinit var capture: Button
+    private var warningLabel by mutableStateOf("Starting AR…")
     private lateinit var memory: RecreatePanel
     @Volatile private var recreate = false
-    private lateinit var guideControls: LinearLayout
-    private lateinit var guideHeader: LinearLayout
+    private lateinit var guideControls: ComposeView
+    private lateinit var guideHeader: ComposeView
     private val waitForCapture = Runnable { startCamera() }
     private lateinit var miniMap: MiniMapView
     private val border = GradientDrawable().apply { setColor(android.graphics.Color.TRANSPARENT) }
-    private var warning: LineWarning? = null
+    private var warning by mutableStateOf<LineWarning?>(null)
     private var crossing = CrossingFeedback()
-    private var haptics = true
+    private var haptics by mutableStateOf(true)
     private var currentPose: CameraPose? = null
     private var currentDepth: MeasuredDistance? = null
     private var cameraReady = false
     private val poseTimeout = Runnable {
         currentPose = null
         shotPanel.showLight(AmbientLight.UNAVAILABLE)
-        status.text = "Waiting for camera pose…"
+        status = "Waiting for camera pose…"
         updateWarning()
     }
 
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
-        if (!it) status.text = "Camera permission denied. Enable Camera in app settings, then return."
+        if (!it) status = "Camera permission denied. Enable Camera in app settings, then return."
         else if (lifecycle.currentState == androidx.lifecycle.Lifecycle.State.RESUMED) startCamera()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        haptics = getSharedPreferences("creative", 0).getBoolean("haptics", true)
         try {
             val entries = AssetShotLibrary.load(assets)
             library = entries.associateBy { it.id }
@@ -141,7 +144,7 @@ class ArActivity : ComponentActivity() {
             Log.i("FrameLock", "Shot library entries: $count")
             check(count == 71) { "Expected 71 entries, found $count" }
         } catch (e: Exception) {
-            Toast.makeText(this, "Shot library error: ${e.message ?: e.javaClass.simpleName}", Toast.LENGTH_LONG).show()
+            Toast.makeText(this@ArActivity, "Shot library error: ${e.message ?: e.javaClass.simpleName}", Toast.LENGTH_LONG).show()
         }
         if (savedInstanceState == null && intent.hasExtra("practiceShot") && !recording && library.isNotEmpty()) {
             ShootingSession.reset(library, SubjectMode.SINGLE)
@@ -154,60 +157,30 @@ class ArActivity : ComponentActivity() {
             view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             insets
         }
-        status = TextView(this).apply {
-            background = FrameLockStyle.rounded(0xd90c1012.toInt(), 20f)
-            setTextColor(android.graphics.Color.WHITE)
-            typeface = Typeface.MONOSPACE
-            textSize = 14f
-            setPadding(32, 32, 32, 32)
-            text = "Starting AR…"
-        }
         content.foreground = border
-        warningLabel = TextView(this).apply {
-            gravity = Gravity.CENTER
-            setTextColor(android.graphics.Color.BLACK)
-            setTypeface(null, Typeface.BOLD)
-            textSize = 18f
-            setPadding(0, 24, 0, 12)
-        }
-        val density = resources.displayMetrics.density
-        val inset = (10 * density).toInt()
-        val mapSize = (minOf(164f, resources.configuration.screenWidthDp * 0.40f) * density).toInt()
         miniMap = MiniMapView(this)
-        val telemetry = LinearLayout(this).apply {
-            addView(status, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(miniMap, LinearLayout.LayoutParams(mapSize, mapSize).apply {
-                marginEnd = inset
-                topMargin = inset
-            })
-        }
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(LinearLayout(this@ArActivity).apply {
-                addView(warningLabel, LinearLayout.LayoutParams(0, -1, 1f))
-                capture = Button(this@ArActivity).apply {
-                    text = "Photo / Video  ›"
-                    isAllCaps = false
-                    background = FrameLockStyle.rounded(FrameLockStyle.blue, 18f)
-                    setTextColor(android.graphics.Color.WHITE)
-                    setOnClickListener {
-                        if (!recording) startActivity(Intent(this@ArActivity, CaptureActivity::class.java))
+        shotPanel = ShotPanelView(content)
+        guideHeader = ComposeView(this).apply {
+            setContent {
+                Column(Modifier.fillMaxWidth().glass(22.dp, true).padding(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (!buttons.stop) RoundAction(Glyph.Back, "Back") { finish() }
+                        Box(Modifier.weight(1f)) { Label(warningLabel, androidx.compose.ui.graphics.Color(warning?.color ?: LineWarning.GREY.color)) }
+                        if (!buttons.stop) {
+                            RoundAction(Glyph.Mark, "Recreate") {
+                                if (cameraReady) enterRecreate() else Toast.makeText(this@ArActivity, "Open Frame Memory from Create for visual matching.", Toast.LENGTH_SHORT).show()
+                            }
+                            RoundAction(Glyph.Camera, "Photo or video") { startActivity(Intent(this@ArActivity, CaptureActivity::class.java)) }
+                        }
                     }
+                    if (experience() == Experience.PRO) Row {
+                        Box(Modifier.weight(1f)) { Body(status) }
+                        AndroidView({ miniMap }, Modifier.size(115.dp).glass(18.dp))
+                    } else if (status.startsWith("AR unavailable") || status.contains("denied")) Body(status)
                 }
-                addView(capture)
-            })
-            if (experience() == Experience.PRO) addView(telemetry)
-            addView(Button(this@ArActivity).apply {
-                text = "RECREATE"
-                isAllCaps = false
-                setOnClickListener {
-                    if (!recording && cameraReady) enterRecreate()
-                    else Toast.makeText(this@ArActivity, "Use Photo / Video for visual recreation when AR is unavailable.", Toast.LENGTH_SHORT).show()
-                }
-            })
+            }
         }
-        guideHeader = header
-        content.addView(header, FrameLayout.LayoutParams(-1, -2))
+        content.addView(guideHeader, FrameLayout.LayoutParams(-1, -2))
         setContentView(content)
         addActorControls()
         memory = RecreatePanel(this, ::exitRecreate)
@@ -243,8 +216,8 @@ class ArActivity : ComponentActivity() {
     }
 
     private fun showTimer() {
-        timer.removeCallbacks(tick)
-        timer.visibility = View.VISIBLE
+        content.removeCallbacks(tick)
+
         tick.run()
     }
 
@@ -258,7 +231,7 @@ class ArActivity : ComponentActivity() {
     }
 
     private fun startTake() {
-        if (!start.isEnabled || recording) return
+        if (!startEnabled || recording) return
         when (sourceKind) {
             TakeSource.STAGED -> chooseReplay(record = true)
             TakeSource.LIVE, TakeSource.REPLAY -> beginTake()
@@ -272,7 +245,7 @@ class ArActivity : ComponentActivity() {
         val started = coordinator.startTakeRecording()
         if (!started) {
             logTake("startTakeRecording rejected")
-            Toast.makeText(this, "Cannot start. Check actors and lock the shot.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this@ArActivity, "Cannot start. Check actors and lock the shot.", Toast.LENGTH_SHORT).show()
             updateWarning()
             return
         }
@@ -282,7 +255,7 @@ class ArActivity : ComponentActivity() {
         practiceProgress.reset()
         practiceComplete = false
         nextPracticeCheck = 0L
-        setupPanel.visibility = View.GONE
+        setupOpen = false
         showTimer()
         updateWarning()
     }
@@ -291,12 +264,12 @@ class ArActivity : ComponentActivity() {
         if (!recording) return
         logTake("stopTakeAndAnalyze reason=$reason")
         if (active is ReplayPoseSource) {
-            replayButton?.text = "Replay"
+            replayLabel = "Replay"
             switchSource(null)
         }
         val review = coordinator.stopTakeAndAnalyze(emptyList())
-        timer.removeCallbacks(tick)
-        timer.visibility = View.GONE
+        content.removeCallbacks(tick)
+        timer = ""
         updateWarning()
         if (review != null) {
             logTake("stopTakeAndAnalyze snapshot", review.shotNumber)
@@ -330,15 +303,12 @@ class ArActivity : ComponentActivity() {
             !locked -> "Mark your subject, then confirm the starting position."
             else -> "Ready to practice. Tap Start."
         }
-        if (hint.text != message) hint.text = message
-        hint.visibility = if (message.isEmpty()) View.GONE else View.VISIBLE
-        start.isEnabled = buttons.start && sourceKind != TakeSource.NONE && currentPose != null
-        stop.isEnabled = buttons.stop
-        setupButton.isEnabled = buttons.reset
-        capture.isEnabled = !recording
-        shotPanel.buttons(buttons)
-        replayButton?.isEnabled = active is ReplayPoseSource || (testActors && !recording)
-        masterButton.isEnabled = !recording && tracking == TrackingState.TRACKING && mode.ready(coordinator.sceneSetup.value)
+        if (hint != message) speak(message)
+        hint = message
+        this.buttons = buttons
+        startEnabled = buttons.start && sourceKind != TakeSource.NONE && currentPose != null
+        replayEnabled = active is ReplayPoseSource || (testActors && !recording)
+        masterEnabled = !recording && tracking == TrackingState.TRACKING && mode.ready(coordinator.sceneSetup.value)
         if (!locked || tracking != TrackingState.TRACKING) shotPanel.clearChecks()
         val entry = library[coordinator.currentShot().shotTypeId]
         gyro.setActive(ShootingSession.review == null &&
@@ -348,11 +318,11 @@ class ArActivity : ComponentActivity() {
             currentPose?.timestampMs, evaluation?.signedDistanceMeters)
         miniMap.update(actors.positions, currentPose, evaluation?.legalSide, next, mode == SubjectMode.SINGLE)
         val label = if (experience() == Experience.PRO) { if (mode == SubjectMode.SINGLE) "Single subject · No action line" else next.label } else if (tracking != TrackingState.TRACKING) "Finding the scene" else if (mode == SubjectMode.SINGLE) "Practice your shot" else when(next) { LineWarning.RED -> "Return to the original side"; LineWarning.AMBER -> "Stay on this side"; LineWarning.GREEN -> "Good shooting side"; else -> "Choose a starting position" }
-        if (warningLabel.text != label) warningLabel.text = label
+        if (warningLabel != label) warningLabel = label
         if (warning == next) return
         warning = next
         border.setStroke((6 * resources.displayMetrics.density).toInt(), next.color)
-        warningLabel.setBackgroundColor(next.color)
+
         if (haptics && crossing.vibrate) {
             getSystemService(Vibrator::class.java)?.vibrate(
                 VibrationEffect.createOneShot(65L, VibrationEffect.DEFAULT_AMPLITUDE)
@@ -360,189 +330,130 @@ class ArActivity : ComponentActivity() {
         }
     }
 
-    private fun addActorControls() {
-        val controls = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = FrameLockStyle.rounded(0xd90c1012.toInt(), 20f)
-            val inset = (6 * resources.displayMetrics.density).toInt()
-            setPadding(inset, 0, inset, inset)
-        }
-        guideControls = controls
-        shotPanel = ShotPanelView(this) { delta ->
-            if (coordinator.selectShot(coordinator.activeShotIndex.value + delta)) bindShot()
-        }
-        controls.addView(shotPanel)
-        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        setupPanel = panel
-        if (coordinator.lockedSpots.value.isNotEmpty()) panel.visibility = View.GONE
-        // Bound setup on short displays so the camera, timer and take buttons remain accessible.
-        val setupScroll = object : ScrollView(this) {
-            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-                val limit = (resources.configuration.screenHeightDp * resources.displayMetrics.density * 0.26f).toInt()
-                super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(limit, MeasureSpec.AT_MOST))
-            }
-        }
-        setupScroll.addView(panel)
-        controls.addView(setupScroll)
-        actorText = TextView(this).apply {
-            setTextColor(android.graphics.Color.WHITE)
-            setPadding(24, 8, 24, 4)
-            textSize = 15f
-        }
-        panel.addView(actorText)
-        val heights = LinearLayout(this)
-        val actions = LinearLayout(this)
-        masterButton = Button(this).apply {
-            text = "Lock from master"
-            isAllCaps = false
-            setOnClickListener {
-                when (coordinator.lockAllFromMaster()) {
-                    is LockResult.Locked, is LockResult.LockedWithoutAxis -> {
-                        setupPanel.visibility = View.GONE
-                        currentPose?.let(::evaluatePose)
-                        updateWarning()
-                    }
-                    LockResult.TooCloseToLine -> Toast.makeText(
-                        this@ArActivity, "Move more than 25 cm from the line.", Toast.LENGTH_SHORT
-                    ).show()
-                    else -> Toast.makeText(this@ArActivity, "Check actors and tracking.", Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
-        panel.addView(masterButton)
-        panel.addView(heights)
-        controls.addView(actions)
-        content.addView(controls, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
-
-        fun heightToggle(actor: String) = ToggleButton(this).apply {
-            textOn = "$actor · Standing"
-            textOff = "$actor · Sitting"
-            isAllCaps = false
-            isChecked = true
-            heights.addView(this, LinearLayout.LayoutParams(0, -2, 1f))
-        }
-        val heightA = heightToggle("A").apply {
-            isChecked = ShootingSession.standingA
-            setOnCheckedChangeListener { _, value -> ShootingSession.standingA = value }
-        }
-        val heightB = heightToggle("B").apply {
-            isChecked = ShootingSession.standingB
-            setOnCheckedChangeListener { _, value -> ShootingSession.standingB = value }
-        }
-        fun action(label: String, row: LinearLayout = actions, click: () -> Unit) = Button(this).apply {
-            text = label
-            isAllCaps = false
-            setOnClickListener { click() }
-            row.addView(this, LinearLayout.LayoutParams(0, -2, 1f))
-        }
-        val setupActions = LinearLayout(this)
-        panel.addView(setupActions, 1)
-        var testButton: Button? = null
-        fun showMode() {
-            val single = mode == SubjectMode.SINGLE
-            heightB.visibility = if (single) View.GONE else View.VISIBLE
-            heightA.textOn = if (single) "Subject · Standing" else "A · Standing"
-            heightA.textOff = if (single) "Subject · Sitting" else "A · Sitting"
-            heightA.text = if (heightA.isChecked) heightA.textOn else heightA.textOff
-            testButton?.text = if (single) "Test subject" else "Test actors"
-            masterButton.text = if (experience() != Experience.PRO) "Confirm starting position" else if (single) "Lock camera position" else "Lock from master"
-            displayedActors = null
-        }
-        fun resetSetup(next: SubjectMode) {
-            replayButton?.text = "Replay"
-            ShootingSession.reset(library, next)
-            switchSource(if (cameraReady) live else null)
-            bindShot()
-            status.text = "Waiting for camera pose…"
-            heightA.isChecked = true
-            heightB.isChecked = true
-            showMode()
-            displayActors()
-        }
-        if (BuildConfig.DEBUG && experience() == Experience.PRO) {
-            testButton = action("Test actors", setupActions) {
-                testActors = true
-                replayButton?.text = "Replay"
-                switchSource(null)
-                actors.placeTestActors()
-                displayActors()
-                stageReplay()
-            }
-        }
-        action("Reset", setupActions) { resetSetup(mode) }
-        panel.addView(android.widget.CheckBox(this).apply {
-            text = "Vibrate on sustained crossing"
-            isChecked = haptics
-            setOnCheckedChangeListener { _, checked -> haptics = checked }
-        })
-        if (experience() == Experience.PRO) capabilities.attach(panel)
-        if (experience() == Experience.PRO) panel.addView(Button(this).apply {
-            text = "Eyeline benchmark"
-            isAllCaps = false
-            setOnClickListener { if (!recording) benchmark.show() }
-        })
-        val modes = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
-        for (choice in SubjectMode.values()) {
-            val option = RadioButton(this).apply {
-                id = View.generateViewId()
-                text = choice.title
-                textSize = 13f
-                isChecked = choice == mode
-                isEnabled = choice == SubjectMode.DIALOGUE || library.isNotEmpty()
-                tag = choice
-                setOnClickListener {
-                    if (mode == choice || recording) return@setOnClickListener
-                    if (actors.positions.a == null && coordinator.reviewsByShot.value.isEmpty()) {
-                        resetSetup(choice)
-                    } else {
-                        modes.check(modes.findViewWithTag<RadioButton>(mode).id)
-                        val selected = id
-                        AlertDialog.Builder(this@ArActivity)
-                            .setTitle("Switch to ${choice.title}?")
-                            .setMessage("This clears the current marks, locks and in-memory take reviews.")
-                            .setNegativeButton("Cancel", null)
-                            .setPositiveButton("Switch") { _, _ ->
-                                modes.check(selected)
-                                resetSetup(choice)
-                            }.show()
-                    }
-                }
-            }
-            modes.addView(option, RadioGroup.LayoutParams(0, -2, 1f))
-        }
-        panel.addView(modes, 0)
-        showMode()
-        setupButton = action("Setup") {
-            panel.visibility = if (panel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-        }
-        if (BuildConfig.DEBUG && experience() == Experience.PRO) replayButton = action("Replay") {
-            if (active is ReplayPoseSource) finishReplay("Replay stopped") else chooseReplay()
-        }
-        hint = TextView(this).apply {
-            gravity = Gravity.CENTER
-            setTextColor(LineWarning.GREY.color)
-        }
-        controls.addView(hint)
-        timer = TextView(this).apply {
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(LineWarning.RED.color)
-            gravity = Gravity.CENTER
-            visibility = View.GONE
-        }
-        controls.addView(timer)
-        val takes = LinearLayout(this)
-        controls.addView(takes)
-        start = action("Start take", takes, ::startTake)
-        stop = action("Stop take", takes) { if (stop.isEnabled) stopTake("button") }
+    private fun resetSetup(next: SubjectMode) {
+        replayLabel = "Replay"
+        ShootingSession.reset(library, next)
+        switchSource(if (cameraReady) live else null)
+        bindShot()
+        status = "Waiting for camera pose…"
+        displayedActors = null
         displayActors()
     }
 
+    private fun addActorControls() {
+        setupOpen = coordinator.lockedSpots.value.isEmpty()
+        guideControls = ComposeView(this).apply {
+            setContent {
+                Column(Modifier.fillMaxWidth().glass(22.dp, true).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    shotPanel.Content(buttons) { delta ->
+                        if (coordinator.selectShot(coordinator.activeShotIndex.value + delta)) bindShot()
+                    }
+                    if (setupOpen) Setup()
+                    Body(timer.ifEmpty { hint }, if (buttons.stop) Coral else Paper)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (buttons.reset) RoundAction(Glyph.Settings, "Setup", setupOpen) { setupOpen = !setupOpen }
+                        if (BuildConfig.DEBUG && experience() == Experience.PRO && replayEnabled) {
+                            Box(Modifier.weight(1f)) {
+                                Action(replayLabel, primary = false) {
+                                    if (active is ReplayPoseSource) finishReplay("Replay stopped") else chooseReplay()
+                                }
+                            }
+                        }
+                        Box(Modifier.weight(1f)) {
+                            if (buttons.stop) Action("Stop take", Glyph.Stop) { if (recording) stopTake("button") }
+                            else Action("Start take", Glyph.Play, enabled = startEnabled, onClick = ::startTake)
+                        }
+                    }
+                }
+            }
+        }
+        content.addView(guideControls, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+        displayActors()
+    }
+
+    @Composable
+    private fun Setup() {
+        var selectedMode by remember { mutableStateOf(mode) }
+        var confirm by remember { mutableStateOf<SubjectMode?>(null) }
+        var resetCount by remember { mutableIntStateOf(0) }
+        fun change(choice: SubjectMode) {
+            resetSetup(choice)
+            selectedMode = choice
+            resetCount++
+            confirm = null
+        }
+        Column(Modifier.heightIn(max = 208.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SubjectMode.values().forEach { choice ->
+                    Box(Modifier.weight(1f)) {
+                        Action(choice.title, primary = choice == selectedMode, enabled = choice == SubjectMode.DIALOGUE || library.isNotEmpty()) {
+                            if (choice != mode && !recording) {
+                                if (actors.positions.a == null && coordinator.reviewsByShot.value.isEmpty()) change(choice) else confirm = choice
+                            }
+                        }
+                    }
+                }
+            }
+            Body(actorText, Paper)
+            Action(if (experience() != Experience.PRO) "Confirm starting position" else if (selectedMode == SubjectMode.SINGLE) "Lock camera position" else "Lock from master",
+                Glyph.Lock, enabled = masterEnabled) {
+                when (coordinator.lockAllFromMaster()) {
+                    is LockResult.Locked, is LockResult.LockedWithoutAxis -> {
+                        setupOpen = false
+                        currentPose?.let(::evaluatePose)
+                        updateWarning()
+                    }
+                    LockResult.TooCloseToLine -> Toast.makeText(this@ArActivity, "Move more than 25 cm from the line.", Toast.LENGTH_SHORT).show()
+                    else -> Toast.makeText(this@ArActivity, "Check actors and tracking.", Toast.LENGTH_SHORT).show()
+                }
+            }
+            key(resetCount) {
+                listOf("A", "B").take(if (selectedMode == SubjectMode.SINGLE) 1 else 2).forEach { actor ->
+                    var standing by remember { mutableStateOf(if (actor == "A") ShootingSession.standingA else ShootingSession.standingB) }
+                    Action("$actor · " + if (standing) "Standing" else "Sitting", primary = false) {
+                        standing = !standing
+                        if (actor == "A") ShootingSession.standingA = standing else ShootingSession.standingB = standing
+                    }
+                }
+            }
+            Action(if (haptics) "Crossing vibration on" else "Crossing vibration off", primary = false) {
+                haptics = !haptics
+                getSharedPreferences("creative", 0).edit().putBoolean("haptics", haptics).apply()
+            }
+            Action("Reset marks", Glyph.Retry, false) { confirm = mode }
+            if (experience() == Experience.PRO) {
+                if (BuildConfig.DEBUG) {
+                    Action(if (selectedMode == SubjectMode.SINGLE) "Test subject" else "Test actors", primary = false) {
+                        testActors = true
+                        replayLabel = "Replay"
+                        switchSource(null)
+                        actors.placeTestActors()
+                        displayActors()
+                        stageReplay()
+                    }
+                    var report by remember { mutableStateOf(false) }
+                    Action("ARCore capabilities", primary = false) { report = !report }
+                    if (report) Body(capabilities.summary())
+                }
+                Action("Eyeline benchmark", primary = false) { if (!recording) benchmark.show() }
+            }
+        }
+        confirm?.let { choice ->
+            androidx.compose.ui.window.Dialog({ confirm = null }) {
+                Pane(choice.title) {
+                    Body("Clear the current marks, locks and in-memory take reviews?")
+                    Action("Continue") { change(choice) }
+                    Action("Cancel", primary = false) { confirm = null }
+                }
+            }
+        }
+    }
     private fun displayActors() {
         val positions = actors.positions
         if (positions == displayedActors) return
         displayedActors = positions
         updateWarning()
-        actorText.text = if (experience() == Experience.PRO) mode.placement(positions) else when {
+        actorText = if (experience() == Experience.PRO) mode.placement(positions) else when {
             positions.a == null -> "Tap the floor where your first subject will stand."
             mode == SubjectMode.DIALOGUE && positions.b == null -> "Tap where the second person will stand."
             else -> "Subjects placed. Confirm your starting position."
@@ -601,7 +512,7 @@ class ArActivity : ComponentActivity() {
         val now = SystemClock.elapsedRealtime()
         if (now >= nextDisplayMs) {
             nextDisplayMs = now + 100
-            status.text = String.format(
+            status = String.format(
                 Locale.US, "%s%s\nx %.3f m\nz %.3f m\nyaw %+.3f rad",
                 prefix, pose.trackingState, pose.x, pose.z, pose.yawRad
             )
@@ -614,14 +525,14 @@ class ArActivity : ComponentActivity() {
     }
 
     private fun chooseReplay(record: Boolean = false) {
-        AlertDialog.Builder(this).setTitle("Replay poses")
-            .setItems(arrayOf("Good walk", "Crossing walk")) { _, index ->
-                startReplay(if (index == 0) "table_walk_good.csv" else "table_walk_cross.csv", record)
-            }.show()
+        studioDialog("Replay poses") { dismiss ->
+            Action("Good walk") { dismiss(); startReplay("table_walk_good.csv", record) }
+            Action("Crossing walk", primary = false) { dismiss(); startReplay("table_walk_cross.csv", record) }
+            Action("Cancel", primary = false, onClick = dismiss)
+        }
     }
-
     private fun startReplay(file: String, record: Boolean) {
-        replayButton?.text = "Stop replay"
+        replayLabel = "Stop replay"
         switchSource(ReplayPoseSource(
             lifecycleScope,
             openCsv = { assets.open(file).bufferedReader() },
@@ -630,16 +541,38 @@ class ArActivity : ComponentActivity() {
     }
 
     private fun finishReplay(message: String) {
-        replayButton?.text = "Replay"
-        status.text = message
+        replayLabel = "Replay"
+        status = message
         if (recording) stopTake("replay") else {
             switchSource(if (cameraReady && !testActors) live else null)
             if (testActors) stageReplay()
         }
     }
 
+    private var speech: android.speech.tts.TextToSpeech? = null
+    private var voiceReady = false
+
+    private fun speak(instruction: String) {
+        if (voiceReady && instruction.isNotBlank()) {
+            speech?.speak(instruction, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "practice")
+        }
+    }
+
+    private fun startVoice() {
+        if (!getSharedPreferences("creative", 0).getBoolean("voice", false)) return
+        speech = android.speech.tts.TextToSpeech(this) { code ->
+            val engine = speech ?: return@TextToSpeech
+            val local = if (code == android.speech.tts.TextToSpeech.SUCCESS)
+                engine.voices?.firstOrNull { !it.isNetworkConnectionRequired && it.locale.language == "en" } else null
+            voiceReady = local != null && engine.setVoice(local) == android.speech.tts.TextToSpeech.SUCCESS
+            if (voiceReady) speak(hint)
+            else Toast.makeText(this, "Offline English voice unavailable", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     override fun onResume() {
         super.onResume()
+        startVoice()
         VisualAnalysisRuntime.pipeline.start()
         if (recording) showTimer()
         if (reviewDialog?.isShowing != true) ShootingSession.review?.let(::showReview)
@@ -655,14 +588,14 @@ class ArActivity : ComponentActivity() {
     private fun startCamera() {
         if (running || isFinishing || isDestroyed) return
         if (CaptureQueue.busy) {
-            status.text = "Closing capture camera…"
+            status = "Closing capture camera…"
             content.removeCallbacks(waitForCapture)
             content.postDelayed(waitForCapture, 100)
             return
         }
         try {
             if (!session.resume(this, capabilities::refresh)) {
-                status.text = "Waiting for Google Play Services for AR…"
+                status = "Waiting for Google Play Services for AR…"
                 return
             }
             running = true
@@ -715,7 +648,7 @@ class ArActivity : ComponentActivity() {
                         nextActorDisplayMs = now + 100
                         runOnUiThread {
                             displayActors()
-                            if (hint != null) Toast.makeText(this, hint, Toast.LENGTH_SHORT).show()
+                            if (hint != null) Toast.makeText(this@ArActivity, hint, Toast.LENGTH_SHORT).show()
                         }
                     }
                 },
@@ -740,19 +673,23 @@ class ArActivity : ComponentActivity() {
         cameraReady = false
         if (active === live) switchSource(null)
         if (testActors || active is ReplayPoseSource) return
-        status.text = "AR unavailable (${error.javaClass.simpleName}). Use Photo / Video for clean capture."
+        status = "AR unavailable (${error.javaClass.simpleName}). Use Photo / Video for clean capture."
     }
 
     override fun onPause() {
+        voiceReady = false
+        speech?.stop()
+        speech?.shutdown()
+        speech = null
         VisualAnalysisRuntime.pipeline.stop()
         if (recreate) exitRecreate()
         content.removeCallbacks(waitForCapture)
         if (recording) logTake("onPause retaining take")
-        timer.removeCallbacks(tick)
+        content.removeCallbacks(tick)
         cameraReady = false
         gyro.setActive(false)
         switchSource(null)
-        replayButton?.text = "Replay"
+        replayLabel = "Replay"
         if (running) {
             running = false
             preview?.onPause()
@@ -763,7 +700,7 @@ class ArActivity : ComponentActivity() {
 
     override fun onDestroy() {
         memory.close()
-        timer.removeCallbacks(tick)
+        content.removeCallbacks(tick)
         reviewDialog?.dismiss()
         // onPause releases the camera. Only explicit Reset discards process-owned marks.
         content.removeCallbacks(poseTimeout)
@@ -786,6 +723,3 @@ class ArActivity : ComponentActivity() {
         content.foreground = border
     }
 }
-
-
-

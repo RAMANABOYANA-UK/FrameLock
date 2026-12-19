@@ -150,6 +150,13 @@ internal fun Finder(
                             if (demo && safeRoute) Text("Safe route", color = Mint, fontSize = 13.sp)
                         }
                         if (!state.recording) {
+                            val context = androidx.compose.ui.platform.LocalContext.current
+                            if (state.idle) {
+                                Box(Modifier.glass(24.dp).clickable {
+                                    context.startActivity(android.content.Intent(context, com.framelock.app.CreativeActivity::class.java))
+                                }.padding(horizontal = 14.dp, vertical = 15.dp)) { Label("Create", Lime) }
+                                Spacer(Modifier.width(8.dp))
+                            }
                             RoundAction(Glyph.Grid, if (grid) "Hide grid" else "Show grid", grid, onGrid)
                             Spacer(Modifier.width(8.dp))
                             RoundAction(Glyph.Settings, "Camera tools") { onPanel(Panel.TOOLS) }

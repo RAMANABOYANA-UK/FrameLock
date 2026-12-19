@@ -1,6 +1,14 @@
 package com.framelock.app.capture
 
-import android.app.AlertDialog
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.framelock.app.ui.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import android.content.Intent
 import android.os.Bundle
 import android.widget.*
@@ -15,7 +23,10 @@ import java.util.concurrent.atomic.AtomicBoolean
 class FilmProjectActivity : ComponentActivity() {
     private val store by lazy { ProjectStore(File(filesDir, "film-project.json")) }
     private val library by lazy { AssetShotLibrary.load(assets).associateBy { it.id } }
-    private var project: FilmProject? = null
+    private var project by mutableStateOf<FilmProject?>(null)
+    private var resolution by mutableStateOf(720)
+    private var progress by mutableStateOf<Int?>(null)
+    private var failure by mutableStateOf<String?>(null)
     private var target: String? = null
     private var exportCancellation: AtomicBoolean? = null
     private val capture = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -25,139 +36,159 @@ class FilmProjectActivity : ComponentActivity() {
             project = project?.update(id) { it.copy(takes = it.takes + name, selected = name, startMs = 0, endMs = null) }
             persist()
         }
-        show()
     }
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         project = runCatching { store.load() }.getOrNull()
         target = state?.getString("target")
-        show()
+        setContent { Timeline() }
     }
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putString("target", target)
         super.onSaveInstanceState(outState)
     }
     private fun persist() { project?.let(store::save) }
-    private fun show() {
-        val root = cameraRoot()
-        root.studioHeader("Cinematic projects") { finish() }
-        val dp = resources.displayMetrics.density
-        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        root.addView(ScrollView(this).apply { addView(content) }, LinearLayout.LayoutParams(-1, 0, 1f))
-        fun LinearLayout.button(label: String, action: () -> Unit) {
-            addView(LinearLayout(this@FilmProjectActivity).apply { control(label, action) })
-        }
+    private fun update(film: FilmProject) {
+        project = film
+        persist()
+    }
+
+    @Composable
+    private fun Timeline() {
         val film = project
-        if (film == null) {
-            content.caption("Choose your story").apply { textSize = 23f; setTextColor(com.framelock.app.FrameLockStyle.blue) }
-            FilmTemplates.entries.forEach { (name, types) ->
-                val tile = content.studioCard()
-                tile.caption(name).apply { textSize = 19f }
-                tile.addView(ShotIllustrationView(this, types.first()), LinearLayout.LayoutParams(-1, (120 * dp).toInt()))
-                tile.caption("Five shots · 25–50 seconds")
-                tile.addView(LinearLayout(this).apply {
-                    studioPrimary("Start project") { project = FilmTemplates.create(name); persist(); show() }
-                })
-            }
-            return
+        var choosing by remember { mutableStateOf(false) }
+        var confirm by remember { mutableStateOf(false) }
+        val percent = progress
+        androidx.activity.compose.BackHandler(choosing || confirm || percent != null) {
+            choosing = false
+            confirm = false
         }
-        val summary = content.studioCard()
-        summary.caption(film.name).apply { textSize = 23f }
-        val captured = film.shots.count { it.selected != null }
-        summary.caption("$captured of ${film.shots.size} shots captured").setTextColor(com.framelock.app.FrameLockStyle.blue)
-        summary.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            max = film.shots.size
-            progress = captured
-        }, LinearLayout.LayoutParams(-1, (8 * dp).toInt()))
-        summary.caption("Aim for 5–10 seconds per shot.")
-        film.shots.forEachIndexed { index, shot ->
-            val card = content.studioCard()
-            val type = library[shot.type]
-            card.caption("SHOT ${index + 1}  ·  ${type?.name ?: shot.type}").apply {
-                textSize = 18f
-                setTextColor(com.framelock.app.FrameLockStyle.blue)
+        if (percent != null) {
+            Workspace("Creating film", { exportCancellation?.set(true) }) {
+                Pane("Export · $percent%") {
+                    Meter(percent / 100f)
+                    Body("Keep FrameLock open while your clips are joined.")
+                    Action("Cancel export", primary = false) { exportCancellation?.set(true) }
+                }
             }
+        } else if (film == null || choosing) {
+            Workspace("Scene builder", { if (film == null) finish() else choosing = false }) {
+                FilmTemplates.entries.forEach { (name, types) ->
+                    Pane(name) {
+                        Body(types.joinToString("  →  ") { library[it]?.name ?: it }, Paper)
+                        Body("Five shots · Aim for 5–10 seconds each.")
+                        Action("Start project", Glyph.Slate) {
+                            update(FilmTemplates.create(name))
+                            choosing = false
+                        }
+                    }
+                }
+            }
+        } else {
+            val clips = film.shots.filter { it.selected != null }
+            Workspace(film.name, { finish() }, footer = {
+                Action("Create My Film", Glyph.Play, enabled = clips.isNotEmpty()) { confirm = true }
+            }) {
+                Pane("Timeline · ${clips.size} of ${film.shots.size} captured") {
+                    Meter(clips.size.toFloat() / film.shots.size)
+                    Body("Record each scene or rearrange shots before cutting.")
+                    failure?.let { Body(it, Coral) }
+                }
+                film.shots.forEachIndexed { index, shot -> key(shot.id) {
+                    Clip(film, index, shot)
+                } }
+                clips.zipWithNext().forEach { (left, right) ->
+                    val previous = library[left.type]
+                    val next = library[right.type]
+                    Pane("Cut · ${previous?.name} → ${next?.name}") {
+                        cutSuggestions(previous?.defaults, next?.defaults).forEach { Body("${it.title} · ${it.reason}") }
+                        val brightness by produceState("Comparing brightness…", left, right) {
+                            value = withContext(Dispatchers.IO) {
+                                exposureCutSuggestion(
+                                    CutFrameEvidence.luma(File(captureFolder(), left.selected!!), left.endMs?.minus(1), true),
+                                    CutFrameEvidence.luma(File(captureFolder(), right.selected!!), right.startMs, false)
+                                ).let { "${it.title} · ${it.reason}" }
+                            }
+                        }
+                        Body(brightness)
+                    }
+                }
+                Action("Replace project · Keep recordings", primary = false) { choosing = true }
+            }
+            if (confirm) androidx.compose.ui.window.Dialog({ confirm = false }) {
+                Pane("Automatic rough cut") {
+                    Body("Join ${clips.size} selected clips in timeline order. Empty shots are skipped. Your original clips stay on this phone.")
+                    listOf(720, 1080).forEach { width ->
+                        Action("$width × ${width * 16 / 9} · Portrait", primary = width == resolution) { resolution = width }
+                    }
+                    Action("Export MP4", Glyph.Play) { confirm = false; export(film) }
+                    Action("Back to timeline", primary = false) { confirm = false }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun Clip(film: FilmProject, index: Int, shot: ProjectShot) {
+        val type = library[shot.type]
+        var edit by remember(shot) { mutableStateOf(false) }
+        var replace by remember(shot) { mutableStateOf(false) }
+        fun change(value: ProjectShot) = update(film.update(shot.id) { value })
+        Pane("${two(index + 1)} · ${type?.name ?: shot.type}") {
             val selected = shot.selected
             if (selected != null) {
-                val image = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
-                card.addView(image, LinearLayout.LayoutParams(-1, (150 * dp).toInt()))
                 val file = File(captureFolder(), selected)
-                Thread {
-                    val bitmap = runCatching {
-                        android.media.MediaMetadataRetriever().let { r ->
-                            try { r.setDataSource(file.path); r.getFrameAtTime(0) } finally { r.release() }
-                        }
-                    }.getOrNull()
-                    runOnUiThread { image.setImageBitmap(bitmap) }
-                }.start()
-                card.button("Play selected take") { startActivity(MediaReviewActivity.intent(this, file)) }
-                card.button("Choose preferred take") {
-                    AlertDialog.Builder(this).setItems(shot.takes.mapIndexed { i, _ -> "Take ${i + 1}" }.toTypedArray()) { _, i ->
-                        project = project?.update(shot.id) { it.copy(selected = shot.takes[i], startMs = 0, endMs = null) }; persist(); show()
-                    }.show()
+                val bitmap by produceState<android.graphics.Bitmap?>(null, shot) {
+                    value = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val retriever = android.media.MediaMetadataRetriever()
+                            try { retriever.setDataSource(file.path); retriever.getFrameAtTime(shot.startMs * 1000) }
+                            finally { retriever.release() }
+                        }.getOrNull()
+                    }
                 }
-                card.button("Trim · ${shot.startMs} ms to ${shot.endMs ?: "end"}") {
-                    val input = EditText(this).apply { hint = "Start ms, end ms (optional)"; setText("${shot.startMs},${shot.endMs ?: ""}") }
-                    AlertDialog.Builder(this).setTitle("Trim video").setView(input).setPositiveButton("Save") { _, _ ->
-                        val fields = input.text.toString().split(",")
-                        val start = fields.firstOrNull()?.trim()?.toLongOrNull()
-                        val end = fields.getOrNull(1)?.trim()?.toLongOrNull()
-                        if (start != null && start >= 0 && (end == null || end > start)) {
-                            project = project?.update(shot.id) { it.copy(startMs = start, endMs = end) }; persist(); show()
-                        }
-                    }.setNegativeButton("Cancel", null).show()
+                AndroidView({ ImageView(it) }, Modifier.fillMaxWidth().height(144.dp), update = { it.setImageBitmap(bitmap) })
+                Action("Preview", Glyph.Play, false) { startActivity(MediaReviewActivity.intent(this@FilmProjectActivity, file)) }
+            } else key(shot.type) {
+                AndroidView({ ShotIllustrationView(it, shot.type) }, Modifier.fillMaxWidth().height(112.dp))
+            }
+            type?.let { Body(friendlyDescription(it)) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.weight(1f)) {
+                    Action(if (selected == null) "Capture" else "Retake", Glyph.Camera) {
+                        target = shot.id
+                        capture.launch(Intent(this@FilmProjectActivity, CaptureActivity::class.java)
+                            .putExtra("coachShot", shot.type).putExtra("projectCapture", true))
+                    }
                 }
-                card.button("Remove selected take from project") {
-                    project = project?.update(shot.id) { it.copy(selected = null, startMs = 0, endMs = null) }; persist(); show()
+                if (index > 0) RoundAction(Glyph.Back, "Move earlier") { update(film.move(index, -1)) }
+                if (index < film.shots.lastIndex) RoundAction(Glyph.Next, "Move later") { update(film.move(index, 1)) }
+            }
+            Action(if (edit) "Done" else "Edit shot · ${shot.takes.size} takes", Glyph.Settings, false) { edit = !edit }
+            if (edit) {
+                shot.takes.forEachIndexed { i, name ->
+                    Action("Take ${i + 1}", primary = selected == name) {
+                        change(shot.copy(selected = name, startMs = 0, endMs = null))
+                    }
                 }
-            } else card.addView(ShotIllustrationView(this, shot.type), LinearLayout.LayoutParams(-1, (150 * dp).toInt()))
-            type?.let { card.caption(friendlyDescription(it)) }
-            card.addView(LinearLayout(this).apply {
-                studioPrimary(if (selected == null) "Capture" else "Retake") {
-                    target = shot.id
-                    capture.launch(Intent(this@FilmProjectActivity, CaptureActivity::class.java)
-                        .putExtra("coachShot", shot.type).putExtra("projectCapture", true))
+                if (selected != null) {
+                    var start by remember { mutableStateOf(shot.startMs.toString()) }
+                    var end by remember { mutableStateOf(shot.endMs?.toString().orEmpty()) }
+                    Field("Start · ms", start) { start = it }
+                    Field("End · ms or blank", end) { end = it }
+                    val a = start.toLongOrNull() ?: -1
+                    val b = end.toLongOrNull()
+                    Action("Apply trim", enabled = a >= 0 && (end.isBlank() || b != null && b > a)) {
+                        change(shot.copy(startMs = a, endMs = b))
+                    }
+                    Action("Remove from cut", primary = false) { change(shot.copy(selected = null, startMs = 0, endMs = null)) }
                 }
-                control("↑") { project = project?.move(index, -1); persist(); show() }
-                control("↓") { project = project?.move(index, 1); persist(); show() }
-            })
-            card.button("Replace shot type") {
-                val types = library.values.filter { it.guidanceLevel != com.framelock.core.model.GuidanceLevel.REFERENCE }
-                AlertDialog.Builder(this).setItems(types.map { it.name }.toTypedArray()) { _, i ->
-                    project = project?.update(shot.id) { it.copy(type = types[i].id, selected = null, takes = emptyList(), startMs = 0, endMs = null) }; persist(); show()
-                }.show()
+                Action("Replace technique", primary = false) { replace = !replace }
+                if (replace) library.values.filter { it.guidanceLevel != com.framelock.core.model.GuidanceLevel.REFERENCE }.forEach {
+                    Action(it.name, primary = false) { change(ProjectShot(shot.id, it.id)) }
+                }
             }
         }
-        content.caption("Cut suggestions · advisory").apply { setTextColor(com.framelock.app.FrameLockStyle.blue); textSize = 18f }
-        film.shots.filter { it.selected != null }.zipWithNext().forEach { (left, right) ->
-            val previous = library[left.type]
-            val next = library[right.type]
-            content.caption("${previous?.name ?: left.type} → ${next?.name ?: right.type}")
-            cutSuggestions(previous?.defaults, next?.defaults).forEach { suggestion ->
-                content.caption("${suggestion.title}: ${suggestion.reason}")
-            }
-            val appearance = content.caption("Comparing edge-frame brightness…")
-            Thread {
-                val leftFile = File(captureFolder(), checkNotNull(left.selected))
-                val rightFile = File(captureFolder(), checkNotNull(right.selected))
-                val result = exposureCutSuggestion(
-                    CutFrameEvidence.luma(leftFile, left.endMs?.minus(1), true),
-                    CutFrameEvidence.luma(rightFile, right.startMs, false))
-                runOnUiThread { appearance.text = "${result.title}: ${result.reason}" }
-            }.start()
-        }
-        root.addView(LinearLayout(this).apply {
-            studioPrimary("Create My Film") { export(film) }.apply {
-                isEnabled = captured > 0
-                alpha = if (isEnabled) 1f else .45f
-            }
-        })
-        content.button("New project") { AlertDialog.Builder(this).setMessage("Replace the current project? Captured videos remain in your gallery.")
-            .setPositiveButton("Replace") { _, _ ->
-                AlertDialog.Builder(this).setItems(FilmTemplates.entries.keys.toTypedArray()) { _, i ->
-                    project = FilmTemplates.create(FilmTemplates.entries.keys.elementAt(i)); persist(); show()
-                }.show()
-            }.setNegativeButton("Cancel", null).show() }
     }
     override fun onDestroy() {
         exportCancellation?.set(true)
@@ -169,17 +200,15 @@ class FilmProjectActivity : ComponentActivity() {
         if (clips.isEmpty()) { Toast.makeText(this, "Capture at least one take", Toast.LENGTH_SHORT).show(); return }
         val cancelled = AtomicBoolean()
         exportCancellation = cancelled
-        val dialog = android.app.ProgressDialog(this).apply {
-            setTitle("Creating film"); setProgressStyle(android.app.ProgressDialog.STYLE_HORIZONTAL)
-            max = 100; setCancelable(false); setButton(android.content.DialogInterface.BUTTON_NEGATIVE, "Cancel") { _, _ -> cancelled.set(true) }; show()
-        }
+        progress = 0
+        failure = null
         val output = File(captureFolder(), "film-${System.currentTimeMillis()}.mp4")
-        RoughCut.export(this, clips, output, cancelled::get, { p -> dialog.progress = p }) callback@ { result ->
+        RoughCut.export(this, clips, output, cancelled::get, { p -> progress = p }, width = resolution) callback@ { result ->
             exportCancellation = null
             if (isDestroyed) return@callback
-            dialog.dismiss()
+            progress = null
             result.onSuccess { startActivity(MediaReviewActivity.intent(this, output)) }.onFailure {
-                Toast.makeText(this, it.message ?: "Export failed", Toast.LENGTH_LONG).show()
+                failure = if (cancelled.get()) "Export cancelled" else it.message ?: "Export failed"
             }
         }
     }

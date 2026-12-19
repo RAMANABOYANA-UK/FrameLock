@@ -8,6 +8,7 @@ import com.google.ar.core.Config
 import com.google.ar.core.Session
 
 internal class ArCapabilities {
+    fun summary() = report
     private var report = "Waiting for an ARCore camera session."
 
     fun attach(panel: LinearLayout) {

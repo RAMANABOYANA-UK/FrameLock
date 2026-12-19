@@ -128,5 +128,11 @@ internal class LatestFrameAnalysisPipeline<R> internal constructor(
 
 /** Shared by AR guidance and clean Camera2 preview; inference can be attached in the next stage. */
 internal object VisualAnalysisRuntime {
-    val pipeline = LatestFrameAnalysisPipeline<CameraAnalysisFrame>({ it })
+    data class Hint(val cameraId: String, val text: String?, val atNs: Long)
+    val hint = kotlinx.coroutines.flow.MutableStateFlow<Hint?>(null)
+    val pipeline = LatestFrameAnalysisPipeline<CameraAnalysisFrame>({ it }) { frame, _ ->
+        frame.camera?.cameraId?.let { id ->
+            hint.value = Hint(id, frameAdvisory(frame), System.nanoTime())
+        }
+    }
 }

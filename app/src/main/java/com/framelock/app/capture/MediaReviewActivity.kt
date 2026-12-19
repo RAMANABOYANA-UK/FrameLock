@@ -18,6 +18,14 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.DateFormat
 import java.util.Date
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.framelock.app.ui.*
 
 class MediaReviewActivity : ComponentActivity() {
     companion object {
@@ -26,48 +34,75 @@ class MediaReviewActivity : ComponentActivity() {
     }
 
     private lateinit var viewer: FrameLayout
-    private lateinit var title: TextView
-    private lateinit var status: TextView
-    private lateinit var older: Button
-    private lateinit var newer: Button
-    private lateinit var play: Button
+    private var title by mutableStateOf("Your captures")
+    private var status by mutableStateOf("Loading…")
+    private var playable by mutableStateOf(false)
+    private var playing by mutableStateOf(false)
     private var video: VideoView? = null
-    private var files = emptyList<File>()
-    private var index = 0
+    private var files by mutableStateOf(emptyList<File>())
+    private var index by mutableIntStateOf(0)
     private var generation = 0
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        val root = cameraRoot()
-        title = root.caption("Your captures")
-        viewer = FrameLayout(this).apply { setBackgroundColor(com.framelock.app.FrameLockStyle.background) }
-        root.addView(viewer, LinearLayout.LayoutParams(-1, 0, 1f))
-        val info = root.studioCard()
-        info.caption("TAKE REVIEW").setTextColor(com.framelock.app.FrameLockStyle.blue)
-        status = info.caption("Saved on this phone")
-        val controls = LinearLayout(this)
-        root.addView(controls)
-        older = controls.control("Previous") { show(index + 1) }
-        play = controls.control("Play") {
-            video?.let {
-                if (it.isPlaying) {
-                    it.pause()
-                    play.text = "Play"
-                } else {
-                    it.start()
-                    play.text = "Pause"
+        viewer = FrameLayout(this)
+        setContent {
+            StudioTheme(still(1), null) {
+                Column(Modifier.fillMaxSize().safeDrawingPadding().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        RoundAction(Glyph.Back, "Back") { finish() }
+                        Label(title, Lime)
+                    }
+                    val file = files.getOrNull(index)
+                    val reference = intent.getStringExtra("reference")?.takeIf {
+                        file != null && file.name == intent.getStringExtra("selected")
+                    }
+                    val before by produceState<Bitmap?>(null, reference) {
+                        value = reference?.let {
+                            withContext(Dispatchers.IO) {
+                                runCatching {
+                                    val store = com.framelock.app.memory.FrameStore(File(filesDir, "frame-memory"))
+                                    thumbnail(store.image(it))
+                                }.getOrNull()
+                            }
+                        }
+                    }
+                    var compare by remember(index) { mutableStateOf(false) }
+                    Box(Modifier.fillMaxWidth().weight(1f)) {
+                        AndroidView({ viewer }, Modifier.fillMaxSize())
+                        if (compare && reference != null) AndroidView({
+                            ImageView(it).apply { setBackgroundColor(android.graphics.Color.BLACK) }
+                        }, Modifier.fillMaxSize(), update = { it.setImageBitmap(before) })
+                    }
+                    if (before != null && reference != null) Action(if (compare) "Show capture" else "Show saved reference", Glyph.Mark, false) {
+                        compare = !compare
+                    }
+                    Pane(if (file?.name?.startsWith("film-") == true) "Export complete" else "Take review") {
+                        Body(status)
+                        Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                            if (index < files.lastIndex) RoundAction(Glyph.Back, "Previous") { show(index + 1) }
+                            if (playable) RoundAction(if (playing) Glyph.Stop else Glyph.Play, if (playing) "Pause" else "Play", true) {
+                                video?.let { if (it.isPlaying) it.pause() else it.start(); playing = it.isPlaying }
+                            }
+                            if (index > 0) RoundAction(Glyph.Next, "Next") { show(index - 1) }
+                        }
+                        files.getOrNull(index)?.let { file ->
+                            Action("Share", Glyph.Next, false) {
+                                val uri = androidx.core.content.FileProvider.getUriForFile(this@MediaReviewActivity, "$packageName.captures", file)
+                                startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND)
+                                    .setType(if (file.extension == "mp4") "video/mp4" else "image/jpeg")
+                                    .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share capture"))
+                            }
+                        }
+                        Action(if (reference != null) "Back to camera" else "Done", Glyph.Check) { finish() }
+                    }
                 }
             }
         }
-        newer = controls.control("Next") { show(index - 1) }
-        val actions = LinearLayout(this)
-        root.addView(actions)
-        actions.control("Try again") { finish() }
-        actions.studioPrimary("Keep shot") { finish() }
         lifecycleScope.launch {
             files = withContext(Dispatchers.IO) {
-                captureFolder().listFiles().orEmpty().filter { it.extension in setOf("jpg", "mp4") }
-                    .sortedByDescending { it.name }
+                captureFolder().listFiles().orEmpty().filter { it.extension in setOf("jpg", "mp4") && !it.name.endsWith(".part.mp4") }
+                    .sortedByDescending { it.lastModified() }
             }
             show(files.indexOfFirst { it.name == intent.getStringExtra("selected") }.coerceAtLeast(0))
         }
@@ -79,12 +114,11 @@ class MediaReviewActivity : ComponentActivity() {
         video = null
         viewer.removeAllViews()
         index = position
-        older.isEnabled = index < files.lastIndex
-        newer.isEnabled = index > 0
-        play.visibility = View.GONE
+        playing = false
+        playable = false
         val file = files.getOrNull(index)
         if (file == null) {
-            status.text = "No captures yet. Return to the camera to make your first shot."
+            status = "No captures yet. Return to the camera to make your first shot."
             viewer.addView(TextView(this).apply {
                 text = "Your film starts here"
                 textSize = 24f
@@ -94,24 +128,24 @@ class MediaReviewActivity : ComponentActivity() {
             return
         }
         val date = DateFormat.getDateTimeInstance().format(Date(file.lastModified()))
-        title.text = "${index + 1} / ${files.size}    ·    $date"
-        status.text = "Saved on this phone · No coaching feedback was collected."
+        title = "${index + 1} / ${files.size}    ·    $date"
+        status = "Saved on this phone · No coaching feedback was collected."
         if (file.extension == "mp4") {
             val player = VideoView(this)
             video = player
             viewer.addView(player, FrameLayout.LayoutParams(-1, -1, android.view.Gravity.CENTER))
-            play.text = "Play"
+            playing = false
             player.setOnPreparedListener {
                 if (generation == token) {
-                    play.visibility = View.VISIBLE
-                    status.text = "${it.duration / 1000.0} s  ·  Saved on this phone · No coaching feedback was collected."
+                    playable = true
+                    status = "${it.duration / 1000.0} s  ·  Saved on this phone · No coaching feedback was collected."
                     player.seekTo(1)
                 }
             }
-            player.setOnCompletionListener { play.text = "Play" }
+            player.setOnCompletionListener { playing = false }
             player.setOnErrorListener { _, _, _ ->
-                status.text = "Cannot play this file on this device"
-                play.visibility = View.GONE
+                status = "Cannot play this file on this device"
+                playable = false
                 true
             }
             player.setVideoURI(Uri.fromFile(file))
@@ -121,7 +155,7 @@ class MediaReviewActivity : ComponentActivity() {
             lifecycleScope.launch {
                 val bitmap = withContext(Dispatchers.IO) { runCatching { thumbnail(file) }.getOrNull() }
                 if (token == generation) {
-                    if (bitmap != null) image.setImageBitmap(bitmap) else status.text = "Cannot decode this photo"
+                    if (bitmap != null) image.setImageBitmap(bitmap) else status = "Cannot decode this photo"
                 }
             }
         }
@@ -146,7 +180,7 @@ class MediaReviewActivity : ComponentActivity() {
 
     override fun onPause() {
         video?.pause()
-        play.text = "Play"
+        playing = false
         super.onPause()
     }
 

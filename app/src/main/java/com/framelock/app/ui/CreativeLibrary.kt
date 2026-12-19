@@ -32,15 +32,15 @@ internal fun CreativeLibrary(shots: List<ShotType>, initial: ShotCategory?, rece
             .sortedWith(compareByDescending<ShotType> { it.id == recent }.thenBy { shotDifficulty(it) != "Beginner" }.thenBy { it.name })
     }
     BackHandler(onBack = onBack)
-    StudioTheme(null, null) {
+    StudioTheme(still(0), null) {
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             CreativeHeader("Shot library", onBack)
-            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("Search shots") },
-                singleLine = true, shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp))
+            Field("Search shots", query) { query = it }
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 (listOf(null) + ShotCategory.entries).forEach { item ->
-                    FilterChip(selected = category == item, onClick = { category = item },
-                        label = { Text(item?.name?.lowercase()?.replaceFirstChar(Char::uppercase) ?: "All") })
+                    Box(Modifier.glass(18.dp, category == item).clickable { category = item }.padding(14.dp)) {
+                        Label(item?.name ?: "All", if (category == item) Lime else Paper)
+                    }
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -81,7 +81,7 @@ internal fun CreativeLibrary(shots: List<ShotType>, initial: ShotCategory?, rece
 internal fun CreativeGuide(shot: ShotType, onBack: () -> Unit, onCapture: () -> Unit,
                            onPractice: () -> Unit, onDetails: () -> Unit) {
     BackHandler(onBack = onBack)
-    StudioTheme(null, null) {
+    StudioTheme(still(0), null) {
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             CreativeHeader("Shot guide", onBack)
@@ -92,12 +92,15 @@ internal fun CreativeGuide(shot: ShotType, onBack: () -> Unit, onCapture: () -> 
                 Column(Modifier.fillMaxWidth().glass(22.dp).padding(10.dp)) {
                     AndroidView(factory = { ShotIllustrationView(it, shot.id) }, modifier = Modifier.fillMaxWidth().height(210.dp))
                 }
-                Label("When to use it", Lime)
-                Body(whenToUse(shot))
-                Label("How to shoot", Lime)
-                shot.howToShoot.take(3).forEachIndexed { index, step ->
-                    Row(Modifier.fillMaxWidth().glass(18.dp).padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Label("${index + 1}", Lime)
+                Pane("When to use it") { Body(whenToUse(shot), Paper) }
+                Label("How to shoot · Tap each step as you go", Lime)
+                var stepIndex by remember(shot.id) { mutableIntStateOf(0) }
+                Meter(stepIndex.toFloat() / shot.howToShoot.size.coerceAtLeast(1))
+                shot.howToShoot.forEachIndexed { index, step ->
+                    Row(Modifier.fillMaxWidth().glass(18.dp).clickable {
+                        stepIndex = if (index < stepIndex) index else index + 1
+                    }.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (index < stepIndex) Symbol(Glyph.Check, 18.dp, Lime) else Label("${index + 1}", Lime)
                         Body(step, Paper)
                     }
                 }

@@ -16,7 +16,7 @@ import com.framelock.app.R
 /** The discovery screen uses the same photographic backdrop, symbols and glass as Studio. */
 @Composable
 internal fun CreativeHome(
-    onCamera: () -> Unit, onStudio: () -> Unit, onProjects: () -> Unit,
+    onCamera: () -> Unit, onBack: () -> Unit, onGallery: () -> Unit, onProjects: () -> Unit,
     onLibrary: () -> Unit, onMemory: () -> Unit, onSettings: () -> Unit,
     onDialogue: () -> Unit, onRecent: (() -> Unit)?,
     goals: List<Triple<String, String, () -> Unit>>
@@ -24,30 +24,13 @@ internal fun CreativeHome(
     StudioTheme(R.drawable.cafe_master, null) {
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 18.dp)) {
             Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Symbol(Glyph.Mark, 27.dp, Lime)
+                RoundAction(Glyph.Back, "Back to finder", onClick = onBack)
                 Spacer(Modifier.width(9.dp))
-                Text("FRAMELOCK", color = Paper, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text("Create", color = Paper, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 RoundAction(Glyph.Settings, "Settings", onClick = onSettings)
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Spacer(Modifier.height(8.dp))
-                Label("Your creative companion", Lime)
-                Text("What are we creating today?", color = Paper, fontSize = 32.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold)
-                Body("Choose your shot, plan your scene, or start capturing.")
-                Column(Modifier.fillMaxWidth().glass(24.dp, dense = true).clickable(onClick = onStudio).padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Symbol(Glyph.Slate, 32.dp, Lime)
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Label("Live studio", Lime)
-                            Text("Shot Coach", color = Paper, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                        Symbol(Glyph.Next, 21.dp)
-                    }
-                    Body("Practice a shot, mark your scene and review continuity.")
-                    Action("Open Studio", Glyph.Play, onClick = onStudio)
-                }
+                Label("Choose a workspace", Lime)
                 Action("Quick Camera", Glyph.Camera, onClick = onCamera)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     HomeTile("Cinematic projects", "Build your film", Glyph.Slate, Modifier.weight(1f), onProjects)
@@ -57,7 +40,8 @@ internal fun CreativeHome(
                     HomeTile("Frame Memory", "Match a saved view", Glyph.Mark, Modifier.weight(1f), onMemory)
                     HomeTile("Conversation", "AR continuity", Glyph.Reviews, Modifier.weight(1f), onDialogue)
                 }
-                Label("Explore by goal", Lime)
+                Action("Your captures", Glyph.Reviews, false, onClick = onGallery)
+                Label("Learn filmmaking · Explore by goal", Lime)
                 goals.chunked(2).forEach { pair ->
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         pair.forEach { (name, description, action) ->
