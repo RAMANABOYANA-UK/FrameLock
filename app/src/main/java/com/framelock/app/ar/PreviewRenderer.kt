@@ -116,7 +116,7 @@ internal class PreviewRenderer(
                         Coordinates2d.OPENGL_NORMALIZED_DEVICE_COORDINATES, quad,
                         Coordinates2d.IMAGE_NORMALIZED, depthUv
                     )
-                    floor.draw(frame,width,height,depthUv,session.depthEnabled,it.anchors, it.target, it.legal, it.route)
+                    floor.draw(frame,width,height,depthUv,session.depthEnabled,it.anchors, it.target, it.legal, it.route,it.lightMarks,it.placements)
                 }
             }
             com.framelock.app.capture.RuntimeStats.render(System.nanoTime()-started, camera.trackingState == TrackingState.TRACKING)

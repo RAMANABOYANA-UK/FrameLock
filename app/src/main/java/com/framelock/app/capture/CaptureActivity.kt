@@ -40,6 +40,7 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
     private lateinit var frame: FrameLayout
     private var recordingNotice by mutableStateOf<String?>(null)
     private var analysisAvailable by mutableStateOf(false)
+    private var subjectProbe by mutableStateOf<ArFaceProbe?>(null)
     private val framingCue by lazy { intent.getStringExtra("framingCue") }
     private val sceneContext by lazy { CaptureSceneContext.decode(intent.getStringExtra(CaptureSceneContext.EXTRA)) }
     private var status by mutableStateOf("Getting your camera ready")
@@ -189,9 +190,36 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
                             val id=overrideGuide ?: coach?.id ?: profile?.name?.lowercase().orEmpty()
                             val g=remember(id,style) { if(style==Composition.NONE) guideFor(id) else guideFor(style.name.lowercase()).copy(style=style.name) }
                             Box(Modifier.align(Alignment.Center).aspectRatio(if (p.rotation%180==0) aspect else 1f/aspect).alpha(opacity).clipToBounds()) {
+                                val probe=subjectProbe
+                                val body=g.shape==Shape.BODY
+                                val subjectGuide=g.shape in setOf(Shape.FACE,Shape.PORTRAIT,Shape.BODY) && !scoutOpen
+                                val activeAnalysis=subjectGuide && analysisAvailable && NativeVision.supported && stage in setOf(Stage.READY,Stage.RECORDING)
+                                var evidence by remember(p.id,g) { mutableStateOf<FaceCheck?>(null) }
+                                DisposableEffect(probe,activeAnalysis,g,p.id) {
+                                    probe?.invalidateEvidence()
+                                    probe?.bodyEnabled=activeAnalysis && g.shape in setOf(Shape.PORTRAIT,Shape.BODY)
+                                    probe?.enabled=activeAnalysis
+                                    onDispose { probe?.enabled=false; probe?.invalidateEvidence() }
+                                }
+                                LaunchedEffect(probe,activeAnalysis,g,p.id) {
+                                    evidence=null
+                                    while(activeAnalysis) {
+                                        evidence=probe?.latest?.takeIf { it.epoch.isEmpty() && it.cameraId==p.id &&
+                                            System.nanoTime()-it.processedNs in 0..1_500_000_000L }
+                                        kotlinx.coroutines.delay(200)
+                                    }
+                                }
+                                val target=if(body) targetBodyRegion(g) else targetFaceRegion(g)
+                                val measured=if(body) evidence?.body?.fullBounds else evidence?.geometry?.bounds
                                 if(!scoutOpen) GuideOverlay(Composition.valueOf(g.style),poseExample,null,Modifier.fillMaxSize())
                                 LiveDrawing(g,p.id,analysisAvailable,tool,roll,if(steady==null || g.shape!=Shape.ROTATE) null else if(g.motion=="tilt") tilt else yaw,
-                                    if(g.shape==Shape.HOLD || g.shape==Shape.PRODUCT) steady else null,scoutOpen)
+                                    if(g.shape==Shape.HOLD || g.shape==Shape.PRODUCT) steady else null,scoutOpen,
+                                    subjectGuide,subjectAlignment(measured,target))
+                                if(subjectGuide) AndroidView({ SubjectGeometryView(it) },Modifier.fillMaxSize(),
+                                    update={ it.update(evidence?.geometry,target,evidence?.body,body) })
+                                if(subjectGuide && !NativeVision.supported) Box(Modifier.align(Alignment.TopCenter).glass().padding(6.dp)) {
+                                    Label("Subject landmarks unavailable",Muted)
+                                }
                             }
                         }
                         if (!memoryVisible && !scoutOpen) Column(Modifier.align(Alignment.TopEnd).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -413,6 +441,7 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
         tilt=0f
         VisualAnalysisRuntime.hint.value = null
         VisualAnalysisRuntime.observation.value = null
+        subjectProbe?.invalidateEvidence()
     }
 
     private fun connect() {
@@ -532,11 +561,15 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
             sensors.getDefaultSensor(type)?.let { sensors.registerListener(orientation,it,SensorManager.SENSOR_DELAY_UI) }
         }
         VisualAnalysisRuntime.pipeline.start()
+        subjectProbe=ArFaceProbe(applicationContext).also { VisualAnalysisRuntime.faceProbe=it::offer }
         connect()
     }
 
     override fun onPause() {
         VisualAnalysisRuntime.pipeline.stop()
+        VisualAnalysisRuntime.faceProbe=null
+        subjectProbe?.let { probe -> probe.enabled=false; Thread({ probe.close() },"FrameLock capture landmark close").start() }
+        subjectProbe=null
         exitRecreate()
         foreground = false
         sensors.unregisterListener(orientation)

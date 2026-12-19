@@ -103,13 +103,16 @@ internal fun GuideOverlay(style: Composition, pose: Boolean, roll: Float?, modif
 }
 
 @Composable
-internal fun ScoutDialog(epoch: String, camera: String?, close: () -> Unit, use: (Observation?) -> Unit) {
-    val scout = remember(epoch,camera) { LightScout() }
+internal fun ScoutDialog(epoch: String, camera: String?, close: () -> Unit,
+                         history: LightScout? = null, currentTimestamp: () -> Long? = { null },
+                         onMarks: (List<SpatialLightMark>) -> Unit = {}, use: (Observation?) -> Unit) {
+    val scout = history ?: remember(epoch,camera) { LightScout() }
     var intent by remember { mutableStateOf(LightIntent.SOFT) }
-    var count by remember(epoch,camera) { mutableIntStateOf(0) }
+    var count by remember(epoch,camera,scout) { mutableIntStateOf(scout.samples.size) }
     var message by remember { mutableStateOf("Center the same subject each time. Explore a different angle between samples.") }
     val sample by VisualAnalysisRuntime.observation.collectAsState()
     val best = remember(count,intent,scout) { scout.best(intent) }
+    LaunchedEffect(count,intent,epoch,scout) { onMarks(scout.spatialMarks(epoch,intent)) }
     Dialog(close) {
         val window = (androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
         SideEffect {
@@ -123,10 +126,26 @@ internal fun ScoutDialog(epoch: String, camera: String?, close: () -> Unit, use:
                 Body("Processed center brightness. Moving the phone changes the view. Reposition the subject to change how light falls.")
                 val current = sample?.takeIf { it.epoch==epoch && it.camera==camera && (epoch.isEmpty() || it.pose!=null) }
                 current?.let { Body("Center ${(it.image.center*100).roundToInt()}% · clipped highlights ${(it.image.highlights*100).roundToInt()}%") }
+                current?.image?.leftMinusRight?.takeIf { abs(it)>.08 }?.let {
+                    Body(if(it>0) "The left side of the sampled image is brighter." else "The right side of the sampled image is brighter.")
+                }
+                if(current?.lightingGrid?.isNotEmpty()==true) {
+                    Body("Sampled image regions · amber highlights · blue deep shadows")
+                    Canvas(Modifier.fillMaxWidth().height(65.dp)) {
+                        val cellW=size.width/6; val cellH=size.height/6
+                        for(patch in current.lightingGrid) {
+                            val color=when { patch.highlight -> Coral; patch.shadow -> Color(0xff4d8eec); else -> Paper.copy(alpha=.12f) }
+                            drawRect(color,Offset(patch.center.x*size.width-cellW/2,patch.center.y*size.height-cellH/2),
+                                androidx.compose.ui.geometry.Size(cellW-1,cellH-1))
+                        }
+                    }
+                }
                 if (best != null) Label("Best observed · View ${best+1}",Lime)
                 Action("Sample this view",Glyph.Mark,enabled=current!=null && count<16) {
                     val value = current ?: return@Action
-                    message = if (System.nanoTime()-value.time !in 0..850_000_000L || !scout.add(value))
+                    val timestamp=currentTimestamp()
+                    val freshSpatial=epoch.isEmpty() || (timestamp!=null && value.captureTimestampNs?.let { timestamp-it in 0..850_000_000L }==true)
+                    message = if (!freshSpatial || System.nanoTime()-value.time !in 0..850_000_000L || !scout.add(value))
                         "Wait for fresh, comparable exposure and tracking."
                     else {
                         count = scout.samples.size
@@ -136,7 +155,7 @@ internal fun ScoutDialog(epoch: String, camera: String?, close: () -> Unit, use:
                 if (best != null) {
                     val choice = scout.samples[best]
                     if (choice.pose != null) {
-                        Body("Observed positions · lime is recommended · strokes show viewing direction")
+                        Body("Observed positions · lime is recommended · amber marks clipped highlights or deep shadows. Strokes show viewing direction.")
                         val poses = scout.samples.mapNotNull { it.pose }
                         Canvas(Modifier.fillMaxWidth().height(92.dp)) {
                             val minX = poses.minOf { it.x }
@@ -147,7 +166,8 @@ internal fun ScoutDialog(epoch: String, camera: String?, close: () -> Unit, use:
                             for (i in poses.indices.sortedBy { it==best }) {
                                 val pose = poses[i]
                                 val at = center + Offset(((pose.x-minX-spanX/2)*scale).toFloat(),((pose.z-minZ-spanZ/2)*scale).toFloat())
-                                val color = if (i==best) Lime else Paper
+                                val sampleImage=scout.samples[i].image
+                                val color = if (i==best) Lime else if(sampleImage.highlights>.17 || sampleImage.shadows>.45) Coral else Paper
                                 drawCircle(color,4.dp.toPx(),at)
                                 drawLine(color,at,at+Offset(sin(pose.yaw).toFloat(),-cos(pose.yaw).toFloat())*12.dp.toPx(),2.dp.toPx())
                             }

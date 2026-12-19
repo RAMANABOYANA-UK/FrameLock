@@ -149,11 +149,12 @@ internal object VisualAnalysisRuntime {
             val appearance = frame.image?.let { measure(it,frame.rotationDegrees ?: 0) }
             observation.value = appearance?.let {
                 Observation(it,frame.pose?.takeIf { p -> p.trackingState == com.framelock.core.model.TrackingState.TRACKING }?.guide(),
-                    id,start,exposure,frame.epoch,meta?.whiteBalance,meta?.afState)
+                    id,start,exposure,frame.epoch,meta?.whiteBalance,meta?.afState,frame.timestampNs,
+                    frame.image?.let { image -> lightGrid(image,frame.rotationDegrees ?: 0) }.orEmpty())
             }
             if (pipelineCounter.incrementAndGet()%30L==0L) com.framelock.app.capture.CameraDiagnostics.record("Appearance analysis ${(System.nanoTime()-start)/1000} µs")
             hint.value = Hint(id, frameAdvisory(frame), System.nanoTime())
-            if(frame.epoch.isNotEmpty()) faceProbe?.invoke(frame)
+            faceProbe?.invoke(frame)
         }
     }
 }

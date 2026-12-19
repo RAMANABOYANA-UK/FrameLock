@@ -27,13 +27,16 @@ internal class MiniMapView(context: Context) : View(context) {
     private var warning = LineWarning.GREY
     var route:com.framelock.app.ar.gl.Route?=null
         set(value) { field=value;invalidate() }
+    var lightMarks:List<com.framelock.app.vision.SpatialLightMark> = emptyList()
+        set(value) { field=value;invalidate() }
     private var single = false
     private var isometric=false
     private var azimuth=0.0
     private var zoom=1.0
+    fun recenter() { azimuth=0.0; zoom=1.0; invalidate() }
     init {
         contentDescription="Spatial map. Tap to switch top-down and isometric views."
-        setOnClickListener { isometric=!isometric; azimuth=0.0; zoom=1.0; invalidate() }
+        setOnClickListener { isometric=!isometric; recenter() }
         setOnLongClickListener { if(isometric) { azimuth+=Math.PI/4; invalidate(); true } else false }
         val scale=android.view.ScaleGestureDetector(context,object:android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
             override fun onScale(detector:android.view.ScaleGestureDetector):Boolean {
@@ -60,7 +63,15 @@ internal class MiniMapView(context: Context) : View(context) {
         canvas.clipRect(0, 0, width, height)
         val a = actors.a
         val b = actors.b
+        val marks=lightMarks.takeIf { camera?.trackingState==com.framelock.core.model.TrackingState.TRACKING }.orEmpty()
         if (a == null || (!single && b == null)) {
+            if(marks.isNotEmpty()) {
+                val first=marks.first().pose.point().position
+                val map=MapProjection(first,first,camera?.position,width.toFloat(),height.toFloat(),23*unit,
+                    marks.map { it.pose.point().position })
+                drawLightMarks(canvas,map,marks,unit)
+                return
+            }
             paint.color = Color.LTGRAY
             paint.textSize = 13 * unit
             canvas.drawText(if (single) "Place subject" else "Place both actors", width / 2f, height / 2f + 4 * unit, paint)
@@ -73,7 +84,7 @@ internal class MiniMapView(context: Context) : View(context) {
             return
         }
         val map = MapProjection(a, b ?: a, pose?.position, width.toFloat(), height.toFloat(), 23 * unit,
-            route?.let { (it.path+it.traveled).map { p -> p.point().position } }.orEmpty())
+            route?.let { (it.path+it.traveled).map { p -> p.point().position } }.orEmpty()+marks.map { it.pose.point().position })
         route?.let { r ->
             for (path in listOf(r.path,r.traveled)) {
                 paint.color=if(path===r.traveled) Color.CYAN else if(r.deviating) 0xffffba52.toInt() else Color.WHITE
@@ -93,12 +104,24 @@ internal class MiniMapView(context: Context) : View(context) {
             drawActor(canvas, second, "B", unit)
         }
         drawActor(canvas, first, if (single) "S" else "A", unit)
+        drawLightMarks(canvas,map,marks,unit)
         if (pose != null) drawCamera(canvas, map.project(pose.position), pose.yawRad, unit)
+    }
+
+    private fun drawLightMarks(canvas:Canvas,map:MapProjection,marks:List<com.framelock.app.vision.SpatialLightMark>,unit:Float) {
+        for(mark in marks) {
+            val p=map.project(mark.pose.point().position)
+            paint.color=if(mark.preferred) 0xffd9ff4f.toInt() else if(mark.clipped || mark.dark) 0xffffba52.toInt() else Color.CYAN
+            canvas.drawCircle(p.x,p.y,5*unit,paint)
+            paint.strokeWidth=1.5f*unit
+            canvas.drawLine(p.x,p.y,p.x+sin(mark.pose.yaw).toFloat()*12*unit,p.y-cos(mark.pose.yaw).toFloat()*12*unit,paint)
+        }
     }
 
     private fun drawMiniature(canvas:Canvas,r:Route,pose:CameraPose?) {
         val ground=r.sceneAnchors
-        val points=r.path.map { it.spatial().position }+r.traveled.map { it.spatial().position }+ground
+        val marks=lightMarks.takeIf { pose?.trackingState==com.framelock.core.model.TrackingState.TRACKING }.orEmpty()
+        val points=r.path.map { it.spatial().position }+r.traveled.map { it.spatial().position }+ground+marks.map { it.pose.spatial().position }
         val focus=points.reduce(Vector3::plus)*(1.0/points.size)
         fun raw(v:Vector3):Pair<Double,Double> {
             val p=v-focus
@@ -122,6 +145,14 @@ internal class MiniMapView(context: Context) : View(context) {
             drawActor(canvas,p,if(i==0) "A" else "B",minOf(width,height)/150f)
         }
         if(ground.size==2) line(ground[0],ground[1],Color.LTGRAY)
+        marks.forEach { mark ->
+            val p=mark.pose.spatial()
+            val at=map(p.position)
+            val color=if(mark.preferred) 0xffd9ff4f.toInt() else if(mark.clipped || mark.dark) 0xffffba52.toInt() else Color.CYAN
+            paint.color=color
+            canvas.drawCircle(at.x,at.y,4f,paint)
+            line(p.position,p.world(Vector3(0.0,0.0,-.35)),color)
+        }
         val target=r.rig ?: r.goal.spatial()
         val eye=map(target.position)
         paint.color=0xffd9ff4f.toInt()

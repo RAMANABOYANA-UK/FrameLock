@@ -63,7 +63,7 @@ class MediaPipeEyelineAnalyzer(
         }
     }
 
-    internal fun createModel(delegate: Delegate, model: ByteBuffer? = null): FaceLandmarker {
+    internal fun createModel(delegate: Delegate, model: ByteBuffer? = null): FaceLandmarker = NativeVision.create {
         val base = BaseOptions.builder().setDelegate(delegate)
         if (model == null) base.setModelAssetPath(modelAssetPath)
         else base.setModelAssetBuffer(model)
@@ -74,7 +74,7 @@ class MediaPipeEyelineAnalyzer(
             .setOutputFacialTransformationMatrixes(true)
             .build()
 
-        return FaceLandmarker.createFromOptions(context, options)
+        FaceLandmarker.createFromOptions(context, options)
     }
 
     internal fun detect(landmarker: FaceLandmarker, bitmap: Bitmap, timed: ((Long) -> Unit)? = null) =

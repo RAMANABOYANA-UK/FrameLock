@@ -90,10 +90,16 @@ internal fun CreativeGuide(shot: ShotType, onBack: () -> Unit, onCapture: () -> 
                 Text(shot.name, fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Paper)
                 Body(friendlyDescription(shot))
                 Column(Modifier.fillMaxWidth().glass(22.dp).padding(10.dp)) {
-                    if (shot.id in com.framelock.app.spatialPracticeIds) {
+                    val visual=remember(shot) { com.framelock.app.vision.visualRecipe(shot) }
+                    var speed by remember(shot.id) { mutableStateOf(1.0) }
+                    if (visual.spatialInstruction) {
                         Label("Illustrated rehearsal · Drag to rotate · Tap to replay", Lime)
-                        AndroidView(factory = { com.framelock.app.HolographicPreviewView(it, shot.id) },
+                        AndroidView(factory = { com.framelock.app.HolographicPreviewView(it, shot.id,visual) },
+                            update = { it.speedMultiplier=speed },
                             modifier = Modifier.fillMaxWidth().height(210.dp))
+                        if(shot.category==com.framelock.core.model.ShotCategory.MOVEMENT) {
+                            Action(if(speed==1.0) "Playback · Normal" else "Playback · Slow",primary=false) { speed=if(speed==1.0) .5 else 1.0 }
+                        }
                     } else {
                         AndroidView(factory = { ShotIllustrationView(it, shot.id) }, modifier = Modifier.fillMaxWidth().height(210.dp))
                     }

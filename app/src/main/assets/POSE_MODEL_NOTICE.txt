@@ -1,0 +1,17 @@
+MediaPipe Pose Landmarker Lite, BlazePose GHUM 3D (float16, version 1).
+Unmodified Google MediaPipe model, licensed under Apache License 2.0.
+The complete license text is included in POSE_MODEL_LICENSE.txt.
+
+Upstream model:
+https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task
+
+Google AI Edge documentation:
+https://developers.google.com/edge/mediapipe/solutions/vision/pose_landmarker
+
+Model card and license:
+https://huggingface.co/litert-community/MediaPipe-PoseLandmarker-Lite
+
+SHA-256: 59929e1d1ee95287735ddd833b19cf4ac46d29bc7afddbbf6753c459690d574a
+
+BlazePose: On-device Real-time Body Pose tracking, Bazarevsky et al. (2020).
+https://arxiv.org/abs/2006.10204

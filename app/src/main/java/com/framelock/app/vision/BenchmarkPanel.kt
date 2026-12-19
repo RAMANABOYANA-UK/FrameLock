@@ -36,6 +36,10 @@ internal class BenchmarkPanel(private val activity: ComponentActivity) {
     }
 
     fun show() {
+        if(!NativeVision.supported) {
+            Toast.makeText(activity,NativeVision.unavailableReason,Toast.LENGTH_LONG).show()
+            return
+        }
         if (running?.isActive == true) {
             Toast.makeText(activity, "Benchmark running", Toast.LENGTH_SHORT).show()
             return
