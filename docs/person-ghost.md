@@ -32,4 +32,31 @@ The debug APK builds and testDebugUnitTest passes 147 tests, including five new 
 
 Physical validation is pending. The connected x86_64 emulator architecture lacks the pinned MediaPipe artifact's native library, and the ghost toggle reports this limitation rather than attempting inference. No Moto Edge 50, Vivo T1 5G or Vivo Y33 was connected.
 
-The physical acceptance checklist is to lock a person in close-up, two-shot and over-the-shoulder templates, confirm transparent background and slot selection, capture a photograph with the overlay displayed, inspect the saved media for any overlay pixels, and measure latency, FPS and thermal behavior. Segmentation quality and false-green rate remain unmeasured. The later stability, similarity transform, gyro world-lock and AR billboard stages have not been started.
+The physical acceptance checklist is to lock a person in close-up, two-shot and over-the-shoulder templates, confirm transparent background and slot selection, capture a photograph with the overlay displayed, inspect the saved media for any overlay pixels, and measure latency, FPS and thermal behavior. Segmentation quality and false-green rate remain unmeasured.
+
+## Stability, geometry and spatial placement
+
+The controller now predicts each track with a constant-velocity state and scalar Kalman updates, applies One-Euro smoothing and chooses a global assignment for the two slots. The only appearance tiebreaker is a coarse HSV histogram of the clothing region. An ambiguous assignment does not report a match, and a track expires after 1.5 seconds. The lock gate requires visible facial pose and blendshape evidence, open eyes, relaxed mouth, limited yaw/pitch, image sharpness and acceptable clipping. The thresholds are provisional until calibrated on the test phones.
+
+The cutout uses a radius-8 guided alpha filter with an RGB-derived luminance guide and extra hair feathering. Refreshing a still-tracked subject at the same captured position can blend the old and new alpha; replacing a person creates a fresh mask. Per-slot sampled background luminance controls opacity and edge contrast.
+
+Five face landmarks provide a closed-form similarity fit, including scale, rotation, affine translation and residual. Camera instructions use centroid displacement and the fitted scale and angle. The image-space result combines with the three head angles, a five-sample median, hysteresis and a 400 ms confirmation. Full-body shots also compare visible body segment proportions and shoulder tilt; a missing body signature cannot confirm a match. The body model runs at most twice per second during full-body tracking and is skipped at elevated thermal status.
+
+When Camera2 calibration and same-clock gyroscope samples are available, the preview applies a pure-rotation homography to the guide. The camera frame timestamp selects interpolated sensor orientation. Missing calibration, timing gaps, front-camera mirroring and incompatible stream aspect ratios limit stabilization to ordinary screen guidance. Translation and parallax are not corrected by this homography. Distance suggestions assume a nominal face height of 0.22 m. Close placements below 0.8 m prompt the user to consider stepping back and zooming.
+
+AR guide offers the Person Ghost toggle for supported person shots. A lock uses the current tracked camera and display projection to estimate a target face position along the selected slot ray. ARCore creates an actual anchor at the estimated billboard center. The render thread reads its position each frame and draws the premultiplied alpha texture in the existing GLES preview. Anchors and textures are discarded when slots change, the mode clears, or tracking sessions change. Two-person slots and their expected yaw mirror for the alternate continuity side. The billboard is an instructional placement based on nominal face height, rather than a measured subject mesh. Centre depth is shown separately when confident and relevant to a central slot. Full spatial alignment is not certified by the billboard.
+
+### Additional scheduling and validation
+
+| Operation | Scheduling | Thread | Local phone measurements |
+| --- | --- | --- | --- |
+| Motion/clothing association, similarity and head pose | Each accepted frame | Ghost worker | Pending |
+| Guided alpha refinement | Lock or refresh only | Ghost worker | Pending |
+| Full-body pose check | At most 2 Hz, subject to thermal gating | Ghost worker | Pending |
+| Gyro integration and preview homography | Sensor events and timestamp-matched preview frames | UI | Pending |
+| AR image copy and anchor updates | Throttled image copy; anchors updated on tracked render frames | GL and ghost worker | Pending |
+| AR billboard texture upload and rendering | Upload on new cutout, draw on tracked frames | GL | Pending |
+
+The full JVM build passed 102 core tests and 153 app tests per variant, 408 executions with zero failures. Six advanced regression tests cover crossover and ambiguous assignment, mask filtering, lock-quality rejection, similarity, head angles, timestamp gating, synthetic pan sign, billboard reprojection and continuity mirroring. The debug APK assembled successfully.
+
+Real body inference, segmented subject quality, mask boundary accuracy, two-person re-identification through occlusion, physical gyro calibration and pan error, anchor drift, render performance, thermal behavior and clean saved-media inspection on the three phones remain pending. The x86_64 emulator uses the existing native-ABI fallback; an ARM device is required for actual MediaPipe inference. No physical performance numbers or accuracy guarantees are asserted.
