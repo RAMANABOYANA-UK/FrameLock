@@ -169,7 +169,7 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
                     Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         RoundAction(Glyph.Back, "Back") { if (idle) finish() }
-                        Box(Modifier.weight(1f)) { Label(if (memoryVisible) "Frame Memory" else coach?.id?.replace('_', ' ') ?: "Quick camera", Lime) }
+                        Box(Modifier.weight(1f)) { Label(if (memoryVisible) "Frame Memory" else intent.getStringExtra("shotTitle") ?: coach?.id?.replace('_', ' ') ?: "Quick camera", Lime) }
                         if (idle && !memoryVisible) {
                             if (analysisAvailable) Box(Modifier.glass().clickable { arm(false); scoutOpen=true }.padding(10.dp)) { Label("LightScout",Lime) }
                             RoundAction(Glyph.Reviews, "Gallery") { openLibrary(null) }

@@ -40,7 +40,7 @@ import com.framelock.app.LineWarning
 internal fun Finder(
     state: FinderState, demo: Boolean, camera: CameraStatus, grid: Boolean, safeRoute: Boolean, faceTip: String?,
     onMode: (Boolean) -> Unit, onRetry: () -> Unit, onPlace: (Float, Float) -> Unit,
-    onGrid: () -> Unit, onPanel: (Panel) -> Unit, onShutter: () -> Unit
+    onGrid: () -> Unit, onPanel: (Panel) -> Unit, onCapture: () -> Unit, onShutter: () -> Unit
 ) {
     val unavailable = !demo && camera != CameraStatus.READY
     val placing = !demo && !unavailable && state.actors.b == null
@@ -88,7 +88,7 @@ internal fun Finder(
                     } else ModeSwitch(demo, onMode)
                 }
                 if (unavailable) {
-                    CameraMessage(camera, onRetry) { onMode(true) }
+                    CameraMessage(camera, onRetry, onCapture) { onMode(true) }
                 } else {
                     Spacer(Modifier.height(if (compact) 10.dp else 24.dp))
                     Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
@@ -161,6 +161,10 @@ internal fun Finder(
                             Spacer(Modifier.width(8.dp))
                             RoundAction(Glyph.Settings, "Camera tools") { onPanel(Panel.TOOLS) }
                         }
+                    }
+                    if (demo || state.idle) {
+                        Spacer(Modifier.height(8.dp))
+                        Action("Shoot this shot", Glyph.Camera, enabled = !state.busy, onClick = onCapture)
                     }
                     if (!landscape) {
                         Spacer(Modifier.height(if (compact) 12.dp else 21.dp))
@@ -350,7 +354,7 @@ private fun Tool(icon: Glyph, name: String, count: Int = 0, enabled: Boolean, on
 }
 
 @Composable
-private fun ColumnScope.CameraMessage(camera: CameraStatus, retry: () -> Unit, demo: () -> Unit) {
+private fun ColumnScope.CameraMessage(camera: CameraStatus, retry: () -> Unit, capture: () -> Unit, demo: () -> Unit) {
     val (title, body) = when (camera) {
         CameraStatus.DENIED -> "Camera access" to "Allow camera access to mark your actors and track your shot."
         CameraStatus.UNAVAILABLE -> "AR isn’t supported" to "Use the demo here or open Live AR on an ARCore-compatible phone."
@@ -368,5 +372,6 @@ private fun ColumnScope.CameraMessage(camera: CameraStatus, retry: () -> Unit, d
             Action(if (camera == CameraStatus.DENIED) "Enable camera" else "Try again", onClick = retry)
         }
         Action("Back to demo", Glyph.Play, primary = false, onClick = demo)
+        Action("Shoot this shot", Glyph.Camera, onClick = capture)
     }
 }

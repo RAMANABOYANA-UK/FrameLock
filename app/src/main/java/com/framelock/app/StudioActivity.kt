@@ -113,6 +113,7 @@ class StudioActivity : ComponentActivity() {
                         restorePlan(plan)
                     },
                     onRetry = ::retryCamera,
+                    onCapture = ::openCapture,
                     onPlace = { x, y -> if (running) actors.tap(x, y) },
                     onReset = {
                         actors.reset()
@@ -164,6 +165,20 @@ class StudioActivity : ComponentActivity() {
             session = live
             checkCamera()
         }
+    }
+
+    private fun openCapture(shot: com.framelock.core.model.ShotPlan) {
+        val target = session
+        if (target.state.value.busy || (target === live && target.state.value.recording)) return
+        val intent = Intent(this, com.framelock.app.capture.CaptureActivity::class.java)
+            .putExtra("coachShot", captureGuideId(shot))
+            .putExtra("shotTitle", shot.title)
+        fun launch() {
+            if (!foreground || isFinishing) return
+            stopCamera()
+            startActivity(intent)
+        }
+        if (target.state.value.recording) finishTake(target, ::launch) else launch()
     }
 
     private fun toggleTake(safeRoute: Boolean) {
@@ -247,7 +262,7 @@ class StudioActivity : ComponentActivity() {
         }
     }
 
-    private fun finishTake(target: ShotSession) {
+    private fun finishTake(target: ShotSession, onFinished: () -> Unit = {}) {
         sampling?.cancel()
         sampling = null
         faceTip = null
@@ -260,6 +275,7 @@ class StudioActivity : ComponentActivity() {
             val saved = target.finish { observations }
             if (!saved) showHint("Couldn’t review this take. Try again.")
             if (target === demo) demo.onPose(walk.first())
+            onFinished()
         }
     }
 

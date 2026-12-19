@@ -52,12 +52,14 @@ internal fun TakeReview.tone() = when {
 
 @Composable
 internal fun Review(take: Take, latest: Boolean, busy: Boolean, onBack: () -> Unit,
+                    onCapture: () -> Unit,
                     onKeep: () -> Unit, onRetake: (corrected: Boolean) -> Unit) {
     val review = take.review
     val crossed = review.crossingEvents.isNotEmpty() && !review.intentionalCross
     Page("Take review", "${if (take.rehearsal) "Demo" else "AR"}   /   Shot ${two(review.shotNumber)}   /   Take ${two(take.number)}", onBack) {
         Summary(review)
         Timeline(take)
+        Action("Shoot this shot", Glyph.Camera, enabled = !busy, onClick = onCapture)
         if (crossed) {
             Body(if (take.rehearsal) "The camera switched sides. Try the same approach, turning back before the line."
                 else "Return to the original side of the actors to preserve their screen direction.")
