@@ -46,13 +46,52 @@ internal fun LinearLayout.control(title: String, click: () -> Unit) = Button(con
     })
 }
 
+internal fun LinearLayout.studioHeader(title: String, back: () -> Unit) {
+    val dp = resources.displayMetrics.density
+    addView(LinearLayout(context).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding((12 * dp).toInt(), (8 * dp).toInt(), (12 * dp).toInt(), (8 * dp).toInt())
+        addView(Button(context).apply {
+            text = "‹"
+            textSize = 26f
+            contentDescription = "Back"
+            setTextColor(FrameLockStyle.white)
+            background = FrameLockStyle.rounded(FrameLockStyle.raised, 24f)
+            setOnClickListener { back() }
+        }, LinearLayout.LayoutParams((48 * dp).toInt(), (48 * dp).toInt()))
+        addView(styledText(context, title, 23f, FrameLockStyle.white, true).apply {
+            setPadding((12 * dp).toInt(), 0, 0, 0)
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+    })
+}
+
+internal fun LinearLayout.studioPrimary(title: String, click: () -> Unit): Button =
+    control(title, click).apply {
+        background = FrameLockStyle.rounded(FrameLockStyle.blue, 18f)
+        setTextColor(FrameLockStyle.background)
+        textSize = 15f
+    }
+
+internal fun LinearLayout.studioCard(): LinearLayout {
+    val dp = resources.displayMetrics.density
+    return LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        background = FrameLockStyle.rounded(FrameLockStyle.surface, 22f)
+        tag = "studio-card"
+        val inset = (12 * dp).toInt()
+        setPadding(inset, inset, inset, inset)
+        this@studioCard.addView(this, LinearLayout.LayoutParams(-1, -2).apply {
+            setMargins(inset, (6 * dp).toInt(), inset, (6 * dp).toInt())
+        })
+    }
+}
 internal fun LinearLayout.caption(title: String) = TextView(context).also {
     it.text = title
     it.gravity = Gravity.CENTER_VERTICAL
     it.textSize = 13f
     it.setTextColor(com.framelock.app.FrameLockStyle.white)
     it.setPadding((14 * resources.displayMetrics.density).toInt(), (10 * resources.displayMetrics.density).toInt(), (14 * resources.displayMetrics.density).toInt(), (10 * resources.displayMetrics.density).toInt())
-    it.background = com.framelock.app.FrameLockStyle.rounded(com.framelock.app.FrameLockStyle.surface, 12f)
+    if (tag != "studio-card") it.background = FrameLockStyle.rounded(FrameLockStyle.surface, 12f)
     addView(it, LinearLayout.LayoutParams(-1, -2))
 }
 
@@ -119,9 +158,14 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
         val root = cameraRoot()
         val nav = LinearLayout(this)
         root.addView(nav)
-        guide = nav.control("‹ Back") { finish() }
+        guide = nav.control("‹") { finish() }.apply {
+            contentDescription = "Back"
+            textSize = 24f
+            layoutParams = (layoutParams as LinearLayout.LayoutParams).apply { weight = 0f; width = (48 * resources.displayMetrics.density).toInt() }
+        }
+        nav.addView(styledText(this, coach?.id?.replace('_', ' ')?.replaceFirstChar(Char::uppercase) ?: "Camera", 18f, FrameLockStyle.white, true), LinearLayout.LayoutParams(0, -2, 1.3f))
         review = nav.control("Gallery") { openLibrary(null) }
-        nav.control("Match a frame") {
+        nav.control("Memory") {
             if (stage == Stage.READY && !recreate) {
                 recreate = true
                 captureModes.visibility = View.GONE
@@ -151,7 +195,7 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
             setMargins(margin, margin, margin, margin)
         })
         frame.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> fitPreview() }
-        status = root.caption("Getting your camera ready")
+        status = root.caption("Getting your camera ready").apply { setTextColor(FrameLockStyle.muted) }
         val modes = LinearLayout(this)
         captureModes = modes
         root.addView(modes)
@@ -166,11 +210,13 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
         val actions = LinearLayout(this)
         captureActions = actions
         root.addView(actions)
-        shutter = actions.control("Open camera") { trigger() }.apply {
+        shutter = actions.studioPrimary("Open camera") { trigger() }.apply {
             textSize = 18f
             minimumHeight = (72 * resources.displayMetrics.density).toInt()
         }
-        smaller = actions.control("Smaller file") { option++; restart() }
+        smaller = actions.control("Quality") { option++; restart() }.apply {
+            layoutParams = (layoutParams as LinearLayout.LayoutParams).apply { weight = .55f }
+        }
         memory = RecreatePanel(this, ::exitRecreate, {
             if (stage == Stage.READY) {
                 trigger()

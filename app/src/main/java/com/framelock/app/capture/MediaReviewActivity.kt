@@ -42,7 +42,9 @@ class MediaReviewActivity : ComponentActivity() {
         title = root.caption("Your captures")
         viewer = FrameLayout(this).apply { setBackgroundColor(com.framelock.app.FrameLockStyle.background) }
         root.addView(viewer, LinearLayout.LayoutParams(-1, 0, 1f))
-        status = root.caption("Saved on this phone")
+        val info = root.studioCard()
+        info.caption("TAKE REVIEW").setTextColor(com.framelock.app.FrameLockStyle.blue)
+        status = info.caption("Saved on this phone")
         val controls = LinearLayout(this)
         root.addView(controls)
         older = controls.control("Previous") { show(index + 1) }
@@ -61,7 +63,7 @@ class MediaReviewActivity : ComponentActivity() {
         val actions = LinearLayout(this)
         root.addView(actions)
         actions.control("Try again") { finish() }
-        actions.control("Keep shot") { finish() }
+        actions.studioPrimary("Keep shot") { finish() }
         lifecycleScope.launch {
             files = withContext(Dispatchers.IO) {
                 captureFolder().listFiles().orEmpty().filter { it.extension in setOf("jpg", "mp4") }
@@ -82,7 +84,13 @@ class MediaReviewActivity : ComponentActivity() {
         play.visibility = View.GONE
         val file = files.getOrNull(index)
         if (file == null) {
-            status.text = "No local captures yet"
+            status.text = "No captures yet. Return to the camera to make your first shot."
+            viewer.addView(TextView(this).apply {
+                text = "Your film starts here"
+                textSize = 24f
+                gravity = android.view.Gravity.CENTER
+                setTextColor(com.framelock.app.FrameLockStyle.muted)
+            }, FrameLayout.LayoutParams(-1, -1))
             return
         }
         val date = DateFormat.getDateTimeInstance().format(Date(file.lastModified()))

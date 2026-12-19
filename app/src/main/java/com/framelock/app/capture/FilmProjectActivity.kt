@@ -40,26 +40,47 @@ class FilmProjectActivity : ComponentActivity() {
     private fun persist() { project?.let(store::save) }
     private fun show() {
         val root = cameraRoot()
+        root.studioHeader("Cinematic projects") { finish() }
+        val dp = resources.displayMetrics.density
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(ScrollView(this).apply { addView(content) }, LinearLayout.LayoutParams(-1, 0, 1f))
-        fun button(label: String, action: () -> Unit) {
-            content.addView(LinearLayout(this).apply { control(label, action) })
+        fun LinearLayout.button(label: String, action: () -> Unit) {
+            addView(LinearLayout(this@FilmProjectActivity).apply { control(label, action) })
         }
         val film = project
         if (film == null) {
-            content.caption("Create a cinematic sequence")
-            FilmTemplates.entries.keys.forEach { name -> button(name) { project = FilmTemplates.create(name); persist(); show() } }
+            content.caption("Choose your story").apply { textSize = 23f; setTextColor(com.framelock.app.FrameLockStyle.blue) }
+            FilmTemplates.entries.forEach { (name, types) ->
+                val tile = content.studioCard()
+                tile.caption(name).apply { textSize = 19f }
+                tile.addView(ShotIllustrationView(this, types.first()), LinearLayout.LayoutParams(-1, (120 * dp).toInt()))
+                tile.caption("Five shots · 25–50 seconds")
+                tile.addView(LinearLayout(this).apply {
+                    studioPrimary("Start project") { project = FilmTemplates.create(name); persist(); show() }
+                })
+            }
             return
         }
-        content.caption("${film.name} · ${film.shots.count { it.selected != null }} of ${film.shots.size} captured")
-        content.caption("Aim for 5–10 seconds per shot. Video capture uses available camera settings.")
+        val summary = content.studioCard()
+        summary.caption(film.name).apply { textSize = 23f }
+        val captured = film.shots.count { it.selected != null }
+        summary.caption("$captured of ${film.shots.size} shots captured").setTextColor(com.framelock.app.FrameLockStyle.blue)
+        summary.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = film.shots.size
+            progress = captured
+        }, LinearLayout.LayoutParams(-1, (8 * dp).toInt()))
+        summary.caption("Aim for 5–10 seconds per shot.")
         film.shots.forEachIndexed { index, shot ->
+            val card = content.studioCard()
             val type = library[shot.type]
-            content.caption("${index + 1}. ${type?.name ?: shot.type}")
+            card.caption("SHOT ${index + 1}  ·  ${type?.name ?: shot.type}").apply {
+                textSize = 18f
+                setTextColor(com.framelock.app.FrameLockStyle.blue)
+            }
             val selected = shot.selected
             if (selected != null) {
                 val image = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
-                content.addView(image, LinearLayout.LayoutParams(-1, 180))
+                card.addView(image, LinearLayout.LayoutParams(-1, (150 * dp).toInt()))
                 val file = File(captureFolder(), selected)
                 Thread {
                     val bitmap = runCatching {
@@ -69,13 +90,13 @@ class FilmProjectActivity : ComponentActivity() {
                     }.getOrNull()
                     runOnUiThread { image.setImageBitmap(bitmap) }
                 }.start()
-                button("Play selected take") { startActivity(MediaReviewActivity.intent(this, file)) }
-                button("Choose preferred take") {
+                card.button("Play selected take") { startActivity(MediaReviewActivity.intent(this, file)) }
+                card.button("Choose preferred take") {
                     AlertDialog.Builder(this).setItems(shot.takes.mapIndexed { i, _ -> "Take ${i + 1}" }.toTypedArray()) { _, i ->
                         project = project?.update(shot.id) { it.copy(selected = shot.takes[i], startMs = 0, endMs = null) }; persist(); show()
                     }.show()
                 }
-                button("Trim · ${shot.startMs} ms to ${shot.endMs ?: "end"}") {
+                card.button("Trim · ${shot.startMs} ms to ${shot.endMs ?: "end"}") {
                     val input = EditText(this).apply { hint = "Start ms, end ms (optional)"; setText("${shot.startMs},${shot.endMs ?: ""}") }
                     AlertDialog.Builder(this).setTitle("Trim video").setView(input).setPositiveButton("Save") { _, _ ->
                         val fields = input.text.toString().split(",")
@@ -86,13 +107,13 @@ class FilmProjectActivity : ComponentActivity() {
                         }
                     }.setNegativeButton("Cancel", null).show()
                 }
-                button("Remove selected take from project") {
+                card.button("Remove selected take from project") {
                     project = project?.update(shot.id) { it.copy(selected = null, startMs = 0, endMs = null) }; persist(); show()
                 }
-            } else content.addView(ShotIllustrationView(this, shot.type), LinearLayout.LayoutParams(-1, 180))
-            type?.let { content.caption(friendlyDescription(it)) }
-            content.addView(LinearLayout(this).apply {
-                control(if (selected == null) "Capture" else "Retake") {
+            } else card.addView(ShotIllustrationView(this, shot.type), LinearLayout.LayoutParams(-1, (150 * dp).toInt()))
+            type?.let { card.caption(friendlyDescription(it)) }
+            card.addView(LinearLayout(this).apply {
+                studioPrimary(if (selected == null) "Capture" else "Retake") {
                     target = shot.id
                     capture.launch(Intent(this@FilmProjectActivity, CaptureActivity::class.java)
                         .putExtra("coachShot", shot.type).putExtra("projectCapture", true))
@@ -100,14 +121,14 @@ class FilmProjectActivity : ComponentActivity() {
                 control("↑") { project = project?.move(index, -1); persist(); show() }
                 control("↓") { project = project?.move(index, 1); persist(); show() }
             })
-            button("Replace shot type") {
+            card.button("Replace shot type") {
                 val types = library.values.filter { it.guidanceLevel != com.framelock.core.model.GuidanceLevel.REFERENCE }
                 AlertDialog.Builder(this).setItems(types.map { it.name }.toTypedArray()) { _, i ->
                     project = project?.update(shot.id) { it.copy(type = types[i].id, selected = null, takes = emptyList(), startMs = 0, endMs = null) }; persist(); show()
                 }.show()
             }
         }
-        content.caption("Cut suggestions · advisory")
+        content.caption("Cut suggestions · advisory").apply { setTextColor(com.framelock.app.FrameLockStyle.blue); textSize = 18f }
         film.shots.filter { it.selected != null }.zipWithNext().forEach { (left, right) ->
             val previous = library[left.type]
             val next = library[right.type]
@@ -125,8 +146,13 @@ class FilmProjectActivity : ComponentActivity() {
                 runOnUiThread { appearance.text = "${result.title}: ${result.reason}" }
             }.start()
         }
-        button("Create My Film") { export(film) }
-        button("New project") { AlertDialog.Builder(this).setMessage("Replace the current project? Captured videos remain in your gallery.")
+        root.addView(LinearLayout(this).apply {
+            studioPrimary("Create My Film") { export(film) }.apply {
+                isEnabled = captured > 0
+                alpha = if (isEnabled) 1f else .45f
+            }
+        })
+        content.button("New project") { AlertDialog.Builder(this).setMessage("Replace the current project? Captured videos remain in your gallery.")
             .setPositiveButton("Replace") { _, _ ->
                 AlertDialog.Builder(this).setItems(FilmTemplates.entries.keys.toTypedArray()) { _, i ->
                     project = FilmTemplates.create(FilmTemplates.entries.keys.elementAt(i)); persist(); show()

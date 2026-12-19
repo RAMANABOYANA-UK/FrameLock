@@ -89,14 +89,13 @@ class CreativeActivity : ComponentActivity() {
             "Pick a shot and follow one clear step at a time. Guidance only appears when your phone can support it.",
             "Save your work on this phone and use a saved frame to help recreate a composition."
         )
-        screen("FrameLock", titles[page], body[page])
-        root.addView(ShotIllustrationView(this, listOf("static", "pan", "arc")[page]), LinearLayout.LayoutParams(-1, dp(230)).apply { topMargin = dp(20) })
-        action(if (page == 2) "Get started" else "Continue", true) {
-            if (page == 2) finishWelcome() else welcome(page + 1)
-        }
-        action("Skip introduction") { finishWelcome() }
+        setContentView(androidx.compose.ui.platform.ComposeView(this).apply {
+            setContent {
+                com.framelock.app.ui.CreativeWelcome(page, titles[page], body[page],
+                    { if (page == 2) finishWelcome() else welcome(page + 1) }, ::finishWelcome)
+            }
+        })
     }
-
     private fun finishWelcome() { prefs.edit().putBoolean("welcomed", true).apply(); home() }
 
     private fun home() {
@@ -126,22 +125,24 @@ class CreativeActivity : ComponentActivity() {
         setContentView(view)
     }
     private fun settings() {
-        screen("Preferences", "Choose your detail level", "All levels use the same evidence. Pro shows more camera details.")
-        Experience.entries.forEach { level -> action(level.name.lowercase().replaceFirstChar(Char::uppercase), experience() == level) {
-            prefs.edit().putString("level", level.name).apply(); home()
-        } }
-        if (experience() == Experience.PRO) action("Camera diagnostics") {
-            val report = com.framelock.app.capture.CameraDiagnostics.report()
-            android.app.AlertDialog.Builder(this).setTitle("Camera diagnostics").setMessage(report)
-                .setPositiveButton("Close", null).setNeutralButton("Share report") { _, _ ->
-                    startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
-                        .putExtra(Intent.EXTRA_TEXT, report), "Share camera diagnostics"))
-                }.show()
-        }
-        action("Show introduction") { welcome(0) }
-        action("Back") { home() }
+        setContentView(androidx.compose.ui.platform.ComposeView(this).apply {
+            setContent {
+                com.framelock.app.ui.CreativeSettings(experience(), ::home, { level ->
+                    prefs.edit().putString("level", level.name).apply()
+                    settings()
+                }, ::diagnostics, { welcome(0) })
+            }
+        })
     }
 
+    private fun diagnostics() {
+        val report = com.framelock.app.capture.CameraDiagnostics.report()
+        android.app.AlertDialog.Builder(this).setTitle("Camera diagnostics").setMessage(report)
+            .setPositiveButton("Close", null).setNeutralButton("Share report") { _, _ ->
+                startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(Intent.EXTRA_TEXT, report), "Share camera diagnostics"))
+            }.show()
+    }
     private fun categoryName(category: ShotCategory) = when (category) {
         ShotCategory.SIZE -> "Shot size"; ShotCategory.ANGLE -> "Camera angle"; ShotCategory.FRAMING -> "Framing"
         ShotCategory.MOVEMENT -> "Movement"; ShotCategory.COMPOSITION -> "Composition"; ShotCategory.SPECIAL -> "Special techniques"

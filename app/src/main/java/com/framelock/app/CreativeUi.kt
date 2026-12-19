@@ -196,7 +196,7 @@ internal class ShotIllustrationView(context: Context, private val shotId: String
         paint.color = FrameLockStyle.white
         paint.textSize = 11f * density
         canvas.drawText("SUBJECT", cx - 26f * density, cy - 23f * density, paint)
-        canvas.drawText("PHONE", phoneX - 19f * density, phoneY + 30f * density, paint)
+        canvas.drawText("PHONE", phoneX - 19f * density, minOf(phoneY + 30f * density, height - 4f * density), paint)
         val now = android.os.SystemClock.uptimeMillis()
         if (isShown) {
             if (lastTime != 0L) phase = (phase + (now - lastTime) / 4000f) % 1f

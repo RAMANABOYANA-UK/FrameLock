@@ -11,6 +11,10 @@ import android.widget.*
 import androidx.activity.ComponentActivity
 import com.framelock.app.Experience
 import com.framelock.app.experience
+import com.framelock.app.FrameLockStyle
+import com.framelock.app.styledText
+import com.framelock.app.capture.control
+import com.framelock.app.capture.studioPrimary
 import com.framelock.app.capture.LocalMedia
 import com.framelock.app.capture.Mode
 import com.framelock.core.continuity.*
@@ -81,36 +85,45 @@ internal class RecreatePanel(
             override fun onStopTrackingTouch(bar: SeekBar?)=Unit
         })
     }
-    private fun row(vararg buttons: Pair<String, ()->Unit>) {
+    private val dp = activity.resources.displayMetrics.density
+    private fun row(vararg buttons: Pair<String, () -> Unit>, primary: Boolean = false) {
         panel.addView(LinearLayout(activity).apply {
-            for ((name, action) in buttons) addView(Button(activity).apply {
-                text=name; isAllCaps=false; textSize=12f; setOnClickListener { action() }
-            },LinearLayout.LayoutParams(0,-2,1f))
+            for ((name, action) in buttons) {
+                if (primary) studioPrimary(name, action) else control(name, action)
+            }
         })
     }
     init {
+        panel.setPadding((12 * dp).toInt(), (12 * dp).toInt(), (12 * dp).toInt(), (8 * dp).toInt())
         panel.addView(LinearLayout(activity).apply {
-            gravity=Gravity.CENTER_VERTICAL
-            addView(thumbnail,LinearLayout.LayoutParams(100,80))
-            addView(title, LinearLayout.LayoutParams(0,-2,1f))
+            gravity = Gravity.CENTER_VERTICAL
+            addView(thumbnail, LinearLayout.LayoutParams((80 * dp).toInt(), (62 * dp).toInt()))
+            addView(LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(styledText(activity, "FRAME MEMORY", 11f, FrameLockStyle.blue, true))
+                addView(title.apply { textSize = 18f; setTextColor(FrameLockStyle.white) })
+            }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = (12 * dp).toInt() })
         })
-        panel.addView(status)
-        row("Done" to exit,"Saved frames" to ::library,"Save this view" to { request("lock") })
-        row("Live view" to { ghost.alpha=0f }, "Blend" to { ghost.alpha=ghostOpacity },
-            "Saved frame" to { ghost.alpha=1f })
+        panel.addView(status.apply {
+            setPadding((8 * dp).toInt(), (8 * dp).toInt(), (8 * dp).toInt(), (8 * dp).toInt())
+            background = FrameLockStyle.rounded(FrameLockStyle.surface, 18f)
+        })
+        row("Save this view" to { request("lock") }, primary = true)
+        row("Saved frames" to ::library, "Done" to exit)
+        panel.addView(styledText(activity, "ALIGN THE SAVED FRAME", 11f, FrameLockStyle.blue, true))
+        row("Live" to { ghost.alpha = 0f }, "Blend" to { ghost.alpha = ghostOpacity }, "Reference" to { ghost.alpha = 1f })
         panel.addView(opacity)
         panel.addView(CheckBox(activity).apply {
-            text="Vibrate when aligned"
-            setTextColor(Color.LTGRAY)
-            setOnCheckedChangeListener { _, enabled -> vibrateOnMatch=enabled }
+            text = "Vibrate when aligned"
+            setTextColor(FrameLockStyle.muted)
+            setOnCheckedChangeListener { _, enabled -> vibrateOnMatch = enabled }
         })
-        val stillAction = (if(cleanShutter==null) "Save a still" else "Take photo") to {
-            if(cleanShutter==null) request("save") else cleanShutter.invoke()
+        val stillAction = (if (cleanShutter == null) "Save a still" else "Take photo") to {
+            if (cleanShutter == null) request("save") else cleanShutter.invoke()
         }
-        if (activity.experience() == Experience.PRO) row("Mark subject" to ::markSubject, stillAction)
-        else row(stillAction)
-    }
-    fun show() {
+        if (activity.experience() == Experience.PRO) row("Mark subject" to ::markSubject)
+        row(stillAction, primary = true)
+    }    fun show() {
         if(active) return
         active=true
         generation++
