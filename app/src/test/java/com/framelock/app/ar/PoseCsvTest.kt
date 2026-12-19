@@ -49,7 +49,7 @@ class PoseCsvTest {
 
     @Test fun sampleCrossesTableAxisExactlyOnce() {
         val setup = ActorSetup(actorA = Vec2(-1.0, 0.0), actorB = Vec2(1.0, 0.0))
-        val poses = File("src/debug/assets/table_walk.csv").bufferedReader().use(::parsePoseCsv)
+        val poses = File("src/main/assets/table_walk.csv").bufferedReader().use(::parsePoseCsv)
         val distances = poses.map { ActionLine.signedDistanceFromAxis(setup, it.position)!! }
         assertTrue(distances.first() > 0 && distances.last() < 0)
         assertEquals(1, distances.zipWithNext().count { (a, b) -> a * b < 0 })

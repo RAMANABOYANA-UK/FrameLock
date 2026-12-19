@@ -120,6 +120,8 @@ class ContinuityCoordinator(
         resetSceneLocked(plan)
     }
 
+    fun openPlan(plan: ScenePlan) = loadScene(plan)
+
     suspend fun parseScript(scriptText: String): ScriptParseResult {
         val result = scriptParser.parseScript(scriptText)
         synchronized(stateLock) {

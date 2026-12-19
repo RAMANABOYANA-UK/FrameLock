@@ -143,6 +143,7 @@ class CreativeActivity : ComponentActivity() {
         }
         action("Cinematic projects", true) { startActivity(Intent(this, com.framelock.app.capture.FilmProjectActivity::class.java)) }
         action("Browse all shots", true) { catalog() }
+        action("Shot Coach Studio") { startActivity(Intent(this, StudioActivity::class.java)) }
         action("Conversation practice") { startActivity(Intent(this, ArActivity::class.java)) }
         action("Settings · ${experience().name.lowercase().replaceFirstChar(Char::uppercase)}") { settings() }
     }

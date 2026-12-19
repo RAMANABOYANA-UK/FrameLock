@@ -34,7 +34,7 @@ class PhoneContinuityTest {
 
     @Test fun timestampedWalksUseActualTransitionsAndRelativeTimes() {
         for (kind in listOf("good", "cross")) {
-            val poses = File("src/debug/assets/table_walk_$kind.csv").bufferedReader().use(::parsePoseCsv)
+            val poses = File("src/main/assets/table_walk_$kind.csv").bufferedReader().use(::parsePoseCsv)
                 .map { it.copy(timestampMs = it.timestampMs + 500_000) }
             val c = ContinuityCoordinator(ScriptParser())
             c.setActorSetup(actors)

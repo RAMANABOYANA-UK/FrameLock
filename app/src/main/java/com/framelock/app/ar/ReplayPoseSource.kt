@@ -4,33 +4,34 @@ import com.framelock.core.model.CameraPose
 import com.framelock.core.model.TrackingState
 import java.io.Reader
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlin.time.TimeSource
 
 internal class ReplayPoseSource(
     private val scope: CoroutineScope,
     private val openCsv: () -> Reader,
-    private val onFinished: (String) -> Unit
+    private val onFinished: (String) -> Unit,
+    private val preparedPoses: List<CameraPose>? = null
 ) : PoseSource {
+    constructor(scope: CoroutineScope, poses: List<CameraPose>, onFinished: () -> Unit) : this(scope, { error("Prepared replay") }, { onFinished() }, poses)
     private var playback: Job? = null
 
     override fun start(emit: (CameraPose) -> Unit) {
         stop()
         playback = scope.launch {
             val poses = try {
-                withContext(Dispatchers.IO) { openCsv().use(::parsePoseCsv) }
+                preparedPoses ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { openCsv().use(::parsePoseCsv) }
             } catch (e: Exception) {
                 ensureActive()
                 onFinished("Replay failed: ${e.message}")
                 return@launch
             }
             val start = TimeSource.Monotonic.markNow()
-            for (pose in poses) {
+            // The first sample is already the locked starting point.
+            for (pose in if (preparedPoses != null) poses.drop(1) else poses) {
                 val offset = pose.timestampMs - poses.first().timestampMs
                 delay(offset - start.elapsedNow().inWholeMilliseconds)
                 ensureActive()

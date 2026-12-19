@@ -38,7 +38,7 @@ class TakePresentationTest {
 
     @Test fun demoTakesSeparateScoreFromAdviceAndRefreshIntentionalCrossing() {
         for (kind in listOf("good", "cross")) {
-            val poses = File("src/debug/assets/table_walk_$kind.csv").bufferedReader().use(::parsePoseCsv)
+            val poses = File("src/main/assets/table_walk_$kind.csv").bufferedReader().use(::parsePoseCsv)
             val c = ContinuityCoordinator(ScriptParser())
             c.setActorSetup(actors)
             c.onCameraPose(poses.first())

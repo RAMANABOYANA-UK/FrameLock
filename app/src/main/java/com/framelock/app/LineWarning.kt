@@ -5,10 +5,11 @@ import com.framelock.core.model.TrackingState
 import com.framelock.core.continuity.TakeAnalysisConfig
 
 internal enum class LineWarning(val color: Int, val label: String) {
-    GREEN(0xFF42D681.toInt(), "Safe"),
-    AMBER(0xFFFFBA32.toInt(), "Near the line"),
-    RED(0xFFFF5252.toInt(), "Crossed"),
-    GREY(0xFFB0B5BC.toInt(), "Unknown")
+    GREEN(0xFF68F6BA.toInt(), "Safe side"),
+    AMBER(0xFFFFCD61.toInt(), "Near line"),
+    RED(0xFFFF6F65.toInt(), "Line crossed"),
+    PLANNED(0xFF9DCBFF.toInt(), "Intentional"),
+    GREY(0xFFD0D6DE.toInt(), "No tracking")
 }
 
 internal fun lineWarning(state: LineState?, tracking: TrackingState?): LineWarning {
@@ -17,6 +18,7 @@ internal fun lineWarning(state: LineState?, tracking: TrackingState?): LineWarni
         LineState.SAFE -> LineWarning.GREEN
         LineState.APPROACHING_LINE -> LineWarning.AMBER
         LineState.CROSSED_LINE -> LineWarning.RED
+        LineState.INTENTIONAL_CROSS -> LineWarning.PLANNED
         else -> LineWarning.GREY
     }
 }

@@ -38,6 +38,31 @@ class MediaPipeEyelineAnalyzer(
         private const val YAW_SIGN = 1.0
     }
 
+    internal fun createLandmarker() = createModel(Delegate.CPU)
+
+    internal fun observe(model: FaceLandmarker, time: Long, bitmap: Bitmap): FrameVisionObservation {
+        val image = BitmapImageBuilder(bitmap).build()
+        try {
+            val result = model.detect(image)
+            // Multiple faces are ambiguous in a single-subject shot. Never guess the target.
+            val face = result.faceLandmarks().singleOrNull()
+            if (face.isNullOrEmpty()) return FrameVisionObservation(time, false)
+            val left = face.minOf { it.x() }.toDouble()
+            val right = face.maxOf { it.x() }.toDouble()
+            val top = face.minOf { it.y() }.toDouble()
+            val bottom = face.maxOf { it.y() }.toDouble()
+            return FrameVisionObservation(
+                time, true,
+                result.facialTransformationMatrixes().orElse(emptyList()).firstOrNull()?.let(::extractHeadYawDegrees),
+                (bottom - top).coerceIn(0.0, 1.0),
+                ((left + right) / 2).coerceIn(0.0, 1.0),
+                ((top + bottom) / 2).coerceIn(0.0, 1.0)
+            )
+        } finally {
+            image.close()
+        }
+    }
+
     internal fun createModel(delegate: Delegate, model: ByteBuffer? = null): FaceLandmarker {
         val base = BaseOptions.builder().setDelegate(delegate)
         if (model == null) base.setModelAssetPath(modelAssetPath)

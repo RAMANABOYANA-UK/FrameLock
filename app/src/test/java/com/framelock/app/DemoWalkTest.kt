@@ -11,7 +11,7 @@ class DemoWalkTest {
     @Test fun bothWalksUseMasterLockAndPublishedLineCheck() {
         val actors = ActorSetup(actorA = Vec2(-1.0, 0.0), actorB = Vec2(1.0, 0.0))
         for (kind in listOf("good", "cross")) {
-            val poses = File("src/debug/assets/table_walk_$kind.csv").bufferedReader().use(::parsePoseCsv)
+            val poses = File("src/main/assets/table_walk_$kind.csv").bufferedReader().use(::parsePoseCsv)
             assertTrue(poses.last().timestampMs - poses.first().timestampMs in 8000L..12000L)
             assertTrue(poses.zipWithNext().all { (a, b) -> b.timestampMs - a.timestampMs in 1L..33L })
             val c = ContinuityCoordinator(ScriptParser())

@@ -39,7 +39,8 @@ enum class ScreenDirection {
 enum class PlanSource {
     HARDCODED_DEMO,
     CLOUD_PARSED,
-    CLOUD_FALLBACK_DEMO
+    CLOUD_FALLBACK_DEMO,
+    LOCAL
 }
 
 @Serializable

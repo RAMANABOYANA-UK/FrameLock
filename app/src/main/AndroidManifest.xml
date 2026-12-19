@@ -33,6 +33,7 @@
         <activity android:name=".capture.MediaReviewActivity" android:exported="false"
             android:screenOrientation="portrait" android:theme="@android:style/Theme.Material.NoActionBar" />
 
+        <activity android:name=".StudioActivity" android:exported="false" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize" android:theme="@android:style/Theme.Material.NoActionBar" />
         <activity android:name=".ArActivity" android:exported="false" android:screenOrientation="portrait" android:theme="@android:style/Theme.Material.NoActionBar" />
         <!-- Clean Camera2 capture remains available without Play Services for AR. -->
         <meta-data

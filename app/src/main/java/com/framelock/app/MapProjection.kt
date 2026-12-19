@@ -9,9 +9,10 @@ internal data class MapPoint(val x: Float, val y: Float)
 // World +X points right and +Z points down. Use one scale to preserve headings.
 internal class MapProjection(
     a: Vec2, b: Vec2, camera: Vec2?,
-    private val width: Float, private val height: Float, margin: Float
+    private val width: Float, private val height: Float, margin: Float,
+    route: List<Vec2> = emptyList()
 ) {
-    private val points = listOfNotNull(a, b, camera)
+    private val points = listOfNotNull(a, b, camera) + route
     private val left = points.minOf { it.x }
     private val top = points.minOf { it.z }
     private val spanX = points.maxOf { it.x } - left
