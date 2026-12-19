@@ -37,6 +37,7 @@ internal class ArSession {
             val created = Session(activity.applicationContext)
             try {
                 depthEnabled = created.isDepthModeSupported(Config.DepthMode.AUTOMATIC)
+                com.framelock.app.capture.DeviceCapabilityEngine.depth = depthEnabled
                 created.configure(created.config.apply {
                     if (depthEnabled) depthMode = Config.DepthMode.AUTOMATIC
                     lightEstimationMode = Config.LightEstimationMode.AMBIENT_INTENSITY

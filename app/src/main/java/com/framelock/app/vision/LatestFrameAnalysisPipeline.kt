@@ -1,6 +1,7 @@
 package com.framelock.app.vision
 
 import java.io.Closeable
+import com.framelock.app.ar.gl.guide
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
@@ -129,9 +130,21 @@ internal class LatestFrameAnalysisPipeline<R> internal constructor(
 /** Shared by AR guidance and clean Camera2 preview; inference can be attached in the next stage. */
 internal object VisualAnalysisRuntime {
     data class Hint(val cameraId: String, val text: String?, val atNs: Long)
+    val observation = kotlinx.coroutines.flow.MutableStateFlow<Observation?>(null)
+    @Volatile var epoch = ""
     val hint = kotlinx.coroutines.flow.MutableStateFlow<Hint?>(null)
+    private val pipelineCounter = AtomicLong()
     val pipeline = LatestFrameAnalysisPipeline<CameraAnalysisFrame>({ it }) { frame, _ ->
         frame.camera?.cameraId?.let { id ->
+            val start = System.nanoTime()
+            val meta = frame.captureMetadata
+            val exposure = meta?.exposureTimeNs?.let { duration -> meta.iso?.let { it.toDouble()*duration } }?.takeIf { it>0 }
+            val appearance = frame.image?.let { measure(it,frame.rotationDegrees ?: 0) }
+            observation.value = appearance?.let {
+                Observation(it,frame.pose?.takeIf { p -> p.trackingState == com.framelock.core.model.TrackingState.TRACKING }?.guide(),
+                    id,start,exposure,frame.epoch,meta?.whiteBalance,meta?.afState)
+            }
+            if (pipelineCounter.incrementAndGet()%30L==0L) com.framelock.app.capture.CameraDiagnostics.record("Appearance analysis ${(System.nanoTime()-start)/1000} µs")
             hint.value = Hint(id, frameAdvisory(frame), System.nanoTime())
         }
     }

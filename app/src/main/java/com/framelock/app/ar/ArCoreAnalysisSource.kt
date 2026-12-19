@@ -87,6 +87,7 @@ internal class ArCoreAnalysisSource(
             pose = pose,
             trackingState = tracking,
             image = null,
+            epoch = com.framelock.app.vision.VisualAnalysisRuntime.epoch,
             deferredImage = lease
             )
         } catch (_: Exception) {

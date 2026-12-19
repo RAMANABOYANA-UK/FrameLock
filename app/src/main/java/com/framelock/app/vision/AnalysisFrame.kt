@@ -67,7 +67,8 @@ data class AnalysisCaptureMetadata(
     val iso: Int? = null,
     val focusDistanceDiopters: Float? = null,
     val aeState: Int? = null,
-    val afState: Int? = null
+    val afState: Int? = null,
+    val whiteBalance: Int? = null
 )
 
 /** Deferred ownership lets the worker copy an ARCore CPU image without doing pixel work on GL. */
@@ -87,5 +88,6 @@ internal data class CameraAnalysisFrame(
     val trackingState: TrackingState?,
     val image: GrayAnalysisImage?,
     val captureMetadata: AnalysisCaptureMetadata? = null,
-    internal val deferredImage: DeferredAnalysisImage? = null
+    internal val deferredImage: DeferredAnalysisImage? = null,
+    val epoch: String = ""
 )

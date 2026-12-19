@@ -9,6 +9,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 internal class FloorRenderer {
+    private val depth = DepthMask()
     private val view = FloatArray(16)
     private val projection = FloatArray(16)
     private val vp = FloatArray(16)
@@ -17,8 +18,10 @@ internal class FloorRenderer {
     private var matrix = 0
     private var tint = 0
     private var style = 0
+    private lateinit var uniforms: Map<String,Int>
 
     fun create(shader: (Int, String) -> Int) {
+        depth.create()
         program = glCreateProgram()
         for ((type, source) in listOf(GL_VERTEX_SHADER to FLOOR_VERTEX, GL_FRAGMENT_SHADER to FLOOR_FRAGMENT)) {
             val id = shader(type, source)
@@ -31,12 +34,15 @@ internal class FloorRenderer {
         val status = IntArray(1)
         glGetProgramiv(program, GL_LINK_STATUS, status, 0)
         check(status[0] != 0) { glGetProgramInfoLog(program) }
+        uniforms = listOf("rawDepth","occlusion","viewport","origin","rightAxis","upAxis")
+            .associateWith { glGetUniformLocation(program,it) }
         matrix = glGetUniformLocation(program, "viewProjection")
         tint = glGetUniformLocation(program, "tint")
         style = glGetUniformLocation(program, "style")
     }
 
-    fun draw(camera: Camera, anchors: FloorAnchors, target: Vec2?, legal: LegalSide?) {
+    fun draw(frame: com.google.ar.core.Frame, width: Int, height: Int, uv: java.nio.FloatBuffer, depthEnabled: Boolean, anchors: FloorAnchors, target: Vec2?, legal: LegalSide?, route: Route?) {
+        val camera = frame.camera
         val (a, b) = anchors
         val pose = camera.pose
         val axis = b?.let { floorAxis(a, it, Vec2(pose.tx().toDouble(), pose.tz().toDouble()), legal) }
@@ -44,12 +50,19 @@ internal class FloorRenderer {
         camera.getProjectionMatrix(projection, 0, 0.1f, 30f)
         Matrix.multiplyMM(vp, 0, projection, 0, view, 0)
         glUseProgram(program)
+        glUniform1i(uniforms.getValue("rawDepth"),1)
+        glUniform1i(uniforms.getValue("occlusion"),if (depth.update(frame,depthEnabled)) 1 else 0)
+        glUniform2f(uniforms.getValue("viewport"),width.toFloat(),height.toFloat())
+        glUniform2f(uniforms.getValue("origin"),uv[0],uv[1])
+        glUniform2f(uniforms.getValue("rightAxis"),uv[2]-uv[0],uv[3]-uv[1])
+        glUniform2f(uniforms.getValue("upAxis"),uv[4]-uv[0],uv[5]-uv[1])
         glUniformMatrix4fv(matrix, 1, false, vp, 0)
         glEnable(GL_BLEND)
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
         glEnableVertexAttribArray(0)
         glEnableVertexAttribArray(1)
         try {
+            route?.let { drawRoute(it,a.y) }
             if (axis != null) {
                 if (axis.noGo != null && axis.fade > 0f) {
                     quad(axis.noGo, 0, 1f, 0.06f, 0.09f, 0.38f * axis.fade)
@@ -68,6 +81,66 @@ internal class FloorRenderer {
             glDisableVertexAttribArray(0)
             glDisableVertexAttribArray(1)
         }
+    }
+
+    private fun line(a: FloorPoint, b: FloorPoint, done: Boolean = false) {
+        vertices.clear()
+        vertex(a,0f,0f)
+        vertex(b,0f,0f)
+        vertices.position(0)
+        glVertexAttribPointer(0,3,GL_FLOAT,false,20,vertices)
+        vertices.position(3)
+        glVertexAttribPointer(1,2,GL_FLOAT,false,20,vertices)
+        glUniform1i(style,0)
+        glUniform4f(tint,if (done) .2f else .88f,1f,if (done) .9f else .35f,.98f)
+        glLineWidth(4f)
+        glDrawArrays(GL_LINES,0,2)
+    }
+
+    private fun drawRoute(route: Route, floor: Float) {
+        val points = route.path
+        val end = route.goal
+        route.sightLine.forEachIndexed { i, point ->
+            val done = i <= route.progress * route.sightLine.lastIndex
+            if (i > 0) line(route.sightLine[i-1].point(), point.point(), done)
+            if (i % 6 == 0) {
+                val dx = .065 * kotlin.math.cos(point.yaw)
+                val dz = .065 * kotlin.math.sin(point.yaw)
+                line(point.point().shifted(-dx,-dz),point.point().shifted(dx,dz),done)
+            }
+        }
+        quad(square(points.first().point().copy(y=floor),.19),2,.2f,.9f,1f,.9f)
+        quad(square(end.point().copy(y=floor),.25),3,.88f,1f,.35f,.95f)
+        for (i in 1..points.lastIndex) {
+            val a = points[i-1].point()
+            val b = points[i].point()
+            val done = i <= route.progress*points.lastIndex
+            line(a,b,done)
+            val dx = b.position.x-a.position.x
+            val dz = b.position.z-a.position.z
+            val length = kotlin.math.hypot(dx,dz)
+            if (length < .001) continue
+            for (sign in -1..1 step 2) {
+                val x = sign*.14*dz/length
+                val z = -sign*.14*dx/length
+                line(a.copy(y=floor).shifted(x,z),b.copy(y=floor).shifted(x,z),done)
+                if (i%6 == 0) line(b.copy(y=floor),a.copy(y=floor).shifted(x*.55,z*.55))
+            }
+        }
+        if (!end.inFront(vp)) return
+        val center = end.point()
+        line(center.copy(y=floor),center)
+        val aim = end.forward(.45*kotlin.math.cos(end.pitch)).copy(y=end.y+.45*kotlin.math.sin(end.pitch)).point()
+        line(center,aim)
+        val x = .10*kotlin.math.cos(end.yaw)
+        val z = .10*kotlin.math.sin(end.yaw)
+        val left = center.shifted(-x,-z)
+        val right = center.shifted(x,z)
+        for (side in listOf(left,right)) {
+            line(side.copy(y=side.y-.17f),side.copy(y=side.y+.17f))
+            line(side,aim)
+        }
+        for (h in listOf(center.y-.17f,center.y+.17f)) line(left.copy(y=h),right.copy(y=h))
     }
 
     private fun vertex(point: FloorPoint, u: Float, v: Float) {

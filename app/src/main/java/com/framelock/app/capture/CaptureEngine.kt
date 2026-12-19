@@ -35,11 +35,62 @@ internal class CaptureEngine(
     private val context: Context,
     private val mode: Mode,
     private val preferredId: String? = null,
+    private val profile: Profile? = null,
     private val analysisEnabled: () -> Boolean = { true },
     private val update: (Stage, CameraPlan?, String?, File?) -> Unit
 ) {
     private val handler = CaptureQueue.worker
     private val state = CaptureState()
+    private var characteristics: CameraCharacteristics? = null
+    private var controlsEnabled = true
+    private var configuredAt = 0L
+    private var openedAt = 0L
+    private var priorFrame = 0L
+    private var frameCount = 0
+    private var verified = false
+    @Volatile var feedback = "Waiting for capture results"
+        private set
+
+    private fun configureIntent(builder: CaptureRequest.Builder) {
+        val intent = profile ?: return
+        val info = characteristics ?: return
+        if (!controlsEnabled) return
+        val af = if (mode == Mode.VIDEO) CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO
+            else CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE
+        if (info[CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES]?.contains(af) == true)
+            builder.set(CaptureRequest.CONTROL_AF_MODE,af)
+        if (mode == Mode.VIDEO && intent.motion &&
+            info[CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES]?.contains(1) == true)
+            builder.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,1)
+        val range = info[CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE]
+        val observation = VisualAnalysisRuntime.observation.value?.takeIf {
+            it.camera == plan?.id && System.nanoTime()-it.time in 0..800_000_000L
+        }?.image
+        compensation(intent,info[CameraCharacteristics.CONTROL_AE_COMPENSATION_STEP]?.toDouble(),
+            range?.let { it.lower..it.upper },observation?.highlights,observation?.center)?.let {
+            builder.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION,it)
+        }
+    }
+
+    private fun result(request: CaptureRequest, result: TotalCaptureResult) {
+        val timestamp = result[CaptureResult.SENSOR_TIMESTAMP] ?: return
+        if (priorFrame == 0L) priorFrame = timestamp
+        if (++frameCount >= 61 && timestamp > priorFrame) {
+            CameraDiagnostics.record("${state.stage} camera cadence ${60_000_000_000L/(timestamp-priorFrame)} fps · thermal ${DeviceCapabilityEngine.thermal(context)} · heap ${Runtime.getRuntime().totalMemory()-Runtime.getRuntime().freeMemory()}")
+            priorFrame = timestamp
+            frameCount = 1
+        }
+        if (verified || profile == null || !controlsEnabled) return
+        val actual = listOfNotNull(
+            request[CaptureRequest.CONTROL_AF_MODE]?.let { it == result[CaptureResult.CONTROL_AF_MODE] },
+            request[CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION]?.let { it == result[CaptureResult.CONTROL_AE_EXPOSURE_COMPENSATION] },
+            request[CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE]?.let { it == result[CaptureResult.CONTROL_VIDEO_STABILIZATION_MODE] }
+        )
+        verified = controlsEnabled && actual.isNotEmpty() && actual.all { it }
+        feedback = if (verified) "Camera confirmed requested modes" else "Automatic fallback · settings unverified"
+        if (verified) CameraDiagnostics.record("$feedback after ${(System.nanoTime()-configuredAt)/1000000} ms")
+    }
+
     private var camera: CameraDevice? = null
     private var openRequested = false
     @Volatile private var cancelled = false
@@ -80,6 +131,7 @@ internal class CaptureEngine(
 
     @SuppressLint("MissingPermission")
     fun open(texture: SurfaceTexture, display: Int, option: Int) {
+        openedAt = System.nanoTime()
         CaptureQueue.acquire()
         handler.post {
             guarded {
@@ -87,7 +139,8 @@ internal class CaptureEngine(
                 val manager = checkNotNull(context.getSystemService(CameraManager::class.java))
                 currentOption = option
                 displayRotation = display
-                val config = manager.plan(mode, display, option, preferredId)
+                val config = manager.plan(mode, display, option, preferredId, profile)
+                characteristics = manager.getCameraCharacteristics(config.id)
                 plan = config
                 texture.setDefaultBufferSize(config.preview.width, config.preview.height)
                 preview = Surface(texture)
@@ -119,7 +172,8 @@ internal class CaptureEngine(
                     val analysisHandler = analysisImageHandler()
                     reader.setOnImageAvailableListener({ source ->
                         runCatching {
-                            if (analysisEnabled()) analysisSource.onImage(source, config)
+                            val interval = com.framelock.app.vision.thermalInterval(DeviceCapabilityEngine.thermal(context))
+                            if (analysisEnabled() && interval != Long.MAX_VALUE) analysisSource.onImage(source, config, interval * 1_000_000L)
                             else analysisSource.discard(source)
                         }.onFailure { Log.w("FrameLock", "Analysis image skipped", it) }
                     }, analysisHandler)
@@ -167,13 +221,33 @@ internal class CaptureEngine(
                             plan?.fpsRange?.let { set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it) }
                         }
                     }
-                    session.setRepeatingRequest(request.build(), object : CameraCaptureSession.CaptureCallback() {
+                    configuredAt = System.nanoTime()
+                    priorFrame = 0
+                    frameCount = 0
+                    verified = false
+                    feedback = "Waiting for capture results"
+                    val original = request.build()
+                    val callback = object : CameraCaptureSession.CaptureCallback() {
                         override fun onCaptureCompleted(
                             session: CameraCaptureSession,
                             request: CaptureRequest,
                             result: TotalCaptureResult
-                        ) = analysisSource.onCaptureResult(result)
-                    }, handler)
+                        ) {
+                            if (generation != configurationGeneration || cancelled) return
+                            analysisSource.onCaptureResult(result)
+                            result(request,result)
+                        }
+                    }
+                    try {
+                        configureIntent(request)
+                        session.setRepeatingRequest(request.build(),callback,handler)
+                    } catch (error: Exception) {
+                        if (profile == null || !controlsEnabled) throw error
+                        controlsEnabled = false
+                        feedback = "Automatic fallback · settings unverified"
+                        session.setRepeatingRequest(original,callback,handler)
+                    }
+                    CameraDiagnostics.record("Stream ${plan?.id} ${plan?.output} analysis=$includeAnalysis startup ${(System.nanoTime()-openedAt)/1000000} ms")
                     analysisAvailable = includeAnalysis && analysisReader != null
                     if (recording) {
                         checkNotNull(recorder).start()
@@ -210,6 +284,7 @@ internal class CaptureEngine(
                     check(state.transition(Stage.SAVING))
                     val request = checkNotNull(camera).createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE)
                     request.addTarget(checkNotNull(jpeg).surface)
+                    configureIntent(request)
                     request.set(CaptureRequest.JPEG_ORIENTATION, checkNotNull(plan).rotation)
                     checkNotNull(stream).capture(request.build(), null, handler)
                 } else {
@@ -256,10 +331,11 @@ internal class CaptureEngine(
             video = null
             CameraDiagnostics.record("Recording candidate rejected: ${plan?.output}; audio=$requestedAudio")
             if (attempts++ < 5) {
-                if (requestedAudio) requestedAudio = false
+                if (profile != null && controlsEnabled) controlsEnabled = false
+                else if (requestedAudio) requestedAudio = false
                 else {
                     val manager = checkNotNull(context.getSystemService(CameraManager::class.java))
-                    val next = runCatching { manager.plan(mode, displayRotation, ++currentOption, preferredId) }.getOrNull()?.takeIf { it.output.fps > 0 }
+                    val next = runCatching { manager.plan(mode, displayRotation, ++currentOption, preferredId, profile) }.getOrNull()?.takeIf { it.output.fps > 0 }
                     if (next == null) {
                         configure(false, false)
                         return

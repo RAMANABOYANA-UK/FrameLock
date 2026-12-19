@@ -25,16 +25,17 @@ internal class Camera2AnalysisSource(
             iso = result.get(CaptureResult.SENSOR_SENSITIVITY),
             focusDistanceDiopters = result.get(CaptureResult.LENS_FOCUS_DISTANCE),
             aeState = result.get(CaptureResult.CONTROL_AE_STATE),
-            afState = result.get(CaptureResult.CONTROL_AF_STATE)
+            afState = result.get(CaptureResult.CONTROL_AF_STATE),
+            whiteBalance = result.get(CaptureResult.CONTROL_AWB_MODE)
         ))
     }
 
-    fun onImage(reader: ImageReader, plan: CameraPlan) {
+    fun onImage(reader: ImageReader, plan: CameraPlan, intervalNs: Long = minimumIntervalNs) {
         var image: Image? = null
         try {
             image = reader.acquireLatestImage() ?: return
             if (lastImageTimestampNs != Long.MIN_VALUE && image.timestamp >= lastImageTimestampNs &&
-                image.timestamp - lastImageTimestampNs < minimumIntervalNs) return
+                image.timestamp - lastImageTimestampNs < maxOf(intervalNs,minimumIntervalNs)) return
             lastImageTimestampNs = image.timestamp
             val y = image.planes[0]
             val config = AnalysisCameraConfiguration(

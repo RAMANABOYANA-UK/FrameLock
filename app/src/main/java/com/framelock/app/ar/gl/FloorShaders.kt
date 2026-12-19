@@ -16,12 +16,24 @@ internal const val FLOOR_FRAGMENT = """
     varying mediump vec2 uv;
     uniform vec4 tint;
     uniform int style;
+    uniform sampler2D rawDepth;
+    uniform vec2 viewport;
+    uniform vec2 origin;
+    uniform vec2 rightAxis;
+    uniform vec2 upAxis;
+    uniform bool occlusion;
 
     float ellipse(vec2 p, vec2 radii) {
         return 1.0 - smoothstep(0.88, 1.0, length(p / radii));
     }
 
     void main() {
+        if (occlusion) {
+            vec2 screen = gl_FragCoord.xy / viewport;
+            vec2 ray = origin + rightAxis * screen.x + upAxis * screen.y;
+            float observed = texture2D(rawDepth, ray).r * 10.2;
+            if (observed > 0.0 && observed + 0.18 < 1.0 / gl_FragCoord.w) discard;
+        }
         float alpha = 1.0;
         if (style == 1) {
             float falloff = 1.0 - abs(uv.y);

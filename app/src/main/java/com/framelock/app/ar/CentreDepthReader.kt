@@ -15,13 +15,13 @@ internal class CentreDepthReader {
     private val uv = FloatArray(2)
 
     fun read(frame: Frame): MeasuredDistance? {
-        frame.transformCoordinates2d(Coordinates2d.VIEW_NORMALIZED, centre, Coordinates2d.TEXTURE_NORMALIZED, uv)
+        frame.transformCoordinates2d(Coordinates2d.VIEW_NORMALIZED, centre, Coordinates2d.IMAGE_NORMALIZED, uv)
         if (uv.any { it !in 0f..1f }) return null
-        val mm = available { frame.acquireDepthImage16Bits().use { pixel(it, true) } } ?: return null
+        val mm = available { frame.acquireDepthImage16Bits().use { if (frame.timestamp-it.timestamp in 0..150_000_000L) pixel(it, true) else 0 } } ?: return null
         if (mm == 0) return null
         // ARCore exposes confidence only for raw depth. Use the same ray as a conservative
         // proxy for processed depth, including zero confidence in interpolated regions.
-        val confidence = available { frame.acquireRawDepthConfidenceImage().use { pixel(it, false) } }
+        val confidence = available { frame.acquireRawDepthConfidenceImage().use { if (frame.timestamp-it.timestamp in 0..150_000_000L) pixel(it, false) else 0 } }
         return MeasuredDistance(mm / 1000.0, confidence?.div(255.0))
     }
 
