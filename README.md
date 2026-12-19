@@ -112,14 +112,6 @@ The latest local build completed successfully. GitHub Actions runs the core and 
 
 Emulator trials have exercised photo and video capture, playback, demo-to-camera handoff, LightScout and illustrated movement rehearsal. ARCore session creation failed in the tested emulator, so live world anchoring and real spatial accuracy require compatible physical hardware. Phone-specific recording stability, audio synchronization, thermal performance and sensor accuracy remain to be validated.
 
-## Current limitations
-
-- AR rehearsal and clean Camera2 capture currently use separate camera sessions. Spatial tracking pauses during clean photo and video capture. Available shot and lock metadata can be preserved locally, while continuous spatial scoring of the recorded clip remains unavailable.
-- Movement tunnels represent an intended optical-center trajectory and an illustrative tolerance. They provide no verified obstacle clearance.
-- Face and cut-boundary checks are limited to available framing, head-angle and exposure evidence. Subject identity across cuts is unverified.
-- Advanced adaptive pacing, full-body landmark analysis and spatial lighting history are still under development.
-- Device-specific capabilities determine available camera settings, depth support and visual analysis. Ordinary photo and video capture can operate without ARCore.
-
 ## Privacy
 
 Photos, videos, reference frames and sensor evidence are processed and stored locally. The optional script-planning proxy receives script text only, and local script parsing supports offline operation. Proxy configuration is injected through local build settings or environment variables. No API credentials are required for ordinary camera and guidance features.
