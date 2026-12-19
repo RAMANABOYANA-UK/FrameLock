@@ -2,14 +2,14 @@
 
 ## Start here
 
-Swipe the framing examples or tap the arrow to compare a two shot, an over-the-shoulder view and a reverse shot. The examples are references. Open camera starts a clean preview. Use **Shot planner** to prepare a sequence, or **Projects** to edit recordings.
+Choose **Open camera** for photos and videos. The four Studio tools are Projects, Shot ideas, Shot planner and AR guide. The demo and AR history appear below the grid.
 
 - **Open camera** starts the rear camera without an AR scan. Allow camera access. Choose Photo or Video and use the round shutter. Video starts silent unless you tap Mic off and grant microphone permission. Stop to review, play or share.
 - **Face guides** follows up to two visible faces in the camera preview. Ask permission before using it. The phone checks downscaled preview images and discards them. Framing arrows and tips stay out of the recording. This does not establish identity or world coordinates.
 - **Gallery** reopens local photos, clips and exported films. Share important work before uninstalling or clearing app data.
 - **Projects** lets you choose a template and record shots or insert existing videos. Use Edit shot to choose and trim takes. Select Create My Film and Export MP4. Use Switch or create project to return to a previous timeline.
 - **Shot ideas** opens the technique library, guided practice, settings and Frame Memory. For matching an earlier composition, use Frame Memory in Photo mode.
-- **9s demo** illustrates a conversation cut using a mirrored still. Tap Watch the fix to compare a safer camera path.
+- **Watch the 9s demo** illustrates a conversation cut using a mirrored still. Tap Watch the fix to compare a safer camera path.
 - **AR guide** is optional rehearsal. Sweep sideways over a textured floor and aim the green circle at each person’s feet, at least 30 cm apart. Use the mark buttons, lock your side and track the take. If the floor is shiny, try a rug or use Open camera without AR. Marks are fixed and need resetting when actors move. Scroll down on the home page to open AR history. Reviews contain path measurements, not video.
 
 The integrated Android build uses Gradle 8.10.2, AGP 8.7.2, SDK 35 and Android Studio’s bundled Java 21. Run `gradlew.bat :app:assembleDebug :app:testDebugUnitTest :core-continuity:test :app:lintDebug`. The APK is under `app/build/outputs/apk/debug`.

@@ -48,10 +48,10 @@ import com.framelock.app.R
 import java.util.Locale
 import kotlin.math.roundToInt
 
-internal val Lime = Color(0xFF69F7DF)
-internal val Ink = Color(0xFF080B14)
+internal val Lime = Color(0xFFFFAA32)
+internal val Ink = Color(0xFF101010)
 internal val Paper = Color(0xFFF6F7F3)
-internal val Muted = Color(0xFFC0C7DA)
+internal val Muted = Color(0xFFD0CCC5)
 internal val Mint = Color(0xFF68F6BA)
 internal val Coral = Color(0xFFFF8074)
 internal val Hairline = Color.White.copy(alpha = .15f)
@@ -74,6 +74,7 @@ internal fun still(index: Int) = when (index) {
 // Small single-weight symbols keep the same silhouette on all supported Android versions.
 internal enum class Glyph(val data: String, val filled: Boolean = false) {
     Light("M12 2V4M12 20V22M2 12H4M20 12H22M5 5L6 6M18 18L19 19M5 19L6 18M18 6L19 5M17 12A5 5 0 1 1 7 12A5 5 0 1 1 17 12"),
+    Planner("M4 4H20V20H4ZM8 9H16M8 13H16M8 17H12"),
     Launch("M5 19L19 5M6 5H19V18"),
     Gallery("M4 3H20Q22 3 22 5V19Q22 21 20 21H4Q2 21 2 19V5Q2 3 4 3ZM3 17L9 11L13 15L16 12L21 17M15 7H16"),
     Mark("M8 2H4Q2 2 2 4V8 M16 2H20Q22 2 22 4V8 M2 16V20Q2 22 4 22H8 M22 16V20Q22 22 20 22H16"),
@@ -227,7 +228,7 @@ internal fun Modifier.glass(radius: Dp = 22.dp, dense: Boolean = false): Modifie
         .onGloballyPositioned { if (source != null) origin.value = it.positionInRoot() }
         .drawWithCache {
             val veil = Brush.linearGradient(
-                listOf(Color(0xFFACBCFF).copy(.15f), Color.White.copy(.025f), Lime.copy(.04f))
+                listOf(Color(0xFFFFE7C7).copy(.15f), Color.White.copy(.025f), Lime.copy(.04f))
             )
             onDrawBehind {
                 if (source != null && source.size != IntSize.Zero) {

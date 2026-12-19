@@ -50,7 +50,7 @@ class MediaReviewActivity : ComponentActivity() {
         super.onCreate(state)
         viewer = FrameLayout(this)
         setContent {
-            StudioTheme(still(1), null) {
+            StudioTheme(null, null) {
                 Column(Modifier.fillMaxSize().safeDrawingPadding().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         RoundAction(Glyph.Back, "Back") { finish() }

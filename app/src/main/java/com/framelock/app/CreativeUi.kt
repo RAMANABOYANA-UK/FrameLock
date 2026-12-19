@@ -13,7 +13,7 @@ internal object FrameLockStyle {
     const val background = 0xff0c1012.toInt()
     const val surface = 0xff1c2224.toInt()
     const val raised = 0xff283033.toInt()
-    const val blue = 0xffe1fc70.toInt()
+    const val blue = 0xffffaa32.toInt()
     const val muted = 0xffc2c7c8.toInt()
     const val white = 0xfff6f7f3.toInt()
 

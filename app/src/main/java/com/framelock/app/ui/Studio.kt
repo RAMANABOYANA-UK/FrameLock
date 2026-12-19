@@ -108,7 +108,7 @@ internal fun Studio(
     }
 
     val guided = demo && panel == Panel.FINDER && state.recording && !safeRoute
-    val image = if (demo) still(if (panel == Panel.HOME) 0 else state.shot.subject.ordinal) else null
+    val image = if (demo && panel == Panel.FINDER) still(state.shot.subject.ordinal) else null
     StudioTheme(image, frost, reverseDemo = guided && state.warning == LineWarning.RED &&
         state.shot.subject == com.framelock.core.model.SubjectFocus.BOTH) {
         Box(Modifier.fillMaxSize()) {

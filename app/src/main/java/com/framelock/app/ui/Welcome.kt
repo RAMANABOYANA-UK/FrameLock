@@ -1,136 +1,134 @@
 package com.framelock.app.ui
 
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.launch
 
-private val Orchid = Color(0xFFBCA6FF)
-private val Sky = Color(0xFF86C1FF)
+private val CanvasWhite = Color(0xFFFAF9F6)
+private val Graphite = Color(0xFF141311)
+private val Orange = Color(0xFFFF9D1C)
+private val Outline = Color(0xFFE4E1DB)
 
 @Composable
 internal fun Welcome(history: () -> Unit, watch: () -> Unit, live: () -> Unit, explore: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     fun open(type: Class<*>) = context.startActivity(android.content.Intent(context, type))
-    val pager = rememberPagerState { 3 }
-    val scope = rememberCoroutineScope()
-    Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFF171932), Ink, Color(0xFF0C1824))))
-        .safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = 540.dp).fillMaxSize().verticalScroll(rememberScrollState())
-            .padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Symbol(Glyph.Mark, 30.dp, Lime)
-                Text("FrameLock", color = Paper, fontSize = 25.sp, fontWeight = FontWeight.Bold,
-                    letterSpacing = (-1).sp, modifier = Modifier.weight(1f))
-                Row(Modifier.glass(26.dp).clickable(role = Role.Button) {
-                    context.startActivity(com.framelock.app.capture.MediaReviewActivity.intent(context, null))
-                }.heightIn(min = 48.dp).padding(horizontal = 14.dp),
+    Box(Modifier.fillMaxSize().background(CanvasWhite).safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = 520.dp).fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 18.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("FrameLock", color = Graphite, fontSize = 28.sp, fontWeight = FontWeight.Black,
+                    fontFamily = FontFamily.Serif, letterSpacing = (-1.2).sp)
+                Box(Modifier.padding(start = 3.dp, top = 13.dp).size(7.dp).background(Orange, CircleShape))
+                Spacer(Modifier.weight(1f))
+                Row(Modifier.clip(CircleShape).border(1.dp, Outline, CircleShape)
+                    .clickable(role = Role.Button) {
+                        context.startActivity(com.framelock.app.capture.MediaReviewActivity.intent(context, null))
+                    }.heightIn(min = 48.dp).padding(horizontal = 15.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Symbol(Glyph.Gallery, 17.dp)
-                    Text("Gallery", color = Paper, fontSize = 14.sp)
+                    Symbol(Glyph.Gallery, 18.dp, Graphite)
+                    Text("Gallery", color = Graphite, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
-            Box(Modifier.fillMaxWidth().aspectRatio(1.36f).clip(RoundedCornerShape(30.dp))) {
-                HorizontalPager(pager, Modifier.fillMaxSize()) { page ->
-                    Box(Modifier.fillMaxSize()) {
-                        Image(painterResource(still(page)), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-                            0f to Ink.copy(.48f), .30f to Color.Transparent, .50f to Color.Transparent, 1f to Ink.copy(.97f))))
-                        Column(Modifier.align(Alignment.BottomStart).padding(start = 19.dp, bottom = 22.dp, end = 75.dp)) {
-                            Label("Shot 0${page + 1}  /  03", Lime)
-                            Text(listOf("Two shot", "Over the shoulder", "Reverse shot")[page], color = Paper,
-                                fontWeight = FontWeight.Bold, fontSize = 26.sp, lineHeight = 29.sp, letterSpacing = (-.8).sp)
+            Spacer(Modifier.height(22.dp))
+            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp))
+                .background(Brush.linearGradient(listOf(Color(0xFFFFC56E), Orange)))
+                .clickable(role = Role.Button) { open(com.framelock.app.capture.CaptureActivity::class.java) }) {
+                Canvas(Modifier.align(Alignment.CenterEnd).fillMaxWidth(.33f).aspectRatio(1f)) {
+                    val pivot = Offset(size.width * .77f, size.height * .51f)
+                    val radius = size.width * .52f
+                    drawCircle(Graphite, radius, pivot)
+                    drawCircle(Orange, radius * .91f, pivot, style = Stroke(1.dp.toPx()))
+                    repeat(48) { i ->
+                        rotate(i * 7.5f, pivot) {
+                            drawLine(Orange, pivot + Offset(0f, -radius * .85f),
+                                pivot + Offset(0f, -radius * if (i % 4 == 0) .72f else .8f), 1.dp.toPx())
+                        }
+                    }
+                    repeat(6) { i ->
+                        rotate(i * 60f, pivot) {
+                            drawLine(Orange, pivot + Offset(0f, -radius * .34f),
+                                pivot + Offset(radius * .55f, -radius * .022f), 1.6.dp.toPx())
                         }
                     }
                 }
-                Row(Modifier.align(Alignment.TopStart).padding(12.dp).clip(CircleShape)
-                    .background(Ink.copy(.76f)).clickable(role = Role.Button, onClick = watch)
-                    .heightIn(min = 48.dp).padding(horizontal = 15.dp), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Symbol(Glyph.Play, 15.dp, Lime)
-                    Text("9s demo", color = Paper, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                }
-                Row(Modifier.align(Alignment.TopEnd).padding(22.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    repeat(3) { index ->
-                        val active = index == pager.currentPage
-                        val length by animateDpAsState(if (active) 23.dp else 7.dp, label = "Shot selection")
-                        Box(Modifier.width(length).height(5.dp).background(if (active) Lime else Paper.copy(.6f), CircleShape))
-                    }
-                }
-                Box(Modifier.align(Alignment.BottomEnd).padding(14.dp)) {
-                    RoundAction(Glyph.Next, "Next framing example") {
-                        scope.launch { pager.animateScrollToPage((pager.currentPage + 1) % 3) }
+                Column(Modifier.fillMaxWidth(.72f).padding(start = 20.dp, top = 22.dp, bottom = 22.dp)) {
+                    Text("Camera", color = Graphite, fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1.3).sp)
+                    Text("Photo, video & face guides", color = Graphite, fontSize = 14.sp, lineHeight = 20.sp)
+                    Spacer(Modifier.height(22.dp))
+                    Row(Modifier.background(Graphite, CircleShape).heightIn(min = 48.dp).padding(horizontal = 17.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                        Symbol(Glyph.Camera, 20.dp, Paper)
+                        Text("Open camera", color = Paper, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Brush.horizontalGradient(
-                listOf(Lime, Color(0xFF83DEFF)))).clickable(role = Role.Button) {
-                    open(com.framelock.app.capture.CaptureActivity::class.java)
-                }.padding(15.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Box(Modifier.size(48.dp).background(Ink, CircleShape), contentAlignment = Alignment.Center) {
-                    Symbol(Glyph.Camera, 25.dp, Lime)
-                }
-                Column(Modifier.weight(1f)) {
-                    Text("Open camera", color = Ink, fontWeight = FontWeight.Bold, fontSize = 21.sp, letterSpacing = (-.6).sp)
-                    Text("Photo, video & face guides", color = Ink.copy(.8f), fontSize = 13.sp)
-                }
-                Symbol(Glyph.Launch, 23.dp, Ink)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                StartTile("Projects", "Edit & export", Glyph.Slate, Orchid, Modifier.weight(1f)) {
+            Spacer(Modifier.height(24.dp))
+            Text("Studio tools", color = Graphite, fontWeight = FontWeight.Bold, fontSize = 21.sp, letterSpacing = (-.6).sp)
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ToolTile("Projects", "Edit & export", Glyph.Slate, Modifier.weight(1f)) {
                     open(com.framelock.app.capture.FilmProjectActivity::class.java)
                 }
-                StartTile("Shot ideas", "Styles & tips", Glyph.Grid, Sky, Modifier.weight(1f)) {
+                ToolTile("Shot ideas", "Styles & tips", Glyph.Grid, Modifier.weight(1f)) {
                     open(com.framelock.app.CreativeActivity::class.java)
                 }
             }
-            Row(Modifier.fillMaxWidth().glass(22.dp, true).clickable(role = Role.Button, onClick = live)
-                .padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
-                Symbol(Glyph.Mark, 29.dp, Lime)
-                Column(Modifier.weight(1f)) {
-                    Text("AR guide", fontWeight = FontWeight.SemiBold, color = Paper, fontSize = 18.sp)
-                    Body("Practise camera placement")
-                }
-                Symbol(Glyph.Next, 18.dp)
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ToolTile("Shot planner", "Plan a scene", Glyph.Planner, Modifier.weight(1f), explore)
+                ToolTile("AR guide", "Place the camera", Glyph.Mark, Modifier.weight(1f), live)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.weight(1f)) { Action("Shot planner", Glyph.Slate, false, onClick = explore) }
-                Box(Modifier.weight(1f)) { Action("AR history", Glyph.Reviews, false, onClick = history) }
+            Spacer(Modifier.height(18.dp))
+            Column(Modifier.clip(RoundedCornerShape(22.dp)).background(Graphite)) {
+                PracticeRow("Watch the 9s demo", Glyph.Play, watch)
+                Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp).height(1.dp).background(Color.White.copy(.16f)))
+                PracticeRow("AR history", Glyph.Reviews, history)
             }
         }
     }
 }
 
 @Composable
-private fun StartTile(name: String, subtitle: String, icon: Glyph, tint: Color, modifier: Modifier, click: () -> Unit) {
-    val shape = RoundedCornerShape(26.dp)
-    Column(modifier.clip(shape).background(Brush.linearGradient(listOf(tint.copy(.25f), tint.copy(.06f))))
-        .border(1.dp, tint.copy(.23f), shape).clickable(role = Role.Button, onClick = click).padding(17.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Symbol(icon, 27.dp, tint)
-            Symbol(Glyph.Launch, 17.dp, tint)
+private fun ToolTile(name: String, subtitle: String, icon: Glyph, modifier: Modifier, click: () -> Unit) {
+    val shape = RoundedCornerShape(21.dp)
+    Column(modifier.fillMaxHeight().clip(shape).background(Color.White).border(1.dp, Outline, shape)
+        .clickable(role = Role.Button, onClick = click).padding(15.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Box(Modifier.size(36.dp).background(Color(0xFFFFE6C2), CircleShape), contentAlignment = Alignment.Center) {
+                Symbol(icon, 20.dp, Graphite)
+            }
+            Symbol(Glyph.Launch, 16.dp, Graphite)
         }
         Spacer(Modifier.height(12.dp))
-        Text(name, color = Paper, fontWeight = FontWeight.Bold, fontSize = 19.sp, letterSpacing = (-.5).sp)
-        Body(subtitle)
+        Text(name, color = Graphite, fontWeight = FontWeight.Bold, fontSize = 17.sp, lineHeight = 21.sp, letterSpacing = (-.4).sp)
+        Text(subtitle, color = Color(0xFF65615B), fontSize = 13.sp, lineHeight = 19.sp)
+    }
+}
+
+@Composable
+private fun PracticeRow(name: String, icon: Glyph, click: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = click)
+        .heightIn(min = 57.dp).padding(horizontal = 19.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Symbol(icon, 20.dp, Orange)
+        Text(name, color = Paper, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+        Symbol(Glyph.Next, 16.dp, Paper)
     }
 }
 

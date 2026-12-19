@@ -21,7 +21,7 @@ internal fun CreativeHome(
     onDialogue: () -> Unit, onRecent: (() -> Unit)?,
     goals: List<Triple<String, String, () -> Unit>>
 ) {
-    StudioTheme(R.drawable.cafe_master, null) {
+    StudioTheme(null, null) {
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 18.dp)) {
             Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 RoundAction(Glyph.Back, "Back to finder", onClick = onBack)
