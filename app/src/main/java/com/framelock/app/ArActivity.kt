@@ -131,7 +131,12 @@ class ArActivity : ComponentActivity() {
     private var masterPose: GuidePose? = null
     @Volatile private var guidance: Route? = null
 
+    @Volatile private var displayRoll:Double?=null
+    private val travel=Travel()
+    private var sweep by mutableIntStateOf(90)
     private fun clearRoute() {
+        travel.clear()
+        miniMap.route=null
         origin = null
         guidance = null
         progress = null
@@ -158,6 +163,8 @@ class ArActivity : ComponentActivity() {
         }
         val target = if (recreate) saved else recommendation?.takeIf { it.epoch==epoch }?.pose
         if (target == null && (recreate || !validLock(masterEpoch,epoch,true) || lock == null || anchors == null || actors.positions.refining)) {
+            travel.clear()
+            miniMap.route=null
             guidance = null
             progress = null
             spatialHint = when {
@@ -169,10 +176,15 @@ class ArActivity : ComponentActivity() {
             return
         }
         val start = origin ?: (if (target == null) masterPose ?: now else now).copy(x=if (target == null) lock!!.x else now.x,z=if (target == null) lock!!.z else now.z).also { origin = it }
-        val next = route(if (target == null) shot.shotTypeId else "reference",start,now,anchors?.a?.position,target)
-        guidance = next
-        progress = next?.progress?.toFloat()
-        spatialHint = next?.hint ?: "Step back if clear and reset your starting mark."
+        val swept=travel.add(now,anchors?.a?.position,start)
+        val next = route(if (target == null) shot.shotTypeId else "reference",start,now,anchors?.a?.position,target,
+            Math.toRadians(sweep.toDouble()),swept)?.copy(traveled=travel.snapshot())
+        val checked=if (shot.shotTypeId=="tilt" && target==null && kotlin.math.abs(displayRoll ?: 1.0)>.09)
+            next?.copy(aligned=false,deviating=true,hint="Keep the phone level while tilting") else next
+        miniMap.route=checked
+        guidance = checked
+        progress = checked?.progress?.toFloat()
+        spatialHint = checked?.hint ?: "Step back if clear and reset your starting mark."
     }
 
     private var currentPose: CameraPose? = null
@@ -417,6 +429,7 @@ class ArActivity : ComponentActivity() {
         guideControls = ComposeView(this).apply {
             setContent {
                 if (scoutOpen) ScoutDialog(epoch,session.frameMemoryCameraId,{ scoutOpen=false }) {
+                    travel.clear()
                     recommendation = it
                     origin = null
                 }
@@ -474,6 +487,12 @@ class ArActivity : ComponentActivity() {
                             }
                         }
                     }
+                }
+            }
+            if (coordinator.currentShot().shotTypeId=="arc") {
+                Action("Orbit · $sweep°",Glyph.Next,false) {
+                    sweep=when(sweep){90->180;180->360;else->90}
+                    clearRoute()
                 }
             }
             Body(actorText, Paper)
@@ -721,6 +740,8 @@ class ArActivity : ComponentActivity() {
                                 coordinator.reviewsForShot(shot.shotNumber).size.takeIf { it > 0 }).takeUnless { testActors })
                     }
                     val hint = actors.onFrame(frame)
+                    val right=frame.camera.displayOrientedPose.xAxis
+                    displayRoll=right[1].toDouble().takeIf { it.isFinite() }
                     live.onFrame(frame, session.depthEnabled)
                     val now = SystemClock.elapsedRealtime()
                     if (now >= nextLightMs) {

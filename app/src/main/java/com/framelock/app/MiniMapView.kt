@@ -22,6 +22,8 @@ internal class MiniMapView(context: Context) : View(context) {
     private var camera: CameraPose? = null
     private var legalSide: LegalSide? = null
     private var warning = LineWarning.GREY
+    var route:com.framelock.app.ar.gl.Route?=null
+        set(value) { field=value;invalidate() }
     private var single = false
 
     fun update(positions: ActorPositions, pose: CameraPose?, side: LegalSide?, color: LineWarning,
@@ -47,7 +49,20 @@ internal class MiniMapView(context: Context) : View(context) {
         }
 
         val pose = camera
-        val map = MapProjection(a, b ?: a, pose?.position, width.toFloat(), height.toFloat(), 23 * unit)
+        val map = MapProjection(a, b ?: a, pose?.position, width.toFloat(), height.toFloat(), 23 * unit,
+            route?.let { (it.path+it.traveled).map { p -> p.point().position } }.orEmpty())
+        route?.let { r ->
+            for (path in listOf(r.path,r.traveled)) {
+                paint.color=if(path===r.traveled) Color.CYAN else if(r.deviating) 0xffffba52.toInt() else Color.WHITE
+                paint.strokeWidth=2f*unit
+                var previous:MapPoint?=null
+                for (point in path) {
+                    val next=map.project(point.point().position)
+                    previous?.let { canvas.drawLine(it.x,it.y,next.x,next.y,paint) }
+                    previous=next
+                }
+            }
+        }
         val first = map.project(a)
         if (!single && b != null) {
             val second = map.project(b)

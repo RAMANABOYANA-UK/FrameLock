@@ -11,19 +11,22 @@ internal data class GuidePose(val x: Double, val y: Double, val z: Double, val y
 
 internal fun CameraPose.guide() = GuidePose(x,heightM,z,yawRad,pitchRad)
 internal fun wrapAngle(angle: Double) = atan2(sin(angle),cos(angle))
-internal data class Route(val path: List<GuidePose>, val goal: GuidePose, val progress: Double, val hint: String, val sightLine: List<GuidePose> = emptyList())
+internal data class Route(val path: List<GuidePose>, val goal: GuidePose, val progress: Double, val hint: String, val sightLine: List<GuidePose> = emptyList(),
+    val traveled:List<GuidePose> = emptyList(), val deviating:Boolean=false, val pivot:Vec2?=null, val aligned:Boolean=false)
 
-internal fun route(id: String, start: GuidePose, now: GuidePose, subject: Vec2?, override: GuidePose? = null): Route? {
+internal fun route(id: String, start: GuidePose, now: GuidePose, subject: Vec2?, override: GuidePose? = null, sweep:Double=PI/4, swept:Double?=null): Route? {
     val dx = now.x-start.x
     val dz = now.z-start.z
     val forward = dx*sin(start.yaw)-dz*cos(start.yaw)
     val sideways = dx*cos(start.yaw)+dz*sin(start.yaw)
-    val turn = PI/4
+    val orbit = id=="arc" || id=="orbit"
+    val turn = if(orbit) sweep else PI/4
     var correction: String? = null
     val path: List<GuidePose>
     val goal: GuidePose
     val progress: Double
-    fun samples(block: (Double) -> GuidePose) = (0..24).map { block(it/24.0) }
+    val steps=if(orbit) max(24,(turn*16).roundToInt()) else 24
+    fun samples(block: (Double) -> GuidePose) = (0..steps).map { block(it.toDouble()/steps) }
     when {
         override != null -> {
             goal = override
@@ -41,7 +44,7 @@ internal fun route(id: String, start: GuidePose, now: GuidePose, subject: Vec2?,
             }
             goal = path.last()
             val angle = atan2(now.x-center.x,now.z-center.z)
-            progress = wrapAngle(angle-initial)/turn
+            progress = (swept ?: wrapAngle(angle-initial))/turn
             val error = hypot(now.x-center.x,now.z-center.z)-radius
             correction = when {
                 abs(error) > .2 -> if (error > 0) "Move closer to the subject" else "Increase your distance"
@@ -49,8 +52,8 @@ internal fun route(id: String, start: GuidePose, now: GuidePose, subject: Vec2?,
                 else -> null
             }
         }
-        id == "pan" || id == "tilt" -> {
-            val pan = id == "pan"
+        id == "pan" || id == "tilt" || id=="whip_pan" -> {
+            val pan = id != "tilt"
             fun rotated(t: Double) = if (pan) start.copy(yaw=start.yaw+turn*t)
                 else start.copy(pitch=start.pitch+turn*t)
             goal = rotated(1.0)
@@ -63,7 +66,7 @@ internal fun route(id: String, start: GuidePose, now: GuidePose, subject: Vec2?,
         }
         else -> {
             val direction = if (id in listOf("dolly_out","pull_out")) -1 else 1
-            val lateral = id == "tracking"
+            val lateral = id == "tracking" || id=="truck"
             val up = id == "pedestal"
             val length = if (direction < 0 || subject == null) 1.0 else
                 (hypot(start.x-subject.x,start.z-subject.z)-.65).coerceIn(0.0,1.0)
@@ -81,7 +84,7 @@ internal fun route(id: String, start: GuidePose, now: GuidePose, subject: Vec2?,
                 goal == start -> 1-now.distance(start)
                 else -> forward*direction/length
             }
-            if (abs(if (lateral) forward else sideways) > .15) correction = "Return to the marked path"
+            if (abs(if (lateral) forward else sideways) > .15 || (up && abs(forward)>.15)) correction = "Return to the marked path"
         }
     }
     val yaw = wrapAngle(goal.yaw-now.yaw)
@@ -90,7 +93,7 @@ internal fun route(id: String, start: GuidePose, now: GuidePose, subject: Vec2?,
     val hint = when {
         correction != null -> correction
         id in listOf("dolly_out","pull_out") && progress < .9 -> "Check behind you before stepping back"
-        id in listOf("arc","orbit") && progress < .9 -> "Follow the curve to the right"
+        id in listOf("arc","orbit") && progress < .99 -> "Follow the curve to the right"
         abs(yaw) > .12 -> if (yaw > 0) "Turn right" else "Turn left"
         abs(pitch) > .12 -> if (pitch > 0) "Tilt upward" else "Tilt downward"
         abs(now.y-goal.y) > .12 -> if (goal.y > now.y) "Raise the phone" else "Lower the phone"
@@ -100,10 +103,11 @@ internal fun route(id: String, start: GuidePose, now: GuidePose, subject: Vec2?,
     }
     // Keep an eye-level rail visible even when the actual floor path starts behind the lens.
     val rail = when (id) {
-        "pedestal", "tracking", "dolly_out", "pull_out" -> path.map { it.forward(1.65) }
+        "pedestal", "tracking","truck", "dolly_out", "pull_out" -> path.map { it.forward(1.65) }
         else -> emptyList()
     }
-    return Route(path,goal,progress.coerceIn(0.0,1.0),hint,rail)
+    return Route(path,goal,progress.coerceIn(0.0,1.0),hint,rail,deviating=correction!=null || (!orbit && id !in listOf("pan","tilt","whip_pan") && abs(yaw)>.16),
+        pivot=subject.takeIf { orbit }, aligned=hint=="Ready to capture")
 }
 
 
@@ -115,3 +119,24 @@ internal fun GuidePose.inFront(matrix: FloatArray): Boolean {
 
 internal fun validLock(master: String?, active: String, tracking: Boolean) =
     tracking && active.isNotBlank() && master == active
+
+
+internal class Travel {
+    private val points=ArrayDeque<GuidePose>()
+    private var previous:Double?=null
+    private var radians=0.0
+    fun clear() { points.clear(); previous=null; radians=0.0 }
+    fun add(now:GuidePose,center:Vec2?,start:GuidePose):Double? {
+        if(points.lastOrNull()?.distance(now)?.let { it>.035 }!=false) {
+            if(points.size>=100) points.removeFirst()
+            points.add(now)
+        }
+        if(center==null) return null
+        val angle=atan2(now.x-center.x,now.z-center.z)
+        val last=previous ?: atan2(start.x-center.x,start.z-center.z)
+        radians+=wrapAngle(angle-last)
+        previous=angle
+        return radians
+    }
+    fun snapshot()=points.toList()
+}

@@ -130,6 +130,7 @@ internal class LatestFrameAnalysisPipeline<R> internal constructor(
 /** Shared by AR guidance and clean Camera2 preview; inference can be attached in the next stage. */
 internal object VisualAnalysisRuntime {
     data class Hint(val cameraId: String, val text: String?, val atNs: Long)
+    val scopes = kotlinx.coroutines.flow.MutableStateFlow<Scope?>(null)
     val observation = kotlinx.coroutines.flow.MutableStateFlow<Observation?>(null)
     @Volatile var epoch = ""
     val hint = kotlinx.coroutines.flow.MutableStateFlow<Hint?>(null)
@@ -138,6 +139,11 @@ internal object VisualAnalysisRuntime {
         frame.camera?.cameraId?.let { id ->
             val start = System.nanoTime()
             val meta = frame.captureMetadata
+            val camera=frame.camera
+            if (frame.epoch.isEmpty() && camera?.previewWidth!=null && camera.previewHeight!=null && frame.image!=null) {
+                val face=if(meta?.faceX!=null && meta.faceY!=null) Mark(meta.faceX,meta.faceY) else null
+                scopes.value=scope(id,start,frame.image,camera.previewWidth.toFloat()/camera.previewHeight,frame.rotationDegrees ?: 0,frame.mirrored,face,meta?.afState)
+            }
             val exposure = meta?.exposureTimeNs?.let { duration -> meta.iso?.let { it.toDouble()*duration } }?.takeIf { it>0 }
             val appearance = frame.image?.let { measure(it,frame.rotationDegrees ?: 0) }
             observation.value = appearance?.let {

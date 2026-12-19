@@ -9,6 +9,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.framelock.app.ui.*
@@ -59,6 +60,13 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
     private var option = 0
     private var audio by mutableStateOf(false)
     private var profile by mutableStateOf<Profile?>(null)
+    private var guides by mutableStateOf(true)
+    private var opacity by mutableFloatStateOf(.85f)
+    private var tool by mutableStateOf(Tool.OFF)
+    private var overrideGuide by mutableStateOf<String?>(null)
+    private var yaw by mutableFloatStateOf(0f)
+    private var tilt by mutableFloatStateOf(0f)
+    private var steady by mutableStateOf<Boolean?>(null)
     private var style by mutableStateOf(Composition.NONE)
     private var poseExample by mutableStateOf(false)
     private var scoutOpen by mutableStateOf(false)
@@ -75,8 +83,15 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
         override fun onSensorChanged(event: SensorEvent) {
             val v = event.values
             if (event.sensor.type == Sensor.TYPE_GYROSCOPE) {
-                gyroTime = System.nanoTime()
+                val now=System.nanoTime()
+                val dt=(now-gyroTime)/1e9f
+                if (dt in 0f..0.25f) {
+                    yaw-=v[1]*dt
+                    tilt+=v[0]*dt
+                }
+                gyroTime = now
                 moving = v[0]*v[0]+v[1]*v[1]+v[2]*v[2] > .0064f
+                steady=!moving
             } else {
                 roll = kotlin.math.atan2(-v[0],v[1])
                 pitch = kotlin.math.atan2(v[2],kotlin.math.hypot(v[0],v[1]))
@@ -128,6 +143,9 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
             coach != null -> Profile.forShot(coach?.id,true)
             else -> null
         }
+        val shape=guideFor(coach?.id.orEmpty()).shape
+        if (shape in listOf(Shape.PORTRAIT,Shape.FACE,Shape.BODY)) profile=Profile.PORTRAIT
+        if (shape==Shape.PAIR || shape==Shape.SHOULDER) profile=Profile.DIALOGUE
         FrameLockStyle.init(this)
         frame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         preview = TextureView(this).apply { surfaceTextureListener = this@CaptureActivity }
@@ -165,14 +183,18 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
                     }
                     Box(Modifier.fillMaxWidth().weight(1f).clipToBounds()) {
                         AndroidView({ frame }, Modifier.fillMaxSize())
-                        if (!memoryVisible && !scoutOpen) plan?.let { p ->
+                        if (!memoryVisible && (guides || scoutOpen)) plan?.let { p ->
                             val aspect = p.preview.width.toFloat()/p.preview.height
-                            Box(Modifier.align(Alignment.Center).aspectRatio(if (p.rotation%180==0) aspect else 1f/aspect)) {
-                                GuideOverlay(style,poseExample,roll.takeIf { profile==Profile.ARCHITECTURE },Modifier.fillMaxSize())
+                            val id=overrideGuide ?: coach?.id ?: profile?.name?.lowercase().orEmpty()
+                            val g=remember(id,style) { if(style==Composition.NONE) guideFor(id) else guideFor(style.name.lowercase()).copy(style=style.name) }
+                            Box(Modifier.align(Alignment.Center).aspectRatio(if (p.rotation%180==0) aspect else 1f/aspect).alpha(opacity).clipToBounds()) {
+                                if(!scoutOpen) GuideOverlay(Composition.valueOf(g.style),poseExample,null,Modifier.fillMaxSize())
+                                LiveDrawing(g,p.id,analysisAvailable,tool,roll,if(steady==null || g.shape!=Shape.ROTATE) null else if(g.motion=="tilt") tilt else yaw,
+                                    if(g.shape==Shape.HOLD || g.shape==Shape.PRODUCT) steady else null,scoutOpen)
                             }
                         }
-                        if (!memoryVisible && !scoutOpen) Column(Modifier.align(Alignment.TopStart).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            framingCue?.let { Pane("AR framing reference") { Body(it, Paper); Body("Saved reference · Live spatial alignment unavailable") } }
+                        if (!memoryVisible && !scoutOpen) Column(Modifier.align(Alignment.TopEnd).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if(framingCue!=null && stage!=Stage.RECORDING) Label("AR paused · 2D only",Muted)
                             if (stage == Stage.RECORDING) recordingNotice?.let { Pane("Recording notice") { Body(it, Coral) } }
                             else if (stage == Stage.READY && !analysisAvailable) Label("Frame analysis unavailable", Muted)
                         }
@@ -208,14 +230,14 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
                             } }
                             val leveling = if (profile==Profile.ARCHITECTURE && (kotlin.math.abs(roll ?: 0f)>.05f || kotlin.math.abs(pitch ?: 0f)>.09f)) "Level the phone for straight verticals" else null
                             primaryCue(advice,leveling,alignment,appearance?.advice(LightIntent.BALANCED),
-                                style.tip.takeIf { it.isNotBlank() },if (poseExample) "Optional pose · align shoulders with the outline" else null)?.let { message ->
-                                if (framingCue == null && recordingNotice == null) Box(Modifier.align(Alignment.TopCenter).padding(12.dp).glass().padding(12.dp)) { Body(message, Paper) }
+                                style.tip.takeIf { guides && it.isNotBlank() },if (poseExample) "Optional pose · align shoulders with the outline" else null)?.let { message ->
+                                if (framingCue == null && recordingNotice == null) Box(Modifier.align(Alignment.BottomCenter).padding(bottom=84.dp).glass().padding(8.dp)) { Body(message, Paper) }
                             }
                         }
                         if (!scoutOpen) Column(Modifier.align(Alignment.BottomCenter).padding(10.dp).glass(18.dp).padding(12.dp)) {
                             if (armed) Action("Cancel auto photo · hold steady",primary=false) { arm(false) }
                             Label(status, if (stage == Stage.RECORDING) Coral else Lime)
-                            if (coachHint.isNotBlank() && !memoryVisible) Body(coachHint, Paper)
+                            if (coachHint.isNotBlank() && !memoryVisible && (!guides || coach?.id in listOf("dolly_out","pull_out"))) Body(coachHint, Paper)
                         }
                     }
                     if (memoryVisible) AndroidView({ memory.panel }, Modifier.fillMaxWidth().height(310.dp))
@@ -280,6 +302,16 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Pane("Camera settings") {
                     fun toggle(name: String) { expanded = if (expanded == name) "" else name }
+                    ToggleRow("Visual guides",guides) { guides=it }
+                    if (guides) {
+                        androidx.compose.material3.Slider(opacity,{ opacity=it },valueRange=.15f..1f,colors=androidx.compose.material3.SliderDefaults.colors(thumbColor=Lime,activeTrackColor=Lime))
+                        Body("Guide opacity · tap a textured detail to follow it. Hold to reset.")
+                        Action("Visual tools · "+tool.name,Glyph.Grid,false) { toggle("tools") }
+                        if (expanded=="tools") {
+                            Body("Zebra at 240/255 · Detail shows strong edges, not focus confirmation.")
+                            Tool.entries.forEach { item -> Action(item.name,primary=tool==item) { tool=item; optionsVisible=false } }
+                        }
+                    }
                     Action("Smart settings · " + (profile?.name ?: "Auto"), Glyph.Settings,false) { toggle("profile") }
                     profile?.let { intent ->
                         Body(intent.objective,Paper)
@@ -293,9 +325,12 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
                         }
                     }
                     if (expanded=="profile") {
-                        Action("Use device defaults",primary=false) { profile=null; choose(preferredId,0) }
+                        Action("Use device defaults",primary=false) { profile=null; overrideGuide=null; choose(preferredId,0) }
                         Profile.entries.forEach { intent ->
                             Action(intent.name.replace('_',' '),primary=profile==intent) {
+                                overrideGuide=intent.name.lowercase()
+                                style=Composition.NONE
+                                guides=true
                                 profile=intent
                                 choose(preferredId,0)
                             }
@@ -303,7 +338,7 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
                     }
                     Action("Composition · ${style.name}",Glyph.Grid,false) { toggle("composition") }
                     if (expanded=="composition") Composition.entries.forEach { choice ->
-                        Action(choice.name.replace('_',' '),primary=choice==style) { style=choice; optionsVisible=false }
+                        Action(choice.name.replace('_',' '),primary=choice==style) { style=choice; guides=true; optionsVisible=false }
                     }
                     ToggleRow("Pose Director · manual outline",poseExample) { poseExample=it }
                     if (mode==Mode.PHOTO) {
@@ -369,6 +404,12 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
         engine?.close()
         engine = null
         stage = Stage.CLOSED
+        VisualAnalysisRuntime.scopes.value=null
+        roll=null
+        pitch=null
+        steady=null
+        yaw=0f
+        tilt=0f
         VisualAnalysisRuntime.hint.value = null
         VisualAnalysisRuntime.observation.value = null
     }
@@ -409,9 +450,11 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
                         coachHint = coach?.let { "Ready when you are. " + it.movement }.orEmpty()
                         val f = config.output
                         if (intent.getBooleanExtra("recreate", false)) { intent.removeExtra("recreate"); recreate = true; memoryVisible = true; memory.show() }
-                        status = error ?: if (experience() != Experience.PRO) "Ready when you are" else "${f.width} × ${f.height}" +
+                        status = error ?: if (experience() != Experience.PRO) "Camera ready" else "${f.width} × ${f.height}" +
                             if (mode == Mode.VIDEO) "   ·   ${f.fps} fps target" else "   ·   JPEG"
                     } else if (next == Stage.RECORDING) {
+                        yaw=0f
+                        tilt=0f
                         started = SystemClock.elapsedRealtime()
                         recordingNotice?.let { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
                         motion.clear()

@@ -83,6 +83,9 @@ internal class FloorRenderer {
         }
     }
 
+    private var deviation=false
+    private var actual=false
+    private var matched=false
     private fun line(a: FloorPoint, b: FloorPoint, done: Boolean = false) {
         vertices.clear()
         vertex(a,0f,0f)
@@ -92,13 +95,39 @@ internal class FloorRenderer {
         vertices.position(3)
         glVertexAttribPointer(1,2,GL_FLOAT,false,20,vertices)
         glUniform1i(style,0)
-        glUniform4f(tint,if (done) .2f else .88f,1f,if (done) .9f else .35f,.98f)
+        when {
+            actual -> glUniform4f(tint,.1f,.87f,1f,.97f)
+            deviation -> glUniform4f(tint,1f,.63f,.12f,.95f)
+            matched -> glUniform4f(tint,.81f,1f,.21f,1f)
+            done -> glUniform4f(tint,.55f,.71f,.84f,.7f)
+            else -> glUniform4f(tint,1f,1f,1f,.91f)
+        }
         glLineWidth(4f)
         glDrawArrays(GL_LINES,0,2)
     }
 
     private fun drawRoute(route: Route, floor: Float) {
+        deviation=route.deviating
+        matched=route.aligned
         val points = route.path
+        val base=points.first().point().copy(y=floor)
+        val phase=((System.nanoTime()/85000000L)%6).toInt()
+        for(n in -2..2) {
+            line(base.shifted(n*.25,-.5),base.shifted(n*.25,.5),true)
+            line(base.shifted(-.5,n*.25),base.shifted(.5,n*.25),true)
+        }
+        actual=true
+        var prior:FloorPoint?=null
+        for(p in route.traveled) {
+            val v=p.point().copy(y=floor+.025f)
+            prior?.let { line(it,v) }
+            prior=v
+        }
+        prior?.let {
+            quad(square(it,.10),2,.1f,.87f,1f,.97f)
+            route.pivot?.let { center -> line(it,FloorPoint(center,floor)) }
+        }
+        actual=false
         val end = route.goal
         route.sightLine.forEachIndexed { i, point ->
             val done = i <= route.progress * route.sightLine.lastIndex
@@ -119,12 +148,18 @@ internal class FloorRenderer {
             val dx = b.position.x-a.position.x
             val dz = b.position.z-a.position.z
             val length = kotlin.math.hypot(dx,dz)
-            if (length < .001) continue
+            if (length < .001) {
+                if (i%6==phase && b.y!=a.y) for(sign in -1..1 step 2) line(b,a.shifted(.04*sign,0.0))
+                continue
+            }
             for (sign in -1..1 step 2) {
                 val x = sign*.14*dz/length
                 val z = -sign*.14*dx/length
                 line(a.copy(y=floor).shifted(x,z),b.copy(y=floor).shifted(x,z),done)
-                if (i%6 == 0) line(b.copy(y=floor),a.copy(y=floor).shifted(x*.55,z*.55))
+                if (i%6 == phase) {
+                    line(b.copy(y=floor),a.copy(y=floor).shifted(x*.55,z*.55))
+                    line(b,a.shifted(x*.4,z*.4))
+                }
             }
         }
         if (!end.inFront(vp)) return
@@ -132,6 +167,16 @@ internal class FloorRenderer {
         line(center.copy(y=floor),center)
         val aim = end.forward(.45*kotlin.math.cos(end.pitch)).copy(y=end.y+.45*kotlin.math.sin(end.pitch)).point()
         line(center,aim)
+        val rx=.18*kotlin.math.cos(end.yaw)
+        val rz=.18*kotlin.math.sin(end.yaw)
+        for(sign in -1..1 step 2) {
+            val edge=aim.shifted(rx*sign,rz*sign)
+            line(edge.copy(y=edge.y-.13f),edge.copy(y=edge.y+.13f))
+            val row=aim.copy(y=aim.y+.13f*sign)
+            line(row.shifted(-rx,-rz),row.shifted(rx,rz))
+            line(center,row.shifted(rx,rz))
+            line(center,row.shifted(-rx,-rz))
+        }
         val x = .10*kotlin.math.cos(end.yaw)
         val z = .10*kotlin.math.sin(end.yaw)
         val left = center.shifted(-x,-z)

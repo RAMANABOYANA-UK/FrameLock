@@ -203,9 +203,8 @@ internal class CaptureEngine(
     private fun configure(recording: Boolean, includeAnalysis: Boolean = analysisReader != null) {
         val generation = ++configurationGeneration
         val device = checkNotNull(camera)
-        val outputs = mutableListOf(checkNotNull(preview))
-        if (recording) outputs.add(checkNotNull(video)) else jpeg?.let { outputs.add(it.surface) }
-        if (includeAnalysis) analysisReader?.let { outputs.add(it.surface) }
+        val outputs = com.framelock.app.vision.cleanOutputs(checkNotNull(preview),video,jpeg?.surface,
+            analysisReader?.surface?.takeIf { includeAnalysis },recording)
         device.createCaptureSession(outputs, object : CameraCaptureSession.StateCallback() {
             override fun onConfigured(session: CameraCaptureSession) {
                 if (state.stage == Stage.CLOSED || generation != configurationGeneration || cancelled) return session.close()
@@ -234,11 +233,14 @@ internal class CaptureEngine(
                             result: TotalCaptureResult
                         ) {
                             if (generation != configurationGeneration || cancelled) return
-                            analysisSource.onCaptureResult(result)
+                            analysisSource.onCaptureResult(result,plan)
                             result(request,result)
                         }
                     }
                     try {
+                        if (includeAnalysis && controlsEnabled && profile!=null &&
+                            characteristics?.get(CameraCharacteristics.STATISTICS_INFO_AVAILABLE_FACE_DETECT_MODES)?.contains(1)==true)
+                            request.set(CaptureRequest.STATISTICS_FACE_DETECT_MODE,1)
                         configureIntent(request)
                         session.setRepeatingRequest(request.build(),callback,handler)
                     } catch (error: Exception) {

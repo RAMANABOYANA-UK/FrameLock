@@ -18,7 +18,13 @@ internal class Camera2AnalysisSource(
     private val metadata = TimestampMetadataCache<AnalysisCaptureMetadata>()
     private var lastImageTimestampNs = Long.MIN_VALUE
 
-    fun onCaptureResult(result: CaptureResult) {
+    fun onCaptureResult(result: CaptureResult, plan:CameraPlan?=null) {
+        val crop=result[CaptureResult.SCALER_CROP_REGION]
+        val face=result[CaptureResult.STATISTICS_FACES]?.filter { it.score>=65 }?.maxByOrNull { it.score }?.bounds
+        val mark=if (plan!=null && crop!=null && face!=null && crop.width()>0 && crop.height()>0)
+            com.framelock.app.vision.previewMark((face.exactCenterX()-crop.left)/crop.width(),(face.exactCenterY()-crop.top)/crop.height(),
+                crop.width().toFloat()/crop.height(),plan.preview.width.toFloat()/plan.preview.height,plan.rotation,plan.mirrored)
+                .takeIf { it.x in 0f..1f && it.y in 0f..1f } else null
         val timestamp = result.get(CaptureResult.SENSOR_TIMESTAMP) ?: return
         metadata.put(timestamp, AnalysisCaptureMetadata(
             exposureTimeNs = result.get(CaptureResult.SENSOR_EXPOSURE_TIME),
@@ -26,7 +32,7 @@ internal class Camera2AnalysisSource(
             focusDistanceDiopters = result.get(CaptureResult.LENS_FOCUS_DISTANCE),
             aeState = result.get(CaptureResult.CONTROL_AE_STATE),
             afState = result.get(CaptureResult.CONTROL_AF_STATE),
-            whiteBalance = result.get(CaptureResult.CONTROL_AWB_MODE)
+            whiteBalance = result.get(CaptureResult.CONTROL_AWB_MODE),faceX=mark?.x,faceY=mark?.y
         ))
     }
 
@@ -53,7 +59,7 @@ internal class Camera2AnalysisSource(
                 timestampNs = image.timestamp,
                 imageWidth = image.width,
                 imageHeight = image.height,
-                rotationDegrees = plan.rotation,
+                rotationDegrees = plan.rotation, mirrored=plan.mirrored,
                 camera = config,
                 intrinsics = plan.intrinsics,
                 pose = null,
