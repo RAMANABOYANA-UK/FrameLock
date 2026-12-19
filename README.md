@@ -1,5 +1,7 @@
 # FrameLock
 
+[Phase 6 architecture, demo walkthrough, emulator measurements and phone checklist](docs/phase6.md)
+
 **The continuity-aware camera** · Every shot remembers the last.
 
 Changing camera position between cuts can reverse the apparent relationship between two people. FrameLock locks a legal side from a master shot, follows the phone relative to placed subjects and shows when a move threatens that relationship. A sensor take records evidence for review. The bundled library has **71 shots** including **16 LIVE**, **43 FRAMING_GUIDE** and **12 REFERENCE** entries.
