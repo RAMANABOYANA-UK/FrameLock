@@ -17,7 +17,7 @@ import androidx.compose.ui.text.font.FontWeight
 
 @Composable
 internal fun Workspace(title: String, back: () -> Unit, footer: @Composable () -> Unit = {}, body: @Composable ColumnScope.() -> Unit) {
-    StudioTheme(still(0), null) {
+    StudioTheme(null, null) {
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 RoundAction(Glyph.Back, "Back", onClick = back)

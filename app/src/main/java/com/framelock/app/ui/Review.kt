@@ -51,25 +51,30 @@ internal fun TakeReview.tone() = when {
 }
 
 @Composable
-internal fun Review(take: Take, latest: Boolean, busy: Boolean, onBack: () -> Unit,
-                    onCapture: () -> Unit,
-                    onKeep: () -> Unit, onRetake: (corrected: Boolean) -> Unit) {
+internal fun Review(take: Take, archived: Boolean = false, onCapture: (() -> Unit)? = null, latest: Boolean, busy: Boolean, onBack: () -> Unit,
+                    onLive: () -> Unit, onKeep: () -> Unit, onRetake: (corrected: Boolean) -> Unit) {
     val review = take.review
     val crossed = review.crossingEvents.isNotEmpty() && !review.intentionalCross
     Page("Take review", "${if (take.rehearsal) "Demo" else "AR"}   /   Shot ${two(review.shotNumber)}   /   Take ${two(take.number)}", onBack) {
         Summary(review)
-        Timeline(take)
-        Action("Shoot this shot", Glyph.Camera, enabled = !busy, onClick = onCapture)
+        if (take.rehearsal && !crossed && review.lineCheck.passed) {
+            Body("The camera stayed on one side. The actors will keep their places on screen when you cut between shots.", Paper)
+            Action("Practise with AR", Glyph.Camera, enabled = !busy, onClick = onLive)
+        }
+        if (!archived && onCapture != null) Action("Shoot this shot", Glyph.Camera, enabled = !busy, onClick = onCapture)
         if (crossed) {
-            Body(if (take.rehearsal) "The camera switched sides. Try the same approach, turning back before the line."
+            Body(if (take.rehearsal) "The camera crossed the line between the actors. They would appear to swap seats. Watch how turning back fixes it."
                 else "Return to the original side of the actors to preserve their screen direction.")
         }
-        if (take.rehearsal && crossed) {
-            Action("Try safe route", Glyph.Play, enabled = !busy) { onRetake(true) }
+        if (archived) {
+            Body("Saved practice · Camera path only")
+        } else if (take.rehearsal && crossed) {
+            Action("Watch the fix", Glyph.Play, enabled = !busy) { onRetake(true) }
         } else {
-            Action(if (review.recommendRetake) "Set up retake" else "Back to viewfinder",
-                Glyph.Mark, enabled = !busy) { onRetake(false) }
+            Action(if (review.recommendRetake) "Set up retake" else "Back to shots", primary = !take.rehearsal || !review.lineCheck.passed,
+                icon = Glyph.Mark, enabled = !busy) { onRetake(false) }
         }
+        Timeline(take)
         if (latest && crossed) {
             Action("Keep as intentional", Glyph.Check, primary = false, enabled = !busy, onClick = onKeep)
         }

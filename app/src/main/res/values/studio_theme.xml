@@ -1,10 +1,10 @@
 <resources>
     <style name="FrameLockTheme" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
-        <item name="android:colorAccent">#E1FC70</item>
-        <item name="android:windowBackground">#0C1012</item>
-        <item name="android:statusBarColor">#0C1012</item>
-        <item name="android:navigationBarColor">#0C1012</item>
+        <item name="android:colorAccent">#FFAA32</item>
+        <item name="android:windowBackground">#101010</item>
+        <item name="android:statusBarColor">#101010</item>
+        <item name="android:navigationBarColor">#101010</item>
         <item name="android:colorButtonNormal">#283033</item>
         <item name="android:textColorPrimary">#F6F7F3</item>
         <item name="android:textColorSecondary">#C2C7C8</item>
@@ -19,7 +19,7 @@
         <item name="android:fontFamily">sans-serif-medium</item>
     </style>
     <style name="FrameLockDialog" parent="android:style/Theme.Material.Dialog.Alert">
-        <item name="android:colorAccent">#E1FC70</item>
+        <item name="android:colorAccent">#FFAA32</item>
         <item name="android:colorBackground">#1C2224</item>
         <item name="android:textColorPrimary">#F6F7F3</item>
         <item name="android:textColorSecondary">#C2C7C8</item>

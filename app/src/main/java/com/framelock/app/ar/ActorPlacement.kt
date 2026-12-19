@@ -17,6 +17,7 @@ import com.google.ar.core.TrackingState
 import com.google.ar.core.exceptions.NotTrackingException
 import com.google.ar.core.exceptions.ResourceExhaustedException
 
+@kotlinx.serialization.Serializable
 internal data class ActorPositions(val a: Vec2? = null, val b: Vec2? = null, val refining: Boolean = false)
 
 private data class ActorMark(val anchor: Anchor, val instant: InstantPlacementPoint?) {
@@ -25,6 +26,7 @@ private data class ActorMark(val anchor: Anchor, val instant: InstantPlacementPo
 }
 
 internal class ActorPlacement(private val publish: (ActorSetup) -> Unit) {
+    var allowEstimates = true
     private var singlePublisher: ((SceneSetup) -> Unit)? = null
 
     @Synchronized
@@ -99,16 +101,22 @@ internal class ActorPlacement(private val publish: (ActorSetup) -> Unit) {
         return hint
     }
 
+    fun hasSurface(frame: Frame, x: Float, y: Float) =
+        frame.camera.trackingState == TrackingState.TRACKING && floorHit(frame, x, y) != null
+
+    private fun floorHit(frame: Frame, x: Float, y: Float) = frame.hitTest(x, y).firstOrNull { result ->
+        val plane = result.trackable as? Plane
+        plane != null && plane.type == Plane.Type.HORIZONTAL_UPWARD_FACING &&
+            plane.trackingState == TrackingState.TRACKING && plane.isPoseInPolygon(result.hitPose)
+    }
+
     private fun place(frame: Frame, x: Float, y: Float): String? {
         val noPlane = "No floor plane yet. Move slowly and tap the floor again."
         if (frame.camera.trackingState != TrackingState.TRACKING ||
             marks.any { it.anchor.trackingState != TrackingState.TRACKING }) return noPlane
 
-        val hit = frame.hitTest(x, y).firstOrNull { result ->
-            val plane = result.trackable as? Plane
-            plane != null && plane.type == Plane.Type.HORIZONTAL_UPWARD_FACING &&
-                plane.trackingState == TrackingState.TRACKING && plane.isPoseInPolygon(result.hitPose)
-        } ?: frame.hitTestInstantPlacement(x, y, 2f).firstOrNull() ?: return noPlane
+        val hit = floorHit(frame, x, y) ?:
+            (if (allowEstimates) frame.hitTestInstantPlacement(x, y, 2f).firstOrNull() else null) ?: return noPlane
         return try {
             marks.add(ActorMark(hit.createAnchor(), hit.trackable as? InstantPlacementPoint))
             null

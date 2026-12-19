@@ -21,7 +21,18 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
 class FilmProjectActivity : ComponentActivity() {
-    private val store by lazy { ProjectStore(File(filesDir, "film-project.json")) }
+    private val projects by lazy { File(filesDir, "projects").apply { mkdirs() } }
+    private val prefs by lazy { getSharedPreferences("film-library", MODE_PRIVATE) }
+    private var active by mutableStateOf("film-project.json")
+    private fun fileFor(id: String) = File(if (id == "film-project.json") filesDir else projects, id)
+    private val store get() = ProjectStore(fileFor(active))
+    private fun switchProject(id: String, film: FilmProject) {
+        active = id
+        prefs.edit().putString("active", id).apply()
+        project = film
+        failure = null
+        target = null
+    }
     private val library by lazy { AssetShotLibrary.load(assets).associateBy { it.id } }
     private var project by mutableStateOf<FilmProject?>(null)
     private var resolution by mutableStateOf(720)
@@ -40,6 +51,7 @@ class FilmProjectActivity : ComponentActivity() {
     }
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        active = prefs.getString("active", active) ?: active
         project = runCatching { store.load() }.getOrNull()
         target = state?.getString("target")
         setContent { Timeline() }
@@ -74,12 +86,29 @@ class FilmProjectActivity : ComponentActivity() {
             }
         } else if (film == null || choosing) {
             Workspace("Scene builder", { if (film == null) finish() else choosing = false }) {
+                val saved = remember {
+                    (listOf(fileFor("film-project.json")) + projects.listFiles().orEmpty())
+                        .filter { it.isFile && it.extension == "json" }.sortedByDescending { it.lastModified() }
+                }
+                if (saved.isNotEmpty()) Label("Your projects", Lime)
+                saved.forEach { file ->
+                    val old = remember(file) { runCatching { ProjectStore(file).load() }.getOrNull() }
+                    if (old != null) Pane(old.name) {
+                        Body(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(file.lastModified())))
+                        Action("Open · ${old.shots.count { it.selected != null }} clips", Glyph.Slate, false) {
+                            switchProject(file.name, old)
+                            choosing = false
+                        }
+                    }
+                }
+                Label("New project", Lime)
                 FilmTemplates.entries.forEach { (name, types) ->
                     Pane(name) {
                         Body(types.joinToString("  →  ") { library[it]?.name ?: it }, Paper)
                         Body("Five shots · Aim for 5–10 seconds each.")
                         Action("Start project", Glyph.Slate) {
-                            update(FilmTemplates.create(name))
+                            switchProject("${java.util.UUID.randomUUID()}.json", FilmTemplates.create(name))
+                            persist()
                             choosing = false
                         }
                     }
@@ -93,6 +122,7 @@ class FilmProjectActivity : ComponentActivity() {
                 Pane("Timeline · ${clips.size} of ${film.shots.size} captured") {
                     Meter(clips.size.toFloat() / film.shots.size)
                     Body("Record each scene or rearrange shots before cutting.")
+                    Action("Switch or create project", Glyph.Slate, false) { choosing = true }
                     failure?.let { Body(it, Coral) }
                 }
                 film.shots.forEachIndexed { index, shot -> key(shot.id) {
@@ -103,8 +133,9 @@ class FilmProjectActivity : ComponentActivity() {
                     val next = library[right.type]
                     Pane("Cut · ${previous?.name} → ${next?.name}") {
                         cutSuggestions(previous?.defaults, next?.defaults).forEach { Body("${it.title} · ${it.reason}") }
-                        val brightness by produceState("Comparing brightness…", left, right) {
-                            value = withContext(Dispatchers.IO) {
+                        var brightness by remember(left, right) { mutableStateOf("Comparing brightness…") }
+                        LaunchedEffect(left, right) {
+                            brightness = withContext(Dispatchers.IO) {
                                 exposureCutSuggestion(
                                     CutFrameEvidence.luma(File(captureFolder(), left.selected!!), left.endMs?.minus(1), true),
                                     CutFrameEvidence.luma(File(captureFolder(), right.selected!!), right.startMs, false)
@@ -113,8 +144,9 @@ class FilmProjectActivity : ComponentActivity() {
                         }
                         Label("Lighting / Exposure Match", Lime)
                         Body(brightness)
-                        val face by produceState("Checking edge-frame faces…", left, right) {
-                            value = withContext(Dispatchers.Default) {
+                        var face by remember(left, right) { mutableStateOf("Checking edge-frame faces…") }
+                        LaunchedEffect(left, right) {
+                            face = withContext(Dispatchers.Default) {
                                 CutFrameEvidence.faces(applicationContext, File(captureFolder(), left.selected!!),
                                     left.endMs?.minus(1), File(captureFolder(), right.selected!!), right.startMs)
                                     .let { "${it.title} · ${it.reason}" }
@@ -125,11 +157,11 @@ class FilmProjectActivity : ComponentActivity() {
                         Body("Subject identity and spatial continuity across clips: Not verified.")
                     }
                 }
-                Action("Replace project · Keep recordings", primary = false) { choosing = true }
+
             }
             if (confirm) androidx.compose.ui.window.Dialog({ confirm = false }) {
                 Pane("Automatic rough cut") {
-                    Body("Join ${clips.size} selected clips in timeline order. Empty shots are skipped. Your original clips stay on this phone.")
+                    Body("Export ${clips.size} selected ${if (clips.size == 1) "clip" else "clips"} in timeline order. Empty shots are skipped. Your original clips stay on this phone.")
                     Action("Portrait · 9:16", primary = !landscape) { landscape = false }
                     Action("Landscape · 16:9", primary = landscape) { landscape = true }
                     Body("Full source framing is preserved. Clips with a different aspect ratio may have black bars.")
@@ -154,8 +186,9 @@ class FilmProjectActivity : ComponentActivity() {
             val selected = shot.selected
             if (selected != null) {
                 val file = File(captureFolder(), selected)
-                val bitmap by produceState<android.graphics.Bitmap?>(null, shot) {
-                    value = withContext(Dispatchers.IO) {
+                var bitmap by remember(shot) { mutableStateOf<android.graphics.Bitmap?>(null) }
+                LaunchedEffect(shot) {
+                    bitmap = withContext(Dispatchers.IO) {
                         runCatching {
                             val retriever = android.media.MediaMetadataRetriever()
                             try { retriever.setDataSource(file.path); retriever.getFrameAtTime(shot.startMs * 1000) }
@@ -180,7 +213,18 @@ class FilmProjectActivity : ComponentActivity() {
                 if (index > 0) RoundAction(Glyph.Back, "Move earlier") { update(film.move(index, -1)) }
                 if (index < film.shots.lastIndex) RoundAction(Glyph.Next, "Move later") { update(film.move(index, 1)) }
             }
-            Action(if (edit) "Done" else "Edit shot · ${shot.takes.size} takes", Glyph.Settings, false) { edit = !edit }
+            var browsing by remember { mutableStateOf(false) }
+            if (selected == null) Action(if (browsing) "Close gallery" else "Use saved video", primary = false) { browsing = !browsing }
+            if (browsing && selected == null) {
+                val videos = remember { captureFolder().listFiles().orEmpty().filter { it.extension == "mp4" && !it.name.endsWith(".part.mp4") }.sortedByDescending { it.lastModified() } }
+                if (videos.isEmpty()) Body("Record a video in Camera first.")
+                videos.forEach { file ->
+                    Action(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(file.lastModified())), Glyph.Play, false) {
+                        change(shot.copy(selected = file.name, takes = (shot.takes + file.name).distinct(), startMs = 0, endMs = null))
+                    }
+                }
+            }
+            Action(if (edit) "Done" else "Edit shot · ${shot.takes.size} ${if (shot.takes.size == 1) "take" else "takes"}", Glyph.Settings, false) { edit = !edit }
             if (edit) {
                 shot.takes.forEachIndexed { i, name ->
                     Action("Take ${i + 1}", primary = selected == name) {

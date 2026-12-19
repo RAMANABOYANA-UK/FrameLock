@@ -21,12 +21,12 @@ import com.framelock.core.continuity.LockResult
 import com.framelock.core.model.ScenePlan
 import kotlinx.coroutines.launch
 
-internal enum class Panel { FINDER, SHOTS, TAKES, REVIEW, MAP, COACH, TOOLS, RESET, PLAN }
+internal enum class Panel { ARCHIVE, HOME, FINDER, SHOTS, TAKES, REVIEW, MAP, COACH, TOOLS, RESET, PLAN }
 
 @Composable
 internal fun Studio(
-    session: ShotSession,
-    camera: CameraStatus,
+    session: ShotSession, archive: com.framelock.app.TakeArchive, saveReview: (com.framelock.app.Take) -> Unit,
+    camera: CameraStatus, floorReady: Boolean,
     frost: ImageBitmap?,
     hint: String?,
     onMode: (Boolean) -> Unit,
@@ -54,14 +54,19 @@ internal fun Studio(
         prefs.registerOnSharedPreferenceChangeListener(listener)
         onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
-    var panel by remember(session) { mutableStateOf(Panel.FINDER) }
+    var panel by remember(session) { mutableStateOf(if (demo) Panel.HOME else Panel.FINDER) }
     var reviewIndex by remember(session) { mutableIntStateOf(-1) }
     var previousCount by remember(session) { mutableIntStateOf(state.takes.size) }
     var fromHistory by remember(session) { mutableStateOf(false) }
     var safeRoute by remember { mutableStateOf(false) }
 
+    fun home() {
+        if (demo) panel = Panel.HOME else onMode(true)
+    }
+
     fun close() {
         panel = when {
+            panel == Panel.ARCHIVE -> Panel.HOME
             panel == Panel.REVIEW && fromHistory -> Panel.TAKES
             panel == Panel.RESET -> Panel.TOOLS
             panel == Panel.PLAN -> Panel.SHOTS
@@ -93,16 +98,19 @@ internal fun Studio(
     LaunchedEffect(state.warning) {
         if (haptics && state.warning == LineWarning.RED) onCross()
     }
-    BackHandler(enabled = panel != Panel.FINDER || state.recording || state.busy || !demo) {
+    BackHandler(enabled = panel != Panel.HOME) {
         when {
             state.busy -> Unit
             panel != Panel.FINDER -> close()
             state.recording -> onTake(false)
-            else -> onMode(true)
+            else -> home()
         }
     }
 
-    StudioTheme(if (demo) still(state.shot.subject.ordinal) else null, frost) {
+    val guided = demo && panel == Panel.FINDER && state.recording && !safeRoute
+    val image = if (demo && panel == Panel.FINDER) still(state.shot.subject.ordinal) else null
+    StudioTheme(image, frost, reverseDemo = guided && state.warning == LineWarning.RED &&
+        state.shot.subject == com.framelock.core.model.SubjectFocus.BOTH) {
         Box(Modifier.fillMaxSize()) {
             AnimatedContent(
                 targetState = panel,
@@ -114,9 +122,24 @@ internal fun Studio(
                 label = "Studio navigation"
             ) { page ->
                 when (page) {
+                    Panel.ARCHIVE -> History(archive, ::close)
+                    Panel.HOME -> Welcome(
+                        history = { panel = Panel.ARCHIVE },
+                        watch = {
+                            if (demo && state.idle) {
+                                session.select(0)
+                                session.intentional(false)
+                                safeRoute = false
+                                panel = Panel.FINDER
+                                onTake(false)
+                            }
+                        },
+                        live = { onMode(false) },
+                        explore = { panel = Panel.SHOTS }
+                    )
                     Panel.FINDER -> Finder(
-                        state, demo, camera, grid, safeRoute, faceTip, onMode, onRetry, onPlace,
-                        onGrid = { grid = !grid }, onPanel = { panel = it },
+                        state, demo, camera, floorReady, grid, safeRoute, faceTip, ::home, onRetry, onPlace,
+                        onPanel = { panel = it },
                         onCapture = { onCapture(state.shot) },
                         onShutter = {
                             when {
@@ -160,9 +183,12 @@ internal fun Studio(
                         Review(
                             take = take,
                             latest = reviewIndex == state.takes.indexOfLast { it.review.shotNumber == shot },
-                            busy = state.busy, onBack = ::close,
+                            busy = state.busy, onBack = ::close, onLive = { onMode(false) },
+                            onKeep = { scope.launch {
+                                session.keepIntentional(reviewIndex)
+                                if (!demo) session.state.value.takes.getOrNull(reviewIndex)?.let(saveReview)
+                            } },
                             onCapture = { state.scene.shots.find { it.shotNumber == shot }?.let(onCapture) },
-                            onKeep = { scope.launch { session.keepIntentional(reviewIndex) } },
                             onRetake = { corrected ->
                                 session.select(state.scene.shots.indexOfFirst { it.shotNumber == shot })
                                 panel = Panel.FINDER

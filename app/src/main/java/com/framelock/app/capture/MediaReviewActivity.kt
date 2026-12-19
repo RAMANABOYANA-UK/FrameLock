@@ -50,7 +50,7 @@ class MediaReviewActivity : ComponentActivity() {
         super.onCreate(state)
         viewer = FrameLayout(this)
         setContent {
-            StudioTheme(still(1), null) {
+            StudioTheme(null, null) {
                 Column(Modifier.fillMaxSize().safeDrawingPadding().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         RoundAction(Glyph.Back, "Back") { finish() }
@@ -60,8 +60,9 @@ class MediaReviewActivity : ComponentActivity() {
                     val reference = intent.getStringExtra("reference")?.takeIf {
                         file != null && file.name == intent.getStringExtra("selected")
                     }
-                    val before by produceState<Bitmap?>(null, reference) {
-                        value = reference?.let {
+                    var before by remember(reference) { mutableStateOf<Bitmap?>(null) }
+                    LaunchedEffect(reference) {
+                        before = reference?.let {
                             withContext(Dispatchers.IO) {
                                 runCatching {
                                     val store = com.framelock.app.memory.FrameStore(File(filesDir, "frame-memory"))
@@ -141,9 +142,9 @@ class MediaReviewActivity : ComponentActivity() {
     private fun PhotoReview(file: File, close: () -> Unit) {
         val candidates = remember(file) { files.filter { it.extension=="jpg" && it!=file }.take(4) }
         var compare by remember { mutableStateOf(false) }
-        val results by produceState<Map<File,Appearance>?>(null,compare) {
-            value = null
-            value = withContext(Dispatchers.Default) {
+        var results by remember(file, compare) { mutableStateOf<Map<File,Appearance>?>(null) }
+        LaunchedEffect(file, compare) {
+            results = withContext(Dispatchers.Default) {
                 val selection = if (compare) listOf(file)+candidates else listOf(file)
                 selection.mapNotNull { item -> inspect(item)?.let { item to it } }.toMap()
             }

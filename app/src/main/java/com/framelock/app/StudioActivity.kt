@@ -60,7 +60,7 @@ class StudioActivity : ComponentActivity() {
     private val stream = ArCorePoseSource()
     private val live = ShotSession(rehearsal = false)
     private val demo = ShotSession(rehearsal = true)
-    private val actors = ActorPlacement { /* Published on the next pose on the main thread. */ }
+    private val actors = ActorPlacement {}.apply { allowEstimates = false }
     private var session by mutableStateOf(demo)
     private var status by mutableStateOf(CameraStatus.STARTING)
     private var hint by mutableStateOf<String?>(null)
@@ -70,6 +70,8 @@ class StudioActivity : ComponentActivity() {
     private var checkFaces by mutableStateOf(false)
     private var sampling: Job? = null
     private val samples = mutableListOf<FrameVisionObservation>()
+    private var floorReady by mutableStateOf(false)
+    private var lastProbe = 0L
     private var faceTip by mutableStateOf<String?>(null)
     private var surface: GLSurfaceView? = null
     private var running = false
@@ -82,6 +84,14 @@ class StudioActivity : ComponentActivity() {
         else if (lifecycle.currentState == Lifecycle.State.RESUMED && session === live) startCamera()
     }
 
+    private val archive by lazy { TakeArchive(java.io.File(filesDir, "take-history")) }
+    private fun saveReview(take: Take) {
+        lifecycleScope.launch {
+            val ok = withContext(Dispatchers.IO) { runCatching { archive.save(take) }.isSuccess }
+            if (!ok) showHint("Couldn’t save this review. Check phone storage.")
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -92,15 +102,16 @@ class StudioActivity : ComponentActivity() {
         demo.place(marks.positions)
         demo.onPose(walk.first())
         demo.lock(all = true)
-        getPreferences(MODE_PRIVATE).getString("plan", null)?.let { stored ->
+        (getPreferences(MODE_PRIVATE).getString("plan", null)
+            ?: getSharedPreferences("ArActivity", MODE_PRIVATE).getString("plan", null))?.let { stored ->
             runCatching { restorePlan(Json.decodeFromString<ScenePlan>(stored)) }
                 .onFailure { Log.w(TAG, "Invalid saved plan", it) }
         }
         content.addView(ComposeView(this).apply {
             setContent {
                 Studio(
-                    session = session,
-                    camera = status,
+                    session = session, archive = archive, saveReview = ::saveReview,
+                    camera = status, floorReady = floorReady,
                     frost = if (session === live && status == CameraStatus.READY) {
                         surface?.let { cameraFrost(it) }
                     } else null,
@@ -274,6 +285,7 @@ class StudioActivity : ComponentActivity() {
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         lifecycleScope.launch {
             val saved = target.finish { observations }
+            if (saved && target === live) target.state.value.takes.lastOrNull()?.let(::saveReview)
             if (!saved) showHint("Couldn’t review this take. Try again.")
             if (target === demo) demo.onPose(walk.first())
             onFinished()
@@ -346,6 +358,11 @@ class StudioActivity : ComponentActivity() {
                     rotation = { view.display?.rotation ?: 0 },
                     onFrame = { frame ->
                         actors.onFrame(frame)?.let { message -> runOnUiThread { if (running) showHint(message) } }
+                        if (actors.positions.b == null && frame.timestamp - lastProbe > 120_000_000L) {
+                            lastProbe = frame.timestamp
+                            val hit = actors.hasSurface(frame, view.width * .5f, view.height * .42f)
+                            runOnUiThread { if (running) floorReady = hit }
+                        }
                         stream.onFrame(frame)
                     },
                     floorScene = {
@@ -371,13 +388,14 @@ class StudioActivity : ComponentActivity() {
         Log.e(TAG, "AR camera failed", error)
         if (live.state.value.recording) finishTake(live)
         stopCamera()
-        status = if (error is UnavailableDeviceNotCompatibleException) CameraStatus.UNAVAILABLE
+        status = if (error is UnavailableDeviceNotCompatibleException || error is UnsupportedOperationException) CameraStatus.UNAVAILABLE
             else CameraStatus.ERROR
     }
 
     private fun stopCamera() {
         if (!running) return
         running = false
+        floorReady = false
         stream.stop()
         content.removeCallbacks(timeout)
         live.loseTracking()

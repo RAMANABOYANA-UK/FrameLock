@@ -18,7 +18,7 @@ import com.framelock.app.R
 internal fun CreativeSettings(current: Experience, onBack: () -> Unit, onLevel: (Experience) -> Unit,
                              onDiagnostics: () -> Unit, onIntroduction: () -> Unit) {
     BackHandler(onBack = onBack)
-    StudioTheme(still(1), null) {
+    StudioTheme(null, null) {
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(18.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -73,7 +73,7 @@ internal fun CreativeSettings(current: Experience, onBack: () -> Unit, onLevel: 
 
 @Composable
 internal fun CreativeWelcome(page: Int, title: String, description: String, onContinue: () -> Unit, onSkip: () -> Unit) {
-    StudioTheme(R.drawable.cafe_master, null) {
+    StudioTheme(null, null) {
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

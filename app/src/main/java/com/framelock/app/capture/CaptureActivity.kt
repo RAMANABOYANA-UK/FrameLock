@@ -1,9 +1,9 @@
 package com.framelock.app.capture
 
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.clickable
 import androidx.compose.runtime.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
@@ -63,6 +63,9 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
     private var preferredId: String? = null
     private var optionsVisible by mutableStateOf(false)
     private var option = 0
+    private var permissionAttempted = false
+    private var facesEnabled by mutableStateOf(false)
+    private var explainGuides by mutableStateOf(false)
     private var audio by mutableStateOf(false)
     private var profile by mutableStateOf<Profile?>(null)
     private var guides by mutableStateOf(true)
@@ -145,7 +148,7 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        mode = if ((state?.getBoolean("video") ?: (coach != null))) Mode.VIDEO else Mode.PHOTO
+        mode = if ((state?.getBoolean("video") ?: (coach != null || intent.getBooleanExtra("projectCapture", false)))) Mode.VIDEO else Mode.PHOTO
         profile = when {
             intent.getBooleanExtra("recreate",false) -> Profile.FRAME_MEMORY
             coach != null -> Profile.forShot(coach?.id,true)
@@ -169,9 +172,16 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
         coachHint = coach?.prepare.orEmpty()
         setContent {
             androidx.activity.compose.BackHandler(!idle || memoryVisible) {
-                if (memoryVisible) exitRecreate() else if (stage == Stage.RECORDING) trigger()
+                if (stage == Stage.CLOSED) finish() else if (memoryVisible) exitRecreate() else if (stage == Stage.RECORDING) trigger()
             }
             if (optionsVisible) Options()
+            if (explainGuides) androidx.compose.ui.window.Dialog({ explainGuides = false }) {
+                Pane("Face guides") {
+                    Body("With everyone’s permission, follow up to two faces on this phone. Arrows help you frame the shot. Guides stay out of saved photos and videos.")
+                    Action("Turn on guides", Glyph.Mark) { facesEnabled = true; explainGuides = false }
+                    Action("Cancel", primary = false) { explainGuides = false }
+                }
+            }
             if (scoutOpen) ScoutDialog("",plan?.id,{ scoutOpen=false }) { chosenLight=it }
             StudioTheme(null, null) {
                 Column(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -179,13 +189,21 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         RoundAction(Glyph.Back, "Back") { if (idle) finish() }
                         Box(Modifier.weight(1f)) { Label(if (memoryVisible) "Frame Memory" else intent.getStringExtra("shotTitle") ?: coach?.id?.replace('_', ' ') ?: "Quick camera", Lime) }
+                        if (!memoryVisible && !scoutOpen && (stage == Stage.READY || stage == Stage.RECORDING)) {
+                            Box(Modifier.glass(24.dp).clickable {
+                                arm(false); disablePersonGhost(); if (facesEnabled) facesEnabled = false else explainGuides = true
+                            }.padding(horizontal = 12.dp, vertical = 14.dp)) {
+                                Body(if (facesEnabled) "Guides on" else "Face guides", if (facesEnabled) Lime else Paper)
+                            }
+                        }
                         if (idle && !memoryVisible) {
                             if(people.available && stage==Stage.READY) RoundAction(Glyph.Mark,"Ghost",ghostOn) {
                                 arm(false)
+                                facesEnabled=false
                                 ghostOn=people.setActive(!ghostOn)
                                 if(!ghostOn && !people.supported) Toast.makeText(this@CaptureActivity,people.status,Toast.LENGTH_LONG).show()
                             }
-                            if (analysisAvailable) Box(Modifier.glass().clickable { arm(false); disablePersonGhost(); scoutOpen=true }.padding(10.dp)) { Label("LightScout",Lime) }
+                            if (analysisAvailable) RoundAction(Glyph.Light, "LightScout") { arm(false); disablePersonGhost(); scoutOpen=true }
                             RoundAction(Glyph.Reviews, "Gallery") { openLibrary(null) }
                             if (stage == Stage.READY && mode == Mode.PHOTO) RoundAction(Glyph.Mark, "Frame Memory") {
                                 arm(false)
@@ -198,6 +216,7 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
                     }
                     Box(Modifier.fillMaxWidth().weight(1f).clipToBounds()) {
                         AndroidView({ frame }, Modifier.fillMaxSize())
+                        if (facesEnabled && !ghostOn && !scoutOpen && !memoryVisible && (stage == Stage.READY || stage == Stage.RECORDING)) FaceGuides(preview)
                         if (!memoryVisible && !ghostOn && (guides || scoutOpen)) plan?.let { p ->
                             val aspect = p.preview.width.toFloat()/p.preview.height
                             val id=overrideGuide ?: coach?.id ?: profile?.name?.lowercase().orEmpty()
@@ -292,37 +311,19 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
                                 }
                             }
                             if (armed) Action("Cancel auto photo · hold steady",primary=false) { arm(false) }
-                            Label(status, if (stage == Stage.RECORDING) Coral else Lime)
+                            Body(status, if (stage == Stage.RECORDING) Coral else Paper)
                             if (coachHint.isNotBlank() && !memoryVisible && (!guides || coach?.id in listOf("dolly_out","pull_out"))) Body(coachHint, Paper)
                         }
                     }
                     if (memoryVisible) AndroidView({ memory.panel }, Modifier.fillMaxWidth().height(310.dp))
-                    else if (!scoutOpen) Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (idle) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Box(Modifier.weight(1f)) { Action("Photo", primary = mode == Mode.PHOTO) { select(Mode.PHOTO) } }
-                            Box(Modifier.weight(1f)) { Action("Video", primary = mode == Mode.VIDEO) { select(Mode.VIDEO) } }
-                            if (mode == Mode.VIDEO) Box(Modifier.weight(1f)) {
-                                Action(if (audio) "Mic on" else "Silent", primary = audio) {
-                                    if (audio) audio = false
-                                    else if (granted(Manifest.permission.RECORD_AUDIO)) audio = true
-                                    else microphone.launch(Manifest.permission.RECORD_AUDIO)
-                                }
-                            }
+                    else if (!scoutOpen) CameraControls(
+                        mode, stage, audio, granted(Manifest.permission.CAMERA), plan?.output?.fps != 0,
+                        ::select, ::trigger, { arm(false); optionsVisible = true }, {
+                            if (audio) audio = false
+                            else if (granted(Manifest.permission.RECORD_AUDIO)) audio = true
+                            else microphone.launch(Manifest.permission.RECORD_AUDIO)
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Box(Modifier.weight(1f)) {
-                                Action(when (stage) {
-                                    Stage.CLOSED -> "Retry"
-                                    Stage.READY -> if (mode == Mode.PHOTO) "Take photo" else "Record video"
-                                    Stage.RECORDING -> "Stop"
-                                    else -> "Please wait…"
-                                }, if (stage == Stage.RECORDING) Glyph.Stop else Glyph.Camera,
-                                    enabled = (idle && !(stage == Stage.READY && mode == Mode.VIDEO && plan?.output?.fps == 0)) || stage == Stage.RECORDING,
-                                    onClick = ::trigger)
-                            }
-                            if (idle) RoundAction(Glyph.Settings, "Camera settings") { arm(false); optionsVisible = true }
-                        }
-                    }
+                    )
                 }
             }
         }
@@ -558,7 +559,16 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
         comparisonId = if (recreate && mode == Mode.PHOTO) memory.referenceId else null
         if (recreate) exitRecreate()
         when (stage) {
-            Stage.CLOSED -> if (granted(Manifest.permission.CAMERA)) connect() else permission.launch(Manifest.permission.CAMERA)
+            Stage.CLOSED -> when {
+                granted(Manifest.permission.CAMERA) -> connect()
+                permissionAttempted && !shouldShowRequestPermissionRationale(Manifest.permission.CAMERA) ->
+                    startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        android.net.Uri.parse("package:$packageName")))
+                else -> {
+                    permissionAttempted = true
+                    permission.launch(Manifest.permission.CAMERA)
+                }
+            }
             Stage.READY -> {
                 if(ghostOn) people.pauseForCapture()
                 stage = if (mode == Mode.PHOTO) Stage.SAVING else Stage.STARTING

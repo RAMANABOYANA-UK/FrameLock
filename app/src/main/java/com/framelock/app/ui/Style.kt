@@ -48,10 +48,10 @@ import com.framelock.app.R
 import java.util.Locale
 import kotlin.math.roundToInt
 
-internal val Lime = Color(0xFFE1FC70)
-internal val Ink = Color(0xFF0C1012)
+internal val Lime = Color(0xFFFFAA32)
+internal val Ink = Color(0xFF101010)
 internal val Paper = Color(0xFFF6F7F3)
-internal val Muted = Color(0xFFC2C7C8)
+internal val Muted = Color(0xFFD0CCC5)
 internal val Mint = Color(0xFF68F6BA)
 internal val Coral = Color(0xFFFF8074)
 internal val Hairline = Color.White.copy(alpha = .15f)
@@ -73,6 +73,10 @@ internal fun still(index: Int) = when (index) {
 
 // Small single-weight symbols keep the same silhouette on all supported Android versions.
 internal enum class Glyph(val data: String, val filled: Boolean = false) {
+    Light("M12 2V4M12 20V22M2 12H4M20 12H22M5 5L6 6M18 18L19 19M5 19L6 18M18 6L19 5M17 12A5 5 0 1 1 7 12A5 5 0 1 1 17 12"),
+    Planner("M4 4H20V20H4ZM8 9H16M8 13H16M8 17H12"),
+    Launch("M5 19L19 5M6 5H19V18"),
+    Gallery("M4 3H20Q22 3 22 5V19Q22 21 20 21H4Q2 21 2 19V5Q2 3 4 3ZM3 17L9 11L13 15L16 12L21 17M15 7H16"),
     Mark("M8 2H4Q2 2 2 4V8 M16 2H20Q22 2 22 4V8 M2 16V20Q2 22 4 22H8 M22 16V20Q22 22 20 22H16"),
     Play("M6 4Q6 2 8 3L21 11Q22.5 12 21 13L8 21Q6 22 6 20Z", true),
     Stop("M5 3H19Q21 3 21 5V19Q21 21 19 21H5Q3 21 3 19V5Q3 3 5 3Z", true),
@@ -142,7 +146,7 @@ private fun DrawScope.photo(image: ImageBitmap, screen: IntSize, fill: Boolean) 
 }
 
 @Composable
-internal fun StudioTheme(imageId: Int?, camera: ImageBitmap?, content: @Composable () -> Unit) {
+internal fun StudioTheme(imageId: Int?, camera: ImageBitmap?, reverseDemo: Boolean = false, content: @Composable () -> Unit) {
     var screen by remember { mutableStateOf(IntSize.Zero) }
     val resources = LocalContext.current.resources
     val preferences = LocalContext.current.getSharedPreferences("creative", 0)
@@ -173,7 +177,8 @@ internal fun StudioTheme(imageId: Int?, camera: ImageBitmap?, content: @Composab
         Box(Modifier.fillMaxSize().onSizeChanged { screen = it }) {
             if (image != null && frost != null) {
                 Crossfade(image to frost, animationSpec = tween(340), label = "Shot dissolve") { (frame, blur) ->
-                    Canvas(Modifier.fillMaxSize()) {
+                    // A cut to a mirrored still illustrates the screen-direction change in rehearsal.
+                    Canvas(Modifier.fillMaxSize().graphicsLayer { scaleX = if (reverseDemo) -1f else 1f }) {
                         val bounds = IntSize(size.width.toInt(), size.height.toInt())
                         photo(blur, bounds, true)
                         // Fade the top and bottom of the square still into the extended backdrop.
@@ -223,7 +228,7 @@ internal fun Modifier.glass(radius: Dp = 22.dp, dense: Boolean = false): Modifie
         .onGloballyPositioned { if (source != null) origin.value = it.positionInRoot() }
         .drawWithCache {
             val veil = Brush.linearGradient(
-                listOf(Color.White.copy(.13f), Color.White.copy(.035f), Color.White.copy(.07f))
+                listOf(Color(0xFFFFE7C7).copy(.15f), Color.White.copy(.025f), Lime.copy(.04f))
             )
             onDrawBehind {
                 if (source != null && source.size != IntSize.Zero) {
@@ -236,8 +241,8 @@ internal fun Modifier.glass(radius: Dp = 22.dp, dense: Boolean = false): Modifie
                 drawRect(veil)
             }
         }
-        .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(.40f), Color.White.copy(.09f),
-            Color.White.copy(.23f))), shape)
+        .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(.26f), Color.White.copy(.06f),
+            Lime.copy(.18f))), shape)
 }
 
 @Composable

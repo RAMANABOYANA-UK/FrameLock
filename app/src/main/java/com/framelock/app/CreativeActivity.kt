@@ -21,7 +21,7 @@ class CreativeActivity : ComponentActivity() {
         super.onCreate(state)
         FrameLockStyle.init(this)
         library = AssetShotLibrary.load(assets)
-        if (prefs.getBoolean("welcomed", false)) home() else welcome(0)
+        home()
     }
 
     private fun welcome(page: Int) {

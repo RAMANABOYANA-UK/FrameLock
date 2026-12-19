@@ -32,7 +32,7 @@ internal fun CreativeLibrary(shots: List<ShotType>, initial: ShotCategory?, rece
             .sortedWith(compareByDescending<ShotType> { it.id == recent }.thenBy { shotDifficulty(it) != "Beginner" }.thenBy { it.name })
     }
     BackHandler(onBack = onBack)
-    StudioTheme(still(0), null) {
+    StudioTheme(null, null) {
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             CreativeHeader("Shot library", onBack)
             Field("Search shots", query) { query = it }
@@ -81,7 +81,7 @@ internal fun CreativeLibrary(shots: List<ShotType>, initial: ShotCategory?, rece
 internal fun CreativeGuide(shot: ShotType, onBack: () -> Unit, onCapture: () -> Unit,
                            onPractice: () -> Unit, onDetails: () -> Unit) {
     BackHandler(onBack = onBack)
-    StudioTheme(still(0), null) {
+    StudioTheme(null, null) {
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             CreativeHeader("Shot guide", onBack)

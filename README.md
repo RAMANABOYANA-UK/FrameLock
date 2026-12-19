@@ -1,5 +1,20 @@
 # FrameLock
 
+## Start here
+
+Choose **Open camera** for photos and videos. The four Studio tools are Projects, Shot ideas, Shot planner and AR guide. The demo and AR history appear below the grid.
+
+- **Open camera** starts the rear camera without an AR scan. Allow camera access. Choose Photo or Video and use the round shutter. Video starts silent unless you tap Mic off and grant microphone permission. Stop to review, play or share.
+- **Face guides** follows up to two visible faces in the camera preview. Ask permission before using it. The phone checks downscaled preview images and discards them. Framing arrows and tips stay out of the recording. This does not establish identity or world coordinates.
+- **Gallery** reopens local photos, clips and exported films. Share important work before uninstalling or clearing app data.
+- **Projects** lets you choose a template and record shots or insert existing videos. Use Edit shot to choose and trim takes. Select Create My Film and Export MP4. Use Switch or create project to return to a previous timeline.
+- **Shot ideas** opens the technique library, guided practice, settings and Frame Memory. For matching an earlier composition, use Frame Memory in Photo mode.
+- **Watch the 9s demo** illustrates a conversation cut using a mirrored still. Tap Watch the fix to compare a safer camera path.
+- **AR guide** is optional rehearsal. Sweep sideways over a textured floor and aim the green circle at each person’s feet, at least 30 cm apart. Use the mark buttons, lock your side and track the take. If the floor is shiny, try a rug or use Open camera without AR. Marks are fixed and need resetting when actors move. Scroll down on the home page to open AR history. Reviews contain path measurements, not video.
+
+The integrated Android build uses Gradle 8.10.2, AGP 8.7.2, SDK 35 and Android Studio’s bundled Java 21. Run `gradlew.bat :app:assembleDebug :app:testDebugUnitTest :core-continuity:test :app:lintDebug`. The APK is under `app/build/outputs/apk/debug`.
+
+
 **An Android camera assistant for photography, filmmaking and visual continuity.**
 
 FrameLock helps creators plan a shot, rehearse camera movement, compose a frame, capture clean media and review the result. It combines augmented reality, on-device computer vision and cinematography rules in a mobile workflow designed for both beginners and experienced filmmakers.
@@ -91,11 +106,11 @@ Run the JVM test suites and build the app:
 | Test suite | Tests | Failures |
 | --- | ---: | ---: |
 | Core continuity | 102 | 0 |
-| Android app (debug JVM) | 153 | 0 |
-| Android app (release JVM) | 153 | 0 |
-| Total | 408 | 0 |
+| Android app (debug JVM) | 158 | 0 |
+| Android app (release JVM) | 158 | 0 |
+| Total | 418 | 0 |
 
-The latest local build completed successfully. Four Android instrumentation smoke tests also passed on an isolated x86_64 emulator, including camera enumeration, AR availability and the explicit native landmark fallback. GitHub Actions runs the core and debug app unit tests on changes to main and pull requests. [CI workflow](.github/workflows/core-tests.yml).
+The merged code was validated locally using cached Gradle 8.14.9 because the checked-in 8.10.2 wrapper could not resolve the Foojay plugin offline. Four earlier Android instrumentation smoke tests passed on an isolated x86_64 emulator, including camera enumeration, AR availability and the explicit native landmark fallback. GitHub Actions runs the core and debug app unit tests on changes to main and pull requests. [CI workflow](.github/workflows/core-tests.yml).
 
 Emulator trials have exercised photo and video capture, playback, demo-to-camera handoff, LightScout and illustrated movement rehearsal. ARCore session creation failed in the tested emulator, so live world anchoring and real spatial accuracy require compatible physical hardware. Phone-specific recording stability, audio synchronization, thermal performance and sensor accuracy remain to be validated.
 
