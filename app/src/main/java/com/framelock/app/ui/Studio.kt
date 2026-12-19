@@ -134,7 +134,7 @@ internal fun Studio(
                             }
                         },
                         live = { onMode(false) },
-                        explore = { panel = Panel.FINDER }
+                        explore = { panel = Panel.SHOTS }
                     )
                     Panel.FINDER -> Finder(
                         state, demo, camera, floorReady, grid, safeRoute, faceTip, ::home, onRetry, onPlace,

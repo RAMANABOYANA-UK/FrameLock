@@ -48,10 +48,10 @@ import com.framelock.app.R
 import java.util.Locale
 import kotlin.math.roundToInt
 
-internal val Lime = Color(0xFFE1FC70)
-internal val Ink = Color(0xFF0C1012)
+internal val Lime = Color(0xFF69F7DF)
+internal val Ink = Color(0xFF080B14)
 internal val Paper = Color(0xFFF6F7F3)
-internal val Muted = Color(0xFFC2C7C8)
+internal val Muted = Color(0xFFC0C7DA)
 internal val Mint = Color(0xFF68F6BA)
 internal val Coral = Color(0xFFFF8074)
 internal val Hairline = Color.White.copy(alpha = .15f)
@@ -73,6 +73,8 @@ internal fun still(index: Int) = when (index) {
 
 // Small single-weight symbols keep the same silhouette on all supported Android versions.
 internal enum class Glyph(val data: String, val filled: Boolean = false) {
+    Launch("M5 19L19 5M6 5H19V18"),
+    Gallery("M4 3H20Q22 3 22 5V19Q22 21 20 21H4Q2 21 2 19V5Q2 3 4 3ZM3 17L9 11L13 15L16 12L21 17M15 7H16"),
     Mark("M8 2H4Q2 2 2 4V8 M16 2H20Q22 2 22 4V8 M2 16V20Q2 22 4 22H8 M22 16V20Q22 22 20 22H16"),
     Play("M6 4Q6 2 8 3L21 11Q22.5 12 21 13L8 21Q6 22 6 20Z", true),
     Stop("M5 3H19Q21 3 21 5V19Q21 21 19 21H5Q3 21 3 19V5Q3 3 5 3Z", true),
@@ -224,7 +226,7 @@ internal fun Modifier.glass(radius: Dp = 22.dp, dense: Boolean = false): Modifie
         .onGloballyPositioned { if (source != null) origin.value = it.positionInRoot() }
         .drawWithCache {
             val veil = Brush.linearGradient(
-                listOf(Color.White.copy(.13f), Color.White.copy(.035f), Color.White.copy(.07f))
+                listOf(Color(0xFFACBCFF).copy(.15f), Color.White.copy(.025f), Lime.copy(.04f))
             )
             onDrawBehind {
                 if (source != null && source.size != IntSize.Zero) {
@@ -237,8 +239,8 @@ internal fun Modifier.glass(radius: Dp = 22.dp, dense: Boolean = false): Modifie
                 drawRect(veil)
             }
         }
-        .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(.40f), Color.White.copy(.09f),
-            Color.White.copy(.23f))), shape)
+        .border(1.dp, Brush.linearGradient(listOf(Color.White.copy(.26f), Color.White.copy(.06f),
+            Lime.copy(.18f))), shape)
 }
 
 @Composable

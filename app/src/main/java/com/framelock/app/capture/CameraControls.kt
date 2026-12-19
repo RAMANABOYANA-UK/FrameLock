@@ -1,6 +1,8 @@
 package com.framelock.app.capture
 
 import androidx.compose.foundation.*
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -36,11 +38,11 @@ internal fun CameraControls(mode: Mode, stage: Stage, audio: Boolean, permitted:
             Row(Modifier.glass(26.dp), verticalAlignment = Alignment.CenterVertically) {
                 for (item in listOf(Mode.PHOTO, Mode.VIDEO)) {
                     val selected = item == mode
-                    Box(Modifier.heightIn(min = 48.dp).clip(CircleShape)
+                    Box(Modifier.heightIn(min = 48.dp).clip(CircleShape).background(if (selected) Lime else Ink.copy(.1f))
                         .selectable(selected, enabled = ready, role = Role.RadioButton) { choose(item) }
                         .padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
                         Text(if (item == Mode.PHOTO) "Photo" else "Video", fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold, color = if (selected) Lime else Muted)
+                            fontWeight = FontWeight.SemiBold, color = if (selected) Ink else Muted)
                     }
                 }
             }
@@ -52,10 +54,11 @@ internal fun CameraControls(mode: Mode, stage: Stage, audio: Boolean, permitted:
             }
         }
         val enabled = recording || ready && (!video || videoReady)
+        val diameter by animateDpAsState(if (recording) 29.dp else 57.dp, label = "Shutter")
         Column(Modifier.clip(RoundedCornerShape(20.dp)).clickable(enabled = enabled, role = Role.Button, onClick = shutter)
             .padding(horizontal = 16.dp, vertical = 5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(69.dp).border(2.dp, if (enabled) Paper else Muted, CircleShape), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(if (recording) 29.dp else 57.dp)
+            Box(Modifier.size(69.dp).border(2.dp, if (!enabled) Muted else if (recording) Coral else Lime, CircleShape), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(diameter)
                     .background(if (!enabled) Muted else if (video) Coral else Paper,
                         if (recording) RoundedCornerShape(7.dp) else CircleShape))
             }

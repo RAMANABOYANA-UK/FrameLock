@@ -2,6 +2,8 @@
 
 ## Start here
 
+Swipe the framing examples or tap the arrow to compare a two shot, an over-the-shoulder view and a reverse shot. The examples are references. Open camera starts a clean preview. Use **Shot planner** to prepare a sequence, or **Projects** to edit recordings.
+
 - **Open camera** starts the rear camera without an AR scan. Allow camera access. Choose Photo or Video and use the round shutter. Video starts silent unless you tap Mic off and grant microphone permission. Stop to review, play or share.
 - **Face guides** follows up to two visible faces in the camera preview. Ask permission before using it. The phone checks downscaled preview images and discards them. Framing arrows and tips stay out of the recording. This does not establish identity or world coordinates.
 - **Gallery** reopens local photos, clips and exported films. Share important work before uninstalling or clearing app data.
