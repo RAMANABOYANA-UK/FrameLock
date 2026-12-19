@@ -246,6 +246,11 @@ class ArActivity : ComponentActivity() {
                                 val cue = (entry?.name ?: shot.title) + if (locked) " · Starting position locked" else " · Position not locked"
                                 startActivity(Intent(this@ArActivity, CaptureActivity::class.java)
                                     .putExtra("coachShot",shot.shotTypeId)
+                                    .putExtra(com.framelock.app.capture.CaptureSceneContext.EXTRA,
+                                        com.framelock.app.capture.CaptureSceneContext(
+                                            coordinator.scenePlan.value.sceneId, shot, coordinator.sceneSetup.value,
+                                            coordinator.lockedSpotForShot(shot.shotNumber),
+                                            masterPose?.yaw, masterPose?.pitch, "AR rehearsal").encode())
                                     .putExtra("framingCue", cue + "\n" + (entry?.let { recipe(it).prepare } ?: ""))) }
                         }
                     }

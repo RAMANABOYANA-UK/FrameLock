@@ -25,6 +25,7 @@ class FilmProjectActivity : ComponentActivity() {
     private val library by lazy { AssetShotLibrary.load(assets).associateBy { it.id } }
     private var project by mutableStateOf<FilmProject?>(null)
     private var resolution by mutableStateOf(720)
+    private var landscape by mutableStateOf(false)
     private var progress by mutableStateOf<Int?>(null)
     private var failure by mutableStateOf<String?>(null)
     private var target: String? = null
@@ -112,6 +113,15 @@ class FilmProjectActivity : ComponentActivity() {
                         }
                         Label("Lighting / Exposure Match", Lime)
                         Body(brightness)
+                        val face by produceState("Checking edge-frame faces…", left, right) {
+                            value = withContext(Dispatchers.Default) {
+                                CutFrameEvidence.faces(applicationContext, File(captureFolder(), left.selected!!),
+                                    left.endMs?.minus(1), File(captureFolder(), right.selected!!), right.startMs)
+                                    .let { "${it.title} · ${it.reason}" }
+                            }
+                        }
+                        Label("Face framing / head orientation", Lime)
+                        Body(face)
                         Body("Subject identity and spatial continuity across clips: Not verified.")
                     }
                 }
@@ -120,8 +130,12 @@ class FilmProjectActivity : ComponentActivity() {
             if (confirm) androidx.compose.ui.window.Dialog({ confirm = false }) {
                 Pane("Automatic rough cut") {
                     Body("Join ${clips.size} selected clips in timeline order. Empty shots are skipped. Your original clips stay on this phone.")
+                    Action("Portrait · 9:16", primary = !landscape) { landscape = false }
+                    Action("Landscape · 16:9", primary = landscape) { landscape = true }
+                    Body("Full source framing is preserved. Clips with a different aspect ratio may have black bars.")
                     listOf(720, 1080).forEach { width ->
-                        Action("$width × ${width * 16 / 9} · Portrait", primary = width == resolution) { resolution = width }
+                        val dimensions = if (landscape) "${width * 16 / 9} × $width" else "$width × ${width * 16 / 9}"
+                        Action(dimensions, primary = width == resolution) { resolution = width }
                     }
                     Action("Export MP4", Glyph.Play) { confirm = false; export(film) }
                     Action("Back to timeline", primary = false) { confirm = false }
@@ -205,7 +219,7 @@ class FilmProjectActivity : ComponentActivity() {
         progress = 0
         failure = null
         val output = File(captureFolder(), "film-${System.currentTimeMillis()}.mp4")
-        RoughCut.export(this, clips, output, cancelled::get, { p -> progress = p }, width = resolution) callback@ { result ->
+        RoughCut.export(this, clips, output, cancelled::get, { p -> progress = p }, width = resolution, landscape = landscape) callback@ { result ->
             exportCancellation = null
             if (isDestroyed) return@callback
             progress = null

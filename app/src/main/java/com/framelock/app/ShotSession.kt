@@ -68,6 +68,15 @@ internal class ShotSession(val rehearsal: Boolean) {
     private val current get() = mutable.value
     private val samples = mutableListOf<CameraPose>()
     private var latest: CameraPose? = null
+    private val lockPoses = mutableMapOf<Int, CameraPose>()
+
+    fun captureContext(number: Int): com.framelock.app.capture.CaptureSceneContext? {
+        val shot = current.scene.shots.find { it.shotNumber == number } ?: return null
+        val pose = lockPoses[number]
+        return com.framelock.app.capture.CaptureSceneContext(
+            current.scene.sceneId, shot, engine.sceneSetup.value, target(number),
+            pose?.yawRad, pose?.pitchRad, if (rehearsal) "demo" else "AR rehearsal")
+    }
 
     fun place(positions: ActorPositions) {
         if (positions.a == null || current.actors.b != null) return
@@ -78,6 +87,7 @@ internal class ShotSession(val rehearsal: Boolean) {
     fun reset() {
         if (!current.idle) return
         engine = ContinuityCoordinator(ScriptParser())
+        lockPoses.clear()
         engine.openPlan(original)
         latest?.let(engine::onCameraPose)
         mutable.value = FinderState(engine.scenePlan.value, pose = latest)
@@ -106,7 +116,13 @@ internal class ShotSession(val rehearsal: Boolean) {
         if (!current.idle) return LockResult.Busy
         if (latest?.trackingState != TrackingState.TRACKING) return LockResult.NoTracking
         val result = if (all) engine.lockAllFromMaster() else engine.lockShot(current.shotIndex)
-        if (result is LockResult.Locked) sync()
+        if (result is LockResult.Locked) {
+            latest?.let { pose ->
+                if (all) engine.lockedSpots.value.keys.forEach { lockPoses[it] = pose }
+                else lockPoses[result.shotNumber] = pose
+            }
+            sync()
+        }
         return result
     }
 

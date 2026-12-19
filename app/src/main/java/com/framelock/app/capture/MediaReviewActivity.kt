@@ -82,6 +82,13 @@ class MediaReviewActivity : ComponentActivity() {
                     }
                     Pane(if (file?.name?.startsWith("film-") == true) "Export complete" else "Take review") {
                         Body(status)
+                        file?.let { media ->
+                            val reference = remember(media) { CaptureSceneContext.read(media) }
+                            if (reference != null) {
+                                Body("Rehearsal reference · ${reference.shot.title} · ${reference.source}")
+                                if (reference.lockedPosition != null) Body("Planned side: ${reference.shot.legalSide}. Live recorded continuity unverified.")
+                            }
+                        }
                         if (file?.extension=="jpg") {
                             var review by remember(index) { mutableStateOf(false) }
                             Action("Photography review",Glyph.Info,false) { review=true }

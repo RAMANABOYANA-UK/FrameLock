@@ -173,6 +173,7 @@ class StudioActivity : ComponentActivity() {
         val intent = Intent(this, com.framelock.app.capture.CaptureActivity::class.java)
             .putExtra("coachShot", captureGuideId(shot))
             .putExtra("shotTitle", shot.title)
+            .putExtra(com.framelock.app.capture.CaptureSceneContext.EXTRA, target.captureContext(shot.shotNumber)?.encode())
         fun launch() {
             if (!foreground || isFinishing) return
             stopCamera()

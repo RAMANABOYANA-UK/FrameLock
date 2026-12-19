@@ -41,6 +41,7 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
     private var recordingNotice by mutableStateOf<String?>(null)
     private var analysisAvailable by mutableStateOf(false)
     private val framingCue by lazy { intent.getStringExtra("framingCue") }
+    private val sceneContext by lazy { CaptureSceneContext.decode(intent.getStringExtra(CaptureSceneContext.EXTRA)) }
     private var status by mutableStateOf("Getting your camera ready")
     private lateinit var memory: RecreatePanel
     @Volatile private var recreate = false
@@ -437,6 +438,10 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
         lateinit var current: CaptureEngine
         current = CaptureEngine(applicationContext, mode, preferredId, profile, analysisEnabled = { !recreate }) { next, config, error, file ->
             runOnUiThread {
+                if (file != null) sceneContext?.let { reference ->
+                    runCatching { CaptureSceneContext.save(file, reference) }
+                        .onFailure { Toast.makeText(applicationContext, "Capture saved; scene reference could not be saved.", Toast.LENGTH_SHORT).show() }
+                }
                 if (engine === current && foreground) {
                     stage = next
                     analysisAvailable = current.analysisAvailable

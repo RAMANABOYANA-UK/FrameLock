@@ -1,5 +1,23 @@
 # FrameLock demonstration and phone validation
 
+## Phase 6.1 validation status
+
+The earlier Nord 2T report confirmed active ARCore tracking but reported zero collected pose and gyro samples. No current physical device is attached. Android version, physical camera latency, thermal observations and regression pass/fail results therefore remain pending for that phone, the Moto Edge 50 and Galaxy S23.
+
+| Scenario | Emulator evidence | Physical phone |
+| --- | --- | --- |
+| JPEG and video playback | Passed short capture/review trials on Pixel 8 AVD, API 37 | Pending |
+| Demo → real camera | Passed, Wide Master selected and camera ready | Pending |
+| AR axis lock and movement | ARCore session creation failed on emulator | Pending |
+| LightScout and photo review | Passed observed samples and photo comparison | Pending |
+| Microphone and five-take stress test | Not exercised for current build | Pending |
+| Frame Memory and mixed aspect export | Current changes need device verification | Pending |
+| Airplane mode and release build | Current phone test pending | Pending |
+
+See the measured emulator timings in [compatibility.md](compatibility.md). Historical results below describe earlier revisions.
+
+The latest JVM reports contain 102 core tests and 118 app tests for each of debug and release, with zero failures or skips. The existing tests-green.png is historical. Use the Gradle HTML reports under each module's build/reports/tests directory for current verification. The new on-device smoke suite covers camera characteristic enumeration, AR availability and bundled Face Landmarker inference on a blank bitmap. Sensor tracking, recording and Media3 export still require device tests.
+
 ## Short demo
 
 1. In the debug app select **Setup → Test actors → Lock from master**. Explain that these are reproducible pose samples. Tap **Start take → Crossing walk** and let it finish. Show the map, amber approach, sustained crossing and the event times. Tap **Keep as intentional** and verify the event remains visible.

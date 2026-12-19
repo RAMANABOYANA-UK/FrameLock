@@ -3,8 +3,27 @@ package com.framelock.app.capture
 import com.framelock.core.model.ShotPlan
 import com.framelock.core.model.ShotSize
 import com.framelock.core.continuity.ThirtyDegreeRule
+import com.framelock.core.model.FrameVisionObservation
+import kotlin.math.abs
 
 internal data class CutSuggestion(val title: String, val reason: String)
+
+internal fun faceCutSuggestion(previous: FrameVisionObservation?, next: FrameVisionObservation?): CutSuggestion {
+    if (previous?.faceDetected != true || next?.faceDetected != true)
+        return CutSuggestion("Face framing not verified", "One visible face is required in both edge frames.")
+    val a = previous.faceHeightRatio
+    val b = next.faceHeightRatio
+    if (a == null || b == null || a !in 0.0..1.0 || b !in 0.0..1.0)
+        return CutSuggestion("Face framing not verified", "Face size evidence is incomplete.")
+    val size = (abs(a - b) * 100).toInt()
+    val yaw = previous.headYawDegrees?.let { from -> next.headYawDegrees?.let { to ->
+        abs(from - to).takeIf { it.isFinite() }?.toInt()
+    } }
+    return CutSuggestion("Face framing comparison",
+        "Face height differs by $size percentage points. " +
+            (yaw?.let { "Estimated head yaw differs by $it degrees. " } ?: "Head yaw not verified. ") +
+            "Review whether this is intentional. Identity is unverified.")
+}
 
 internal fun cutSuggestions(previous: ShotPlan?, next: ShotPlan?): List<CutSuggestion> {
     if (previous == null || next == null) return listOf(CutSuggestion("Not verified", "Both shot plans are needed."))
