@@ -107,6 +107,7 @@ class ArActivity : ComponentActivity() {
     private var nextLightMs = 0L
     private lateinit var content: FrameLayout
     private var status by mutableStateOf("Starting AR…")
+    private var illustratedShotId by mutableStateOf("")
     private var preview: GLSurfaceView? = null
     private var requested = false
     private var running = false
@@ -349,9 +350,12 @@ class ArActivity : ComponentActivity() {
                     if(experience()==Experience.PRO && dockDiagnostics.isNotBlank()) Body(dockDiagnostics)
                     if (status.startsWith("AR unavailable") || status.contains("denied") || currentPose?.trackingState == TrackingState.PAUSED) {
                         if (experience() != Experience.PRO && currentPose == null) Body(status)
-                        Label("2D example · Camera opens Photo / Video", Lime)
-                        val id = coordinator.currentShot().shotTypeId
-                        key(id) { AndroidView({ ShotIllustrationView(it,id) }, Modifier.fillMaxWidth().height(98.dp)) }
+                        Label("Illustrated rehearsal · Camera opens Photo / Video", Lime)
+                        val id = illustratedShotId
+                        key(id) {
+                            if (id in spatialPracticeIds) AndroidView({ HolographicPreviewView(it,id) }, Modifier.fillMaxWidth().height(145.dp))
+                            else AndroidView({ ShotIllustrationView(it,id) }, Modifier.fillMaxWidth().height(98.dp))
+                        }
                     }
                 }
             }
@@ -371,6 +375,7 @@ class ArActivity : ComponentActivity() {
         clearRoute()
         crossing = CrossingFeedback()
         val shot = coordinator.currentShot()
+        illustratedShotId = shot.shotTypeId
         shotPanel.bind(shotPanelModel(shot, library[shot.shotTypeId]))
         liveChecks.clear()
         updateWarning()
@@ -513,7 +518,9 @@ class ArActivity : ComponentActivity() {
         ShootingSession.reset(library, next)
         switchSource(if (cameraReady) live else null)
         bindShot()
-        status = "Waiting for camera pose…"
+        if (cameraReady || (!status.startsWith("AR unavailable") && !status.contains("denied"))) {
+            status = "Waiting for camera pose…"
+        }
         displayedActors = null
         displayActors()
     }

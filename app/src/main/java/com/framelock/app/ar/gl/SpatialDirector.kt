@@ -13,7 +13,8 @@ internal fun CameraPose.guide() = GuidePose(x,heightM,z,yawRad,pitchRad)
 internal fun wrapAngle(angle: Double) = atan2(sin(angle),cos(angle))
 internal data class Route(val path: List<GuidePose>, val goal: GuidePose, val progress: Double, val hint: String, val sightLine: List<GuidePose> = emptyList(),
     val traveled:List<GuidePose> = emptyList(), val deviating:Boolean=false, val pivot:Vec2?=null, val aligned:Boolean=false,
-    val rig:Pose6?=null, val subjectTarget:Vector3?=null, val sceneAnchors:List<Vector3> = emptyList())
+    val rig:Pose6?=null, val subjectTarget:Vector3?=null, val sceneAnchors:List<Vector3> = emptyList(),
+    val opticalPath: List<GuidePose> = path)
 
 internal fun route(id: String, start: GuidePose, now: GuidePose, subject: Vec2?, override: GuidePose? = null, sweep:Double=PI/4, swept:Double?=null): Route? {
     val dx = now.x-start.x
@@ -108,7 +109,8 @@ internal fun route(id: String, start: GuidePose, now: GuidePose, subject: Vec2?,
         else -> emptyList()
     }
     return Route(path,goal,progress.coerceIn(0.0,1.0),hint,rail,deviating=correction!=null || (!orbit && id !in listOf("pan","tilt","whip_pan") && abs(yaw)>.16),
-        pivot=subject.takeIf { orbit }, aligned=hint=="Ready to capture")
+        pivot=subject.takeIf { orbit }, aligned=hint=="Ready to capture",
+        opticalPath=if (id in listOf("pan","tilt","whip_pan")) listOf(start,goal) else path)
 }
 
 

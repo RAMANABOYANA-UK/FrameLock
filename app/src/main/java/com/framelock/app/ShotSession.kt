@@ -48,7 +48,9 @@ internal data class FinderState(
     val elapsedMs: Long = 0,
     val replayDurationMs: Long = 0,
     val busy: Boolean = false,
-    val takes: List<Take> = emptyList()
+    val takes: List<Take> = emptyList(),
+    val lockPoses: Map<Int, CameraPose> = emptyMap(),
+    val lockedTargets: Map<Int, com.framelock.core.model.Vec2> = emptyMap()
 ) {
     val shot get() = scene.shots[shotIndex]
     val ready get() = pose?.trackingState == TrackingState.TRACKING
@@ -56,6 +58,22 @@ internal data class FinderState(
     val warning get() = lineWarning(evaluation?.state, pose?.trackingState)
     val idle get() = !recording && !busy
     val nextTake get() = takes.count { it.review.shotNumber == shot.shotNumber } + 1
+
+    fun spatialRoute(subject: com.framelock.core.model.Vec2?): com.framelock.app.ar.gl.Route? {
+        val start = lockPoses[shot.shotNumber]?.let { with(it) {
+            com.framelock.app.ar.gl.GuidePose(x,heightM,z,yawRad,pitchRad)
+        } } ?: return null
+        val current = pose?.takeIf { ready }?.let { with(it) {
+            com.framelock.app.ar.gl.GuidePose(x,heightM,z,yawRad,pitchRad)
+        } } ?: return null
+        if (!hasLock || subject == null) return null
+        val movement = shot.shotTypeId
+        val moving = movement in setOf("dolly","dolly_in","dolly_out","push_in","pull_out",
+            "arc","orbit","tracking","truck","pedestal","pan","tilt","whip_pan")
+        val target = lockedTargets[shot.shotNumber]
+        return com.framelock.app.ar.gl.route(movement,start,current,subject,
+            override = if (!moving) target?.let { start.copy(x=it.x,z=it.z) } else null)
+    }
 }
 
 /** Each mode owns its own locks and reviews. Rehearsal poses must never enter a live take. */
@@ -131,6 +149,8 @@ internal class ShotSession(val rehearsal: Boolean) {
             scene = engine.scenePlan.value,
             shotIndex = engine.activeShotIndex.value,
             locked = engine.lockedSpots.value.keys,
+            lockPoses = lockPoses.toMap(),
+            lockedTargets = engine.lockedSpots.value.toMap(),
             evaluation = engine.liveEvaluation.value
         )
     }

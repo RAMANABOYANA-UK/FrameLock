@@ -22,19 +22,43 @@ internal class DockCollarView(context:Context):View(context) {
         val cy=height*.5f
         val radius=minOf(width,height)*.30f
         paint.color=Color.WHITE
+        val axis=dominantDockAxis(e)
         canvas.drawCircle(cx,cy,radius,paint)
-        canvas.drawLine(cx-radius,cy,cx+radius,cy,paint)
-        canvas.drawLine(cx,cy-radius,cx,cy+radius,paint)
         paint.color=if(e.verified) 0xffd9ff4f.toInt() else 0xffffba52.toInt()
         val dx=(e.local.x/.16).coerceIn(-1.0,1.0).toFloat()*radius
         val dy=(-e.local.y/.16).coerceIn(-1.0,1.0).toFloat()*radius
         val scale=(1+e.local.z/.45).coerceIn(.45,1.55).toFloat()
-        canvas.save()
-        canvas.translate(cx+dx,cy+dy)
-        canvas.rotate(Math.toDegrees(e.rollRad).toFloat())
-        canvas.drawRect(-radius*.45f*scale,-radius*.7f*scale,radius*.45f*scale,radius*.7f*scale,paint)
-        canvas.drawLine(0f,0f,(e.yawRad/.4).coerceIn(-1.0,1.0).toFloat()*radius,
-            (-e.pitchRad/.4).coerceIn(-1.0,1.0).toFloat()*radius,paint)
-        canvas.restore()
+        when(axis) {
+            DockAxis.LATERAL -> {
+                canvas.drawLine(cx-radius,cy,cx+radius,cy,paint)
+                canvas.drawCircle(cx+dx,cy,radius*.22f,paint)
+            }
+            DockAxis.HEIGHT -> {
+                canvas.drawLine(cx,cy-radius,cx,cy+radius,paint)
+                canvas.drawCircle(cx,cy+dy,radius*.22f,paint)
+            }
+            DockAxis.DEPTH -> canvas.drawCircle(cx,cy,radius*scale,paint)
+            DockAxis.YAW, DockAxis.PITCH, DockAxis.ROLL -> {
+                val angle = when(axis) {
+                    DockAxis.YAW -> e.yawRad
+                    DockAxis.PITCH -> e.pitchRad
+                    else -> e.rollRad
+                }
+                val base = if(axis==DockAxis.PITCH) 0f else -90f
+                canvas.drawArc(cx-radius,cy-radius,cx+radius,cy+radius,base,
+                    (Math.toDegrees(angle)*3).toFloat().coerceIn(-150f,150f),false,paint)
+                canvas.save()
+                canvas.rotate((base+90+Math.toDegrees(angle)).toFloat(),cx,cy)
+                canvas.drawLine(cx-radius*.6f,cy,cx+radius*.6f,cy,paint)
+                canvas.restore()
+            }
+            DockAxis.CENTER -> {
+                canvas.drawCircle(cx,cy,radius*.92f,paint)
+                if(e.verified) {
+                    canvas.drawLine(cx-radius*.3f,cy,cx-radius*.08f,cy+radius*.23f,paint)
+                    canvas.drawLine(cx-radius*.08f,cy+radius*.23f,cx+radius*.37f,cy-radius*.27f,paint)
+                }
+            }
+        }
     }
 }

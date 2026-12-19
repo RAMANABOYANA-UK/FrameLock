@@ -114,6 +114,18 @@ internal fun Finder(
                                 Text(text, color = Paper, fontSize = 13.sp,
                                     modifier = Modifier.glass(16.dp).padding(horizontal = 12.dp, vertical = 7.dp))
                             }
+                            if (!demo && !danger && state.hasLock) {
+                                val route = state.spatialRoute(state.actors.a)
+                                val correction = when {
+                                    !state.ready -> "Tracking unavailable"
+                                    route?.aligned == true -> "Close to target"
+                                    else -> route?.hint
+                                }
+                                correction?.let {
+                                    Text(it, color = Paper, fontSize = 13.sp,
+                                        modifier = Modifier.glass(16.dp).padding(horizontal = 12.dp, vertical = 7.dp))
+                                }
+                            }
                         }
                         if (state.actors.b != null) {
                             Box(Modifier.size(if (compact) 104.dp else 124.dp, if (compact) 84.dp else 102.dp)

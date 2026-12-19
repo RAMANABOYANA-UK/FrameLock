@@ -351,8 +351,9 @@ class StudioActivity : ComponentActivity() {
                     floorScene = {
                         actors.floorAnchors?.let { anchors ->
                             val state = live.state.value
-                            val target = live.target(state.shot.shotNumber)
-                            com.framelock.app.ar.gl.FloorScene(anchors,target,state.shot.legalSide.takeIf { state.hasLock })
+                            val target = state.lockedTargets[state.shot.shotNumber]
+                            val spatialRoute = state.spatialRoute(anchors.a.position)
+                            com.framelock.app.ar.gl.FloorScene(anchors,target,state.shot.legalSide.takeIf { state.hasLock },spatialRoute)
                         }
                     },
                     onError = { error -> runOnUiThread { if (running) showError(error) } }

@@ -100,6 +100,10 @@ internal class FloorRenderer {
         for(segment in dockGeometry(target,projection)) {
             line(segment.a.floorPoint(),segment.b.floorPoint())
         }
+        // Connect measured and intended optical centers. No pose is snapped to the target.
+        actual=true
+        line(current.position.floorPoint(),target.position.floorPoint())
+        actual=false
         subject?.let { line(target.position.floorPoint(),it.floorPoint()) }
         deviation=false
         matched=false
@@ -128,6 +132,7 @@ internal class FloorRenderer {
         deviation=route.deviating
         matched=route.aligned
         val points = route.path
+        drawTunnel(route)
         val base=points.first().point().copy(y=floor)
         val phase=((System.nanoTime()/85000000L)%6).toInt()
         for(n in -2..2) {
@@ -204,6 +209,25 @@ internal class FloorRenderer {
             line(side,aim)
         }
         for (h in listOf(center.y-.17f,center.y+.17f)) line(left.copy(y=h),right.copy(y=h))
+    }
+
+    private fun drawTunnel(route: Route) {
+        val rings = movementTunnel(route.opticalPath)
+        for ((index, ring) in rings.withIndex()) {
+            val done = ring.fraction <= route.progress
+            for (n in ring.points.indices) {
+                val next = (n+1) % ring.points.size
+                line(ring.points[n].floorPoint(),ring.points[next].floorPoint(),done)
+                if (index == 0) continue
+                val prior = rings[index-1]
+                if (n % 2 == 0) {
+                    line(prior.points[n].floorPoint(),ring.points[n].floorPoint(),done)
+                    quad(FloorQuad(prior.points[n].floorPoint(),prior.points[next].floorPoint(),
+                        ring.points[n].floorPoint(),ring.points[next].floorPoint()),0,
+                        .65f,.9f,1f,if(done) .035f else .08f)
+                }
+            }
+        }
     }
 
     private fun vertex(point: FloorPoint, u: Float, v: Float) {

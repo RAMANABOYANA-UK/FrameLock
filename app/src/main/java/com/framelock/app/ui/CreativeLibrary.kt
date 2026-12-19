@@ -90,7 +90,13 @@ internal fun CreativeGuide(shot: ShotType, onBack: () -> Unit, onCapture: () -> 
                 Text(shot.name, fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Paper)
                 Body(friendlyDescription(shot))
                 Column(Modifier.fillMaxWidth().glass(22.dp).padding(10.dp)) {
-                    AndroidView(factory = { ShotIllustrationView(it, shot.id) }, modifier = Modifier.fillMaxWidth().height(210.dp))
+                    if (shot.id in com.framelock.app.spatialPracticeIds) {
+                        Label("Illustrated rehearsal · Drag to rotate · Tap to replay", Lime)
+                        AndroidView(factory = { com.framelock.app.HolographicPreviewView(it, shot.id) },
+                            modifier = Modifier.fillMaxWidth().height(210.dp))
+                    } else {
+                        AndroidView(factory = { ShotIllustrationView(it, shot.id) }, modifier = Modifier.fillMaxWidth().height(210.dp))
+                    }
                 }
                 Pane("When to use it") { Body(whenToUse(shot), Paper) }
                 Label("How to shoot · Tap each step as you go", Lime)
