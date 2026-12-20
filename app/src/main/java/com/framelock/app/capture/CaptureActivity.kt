@@ -483,8 +483,6 @@ class CaptureActivity : ComponentActivity() {
                             if (coachHint.isNotBlank() && !memoryVisible && (!guides || coach?.id in listOf("dolly_out","pull_out"))) Body(coachHint, Paper)
                         }
                     }
-                    if(stage==Stage.CLOSED) OriginalOptions()
-                    if(!immersive && coaching==null && stage==Stage.READY && !memoryVisible && !scoutOpen) engine?.camera?.let { cam ->
                     if (!memoryVisible && !scoutOpen) captureDetails?.let { details ->
                         val notices = buildCaptureNotices(details.requested,details.actual).filterNot { it in dismissedNotices }
                         CaptureNoticeBanner(notices,{ detailsOpen = true },{ dismissedNotices = dismissedNotices + notices })
@@ -493,7 +491,7 @@ class CaptureActivity : ComponentActivity() {
                         OriginalOptions()
                         if (captureDetails != null) Action("Capture details", primary = false) { detailsOpen = true }
                     }
-                    if(stage==Stage.READY && !memoryVisible && !scoutOpen) engine?.camera?.let { cam ->
+                    if(!immersive && coaching==null && stage==Stage.READY && !memoryVisible && !scoutOpen) engine?.camera?.let { cam ->
                         cam.cameraInfo.zoomState.value?.let { zoom ->
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center) {
                                 zoomChips(zoom.minZoomRatio,zoom.maxZoomRatio).forEach { ratio ->

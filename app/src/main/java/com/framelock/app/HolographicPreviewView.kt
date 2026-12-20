@@ -80,7 +80,9 @@ internal class HolographicPreviewView(context: Context, private val shotId: Stri
                 val elbow=(side+hand)*.5+Vector3(sign*.07,-.14,0.0)
                 line(side,elbow,color); line(elbow,hand,color)
             }
-            canvas.drawCircle(px(x,z),py(x,1.65*.94,z),scale*.11f,paint)
+            val head=base+Vector3(0.0,height*.94,0.0)
+            paint.color=color
+            canvas.drawCircle(px(head.x,head.z),py(head.x,head.y,head.z),scale*.11f,paint)
         }
         when(recipe?.subject) {
             InstructionalSubject.PRODUCT -> {
