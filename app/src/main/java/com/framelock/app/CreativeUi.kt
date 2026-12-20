@@ -1,5 +1,6 @@
 package com.framelock.app
 
+import androidx.core.graphics.withSave
 import android.content.Context
 import android.graphics.*
 import android.graphics.drawable.GradientDrawable
@@ -114,6 +115,8 @@ internal fun filterShots(
 internal class ShotIllustrationView(context: Context, private val shotId: String) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val density = resources.displayMetrics.density
+    constructor(context:Context):this(context,"medium")
+    private val arrowPath=Path()
     private var phase = 0f
     private var lastTime = 0L
     init { contentDescription = "Animated illustration showing ${shotId.replace('_', ' ')} camera movement" }
@@ -181,23 +184,24 @@ internal class ShotIllustrationView(context: Context, private val shotId: String
         }
         paint.style = Paint.Style.FILL
         paint.color = FrameLockStyle.blue
-        canvas.save()
-        if (shotId == "pan" || shotId == "tilt") canvas.rotate(55f * sin(t * PI * 2).toFloat(), phoneX, phoneY)
-        canvas.drawLine(phoneX, phoneY - 5f * density, cx, cy + 18f * density, paint)
-        val dx = cx - phoneX
-        val dy = cy + 18f * density - phoneY
-        val angle = atan2(dy, dx)
-        val tip = 7f * density
-        val path = Path().apply {
-            moveTo(cx, cy + 18f * density)
-            lineTo(cx - tip * cos(angle - .55f), cy + 18f * density - tip * sin(angle - .55f))
-            lineTo(cx - tip * cos(angle + .55f), cy + 18f * density - tip * sin(angle + .55f))
-            close()
+        canvas.withSave {
+            if (shotId == "pan" || shotId == "tilt") canvas.rotate(55f * sin(t * PI * 2).toFloat(), phoneX, phoneY)
+            canvas.drawLine(phoneX, phoneY - 5f * density, cx, cy + 18f * density, paint)
+            val dx = cx - phoneX
+            val dy = cy + 18f * density - phoneY
+            val angle = atan2(dy, dx)
+            val tip = 7f * density
+            val path = arrowPath.apply {
+                rewind()
+                moveTo(cx, cy + 18f * density)
+                lineTo(cx - tip * cos(angle - .55f), cy + 18f * density - tip * sin(angle - .55f))
+                lineTo(cx - tip * cos(angle + .55f), cy + 18f * density - tip * sin(angle + .55f))
+                close()
+            }
+            canvas.drawPath(path, paint)
+            paint.color = FrameLockStyle.blue
+            canvas.drawRoundRect(phoneX - 10f * density, phoneY - 15f * density, phoneX + 10f * density, phoneY + 15f * density, 5f * density, 5f * density, paint)
         }
-        canvas.drawPath(path, paint)
-        paint.color = FrameLockStyle.blue
-        canvas.drawRoundRect(phoneX - 10f * density, phoneY - 15f * density, phoneX + 10f * density, phoneY + 15f * density, 5f * density, 5f * density, paint)
-        canvas.restore()
         paint.color = FrameLockStyle.white
         paint.textSize = 11f * density
         canvas.drawText("SUBJECT", cx - 26f * density, cy - 23f * density, paint)

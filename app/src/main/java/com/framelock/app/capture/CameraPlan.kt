@@ -59,7 +59,7 @@ internal fun CameraManager.plan(mode: Mode, display: Int, option: Int, preferred
             val minimum = runCatching { map.getOutputMinFrameDuration(MediaRecorder::class.java, size) }.getOrDefault(0L)
             val supported = (minimum == 0L || minimum <= 1_000_000_000.0 / format.fps * 1.01) &&
                 encoders.any { (_, caps) ->
-                    runCatching { caps.areSizeAndRateSupported(format.width, format.height, format.fps.toDouble()) &&
+                    runCatching { caps != null && caps.areSizeAndRateSupported(format.width, format.height, format.fps.toDouble()) &&
                         format.bitrate in caps.bitrateRange }.getOrDefault(false)
                 }
             if (!supported) CameraDiagnostics.record("Rejected $format: camera duration or AVC encoder limits")

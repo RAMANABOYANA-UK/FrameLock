@@ -1,5 +1,6 @@
 package com.framelock.app
 
+import androidx.core.content.edit
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
@@ -17,8 +18,8 @@ class CreativeActivity : ComponentActivity() {
 
     private lateinit var library: List<ShotType>
 
-    override fun onCreate(state: Bundle?) {
-        super.onCreate(state)
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         FrameLockStyle.init(this)
         library = AssetShotLibrary.load(assets)
         home()
@@ -38,7 +39,7 @@ class CreativeActivity : ComponentActivity() {
             }
         })
     }
-    private fun finishWelcome() { prefs.edit().putBoolean("welcomed", true).apply(); home() }
+    private fun finishWelcome() { prefs.edit { putBoolean("welcomed", true) }; home() }
 
     private fun home() {
         val recent = prefs.getString("lastShot", null)?.let { id -> library.find { it.id == id } }
@@ -70,7 +71,7 @@ class CreativeActivity : ComponentActivity() {
         setContentView(androidx.compose.ui.platform.ComposeView(this).apply {
             setContent {
                 com.framelock.app.ui.CreativeSettings(experience(), ::home, { level ->
-                    prefs.edit().putString("level", level.name).apply()
+                    prefs.edit { putString("level", level.name) }
                     settings()
                 }, ::diagnostics, { welcome(0) })
             }
@@ -102,7 +103,7 @@ class CreativeActivity : ComponentActivity() {
     }
 
     private fun coach(shot: ShotType) {
-        prefs.edit().putString("lastShot", shot.id).apply()
+        prefs.edit { putString("lastShot", shot.id) }
         setContentView(androidx.compose.ui.platform.ComposeView(this).apply {
             setContent {
                 com.framelock.app.ui.CreativeGuide(shot, { catalog(shot.category) }, { camera(shot.id) },
@@ -127,7 +128,7 @@ class CreativeActivity : ComponentActivity() {
         }
     }
     private fun camera(shot: String? = null, recreate: Boolean = false) {
-        if (shot != null) prefs.edit().putString("lastShot", shot).apply()
+        if (shot != null) prefs.edit { putString("lastShot", shot) }
         startActivity(Intent(this, CaptureActivity::class.java).putExtra("coachShot", shot).putExtra("recreate", recreate))
     }
 }

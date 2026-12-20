@@ -1,5 +1,6 @@
 package com.framelock.app
 
+import androidx.core.content.edit
 import android.Manifest
 
 import android.content.Intent
@@ -659,7 +660,7 @@ class ArActivity : ComponentActivity() {
             }
             Action(if (haptics) "Crossing vibration on" else "Crossing vibration off", primary = false) {
                 haptics = !haptics
-                getSharedPreferences("creative", 0).edit().putBoolean("haptics", haptics).apply()
+                getSharedPreferences("creative", 0).edit { putBoolean("haptics", haptics) }
             }
             Action("Reset marks", Glyph.Retry, false) { confirm = mode }
             if (experience() == Experience.PRO) {
@@ -852,10 +853,26 @@ class ArActivity : ComponentActivity() {
                 view.onResume()
                 return
             }
-            val surface = GLSurfaceView(this)
-            surface.setOnTouchListener { _, event ->
-                if (!recreate && event.actionMasked == MotionEvent.ACTION_UP) actors.tap(event.x, event.y)
-                true
+            val surface = object : GLSurfaceView(this@ArActivity) {
+                private var tapPoint: android.graphics.PointF? = null
+                init {
+                    isClickable=true
+                    contentDescription=context.getString(R.string.place_actor)
+                }
+                override fun onTouchEvent(event:MotionEvent):Boolean {
+                    if(event.actionMasked==MotionEvent.ACTION_UP) {
+                        tapPoint=android.graphics.PointF(event.x,event.y)
+                        performClick()
+                    }
+                    return true
+                }
+                override fun performClick():Boolean {
+                    super.performClick()
+                    val point=tapPoint
+                    tapPoint=null
+                    if(!recreate) actors.tap(point?.x ?: width/2f,point?.y ?: height/2f)
+                    return true
+                }
             }
             surface.setEGLContextClientVersion(2)
             surface.setRenderer(PreviewRenderer(

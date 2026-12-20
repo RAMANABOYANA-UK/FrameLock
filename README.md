@@ -34,7 +34,7 @@ Choose **Open camera** for photos and videos. The four Studio tools are Projects
 - **Watch the 9s demo** illustrates a conversation cut using a mirrored still. Tap Watch the fix to compare a safer camera path.
 - **AR guide** is optional rehearsal. Sweep sideways over a textured floor and aim the green circle at each person’s feet, at least 30 cm apart. Use the mark buttons, lock your side and track the take. If the floor is shiny, try a rug or use Open camera without AR. Marks are fixed and need resetting when actors move. Scroll down on the home page to open AR history. Reviews contain path measurements, not video.
 
-The integrated Android build uses Gradle 8.10.2, AGP 8.7.2, SDK 35 and Android Studio’s bundled Java 21. Run `gradlew.bat :app:assembleDebug :app:testDebugUnitTest :core-continuity:test :app:lintDebug`. The APK is under `app/build/outputs/apk/debug`.
+The integrated Android build uses Gradle 9.7.1, AGP 9.5.3, compile SDK 37.1 and Android Studio’s bundled Java 21. Run `gradlew.bat :app:assembleDebug :app:testDebugUnitTest :core-continuity:test :app:lintDebug`. The APK is under `app/build/outputs/apk/debug`.
 
 
 **An Android camera assistant for photography, filmmaking and visual continuity.**
@@ -93,7 +93,7 @@ Spatial coordinates use metres with Y up and X/Z on the ground plane. Camera yaw
 ### Requirements
 
 - Android Studio with JDK 17 or compatible tooling.
-- Android SDK 35 and an Android device or emulator running Android 8.0 (API 26) or later.
+- Android SDK 37.1 and an Android device or emulator running Android 9 (API 28) or later.
 - A rear camera for capture. A compatible device with Google Play Services for AR is required for live world-space guidance.
 
 Clone the repository:

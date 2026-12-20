@@ -1,5 +1,6 @@
 package com.framelock.app.capture
 
+import androidx.core.graphics.get
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
@@ -91,7 +92,7 @@ internal fun BoxScope.LiveCoach(view:TextureView,config:Coaching,steps:List<Floa
                             for(y in 0 until bitmap.height step 5) {
                                 var prev=-1
                                 for(x in 0 until bitmap.width step 5) {
-                                    val v=(bitmap.getPixel(x,y) shr 8) and 255
+                                    val v=(bitmap[x,y] shr 8) and 255
                                     if(prev>=0 && (x<bitmap.width/6 || x>bitmap.width*5/6)) {
                                         border++; if(abs(v-prev)>45) edges++
                                     }

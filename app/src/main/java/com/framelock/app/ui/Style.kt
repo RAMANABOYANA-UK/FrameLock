@@ -150,7 +150,7 @@ private fun DrawScope.photo(image: ImageBitmap, screen: IntSize, fill: Boolean) 
 @Composable
 internal fun StudioTheme(imageId: Int?, camera: ImageBitmap?, reverseDemo: Boolean = false, content: @Composable () -> Unit) {
     var screen by remember { mutableStateOf(IntSize.Zero) }
-    val resources = LocalContext.current.resources
+    val resources = androidx.compose.ui.platform.LocalResources.current
     val preferences = LocalContext.current.getSharedPreferences("creative", 0)
     var contrast by remember { mutableStateOf(preferences.getBoolean("contrast", false)) }
     DisposableEffect(preferences) {

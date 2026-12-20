@@ -1,5 +1,6 @@
 package com.framelock.app.capture
 
+import androidx.core.content.edit
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -36,14 +37,14 @@ class FilmProjectActivity : ComponentActivity() {
     private val store get() = ProjectStore(fileFor(active))
     private fun switchProject(id: String, film: FilmProject) {
         active = id
-        prefs.edit().putString("active", id).apply()
+        prefs.edit { putString("active", id) }
         project = film
         failure = null
         target = null
     }
     private val library by lazy { AssetShotLibrary.load(assets).associateBy { it.id } }
     private var project by mutableStateOf<FilmProject?>(null)
-    private var resolution by mutableStateOf(720)
+    private var resolution by mutableIntStateOf(720)
     private var landscape by mutableStateOf(false)
     private var progress by mutableStateOf<Int?>(null)
     private var failure by mutableStateOf<String?>(null)
@@ -57,11 +58,11 @@ class FilmProjectActivity : ComponentActivity() {
             persist()
         }
     }
-    override fun onCreate(state: Bundle?) {
-        super.onCreate(state)
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         active = prefs.getString("active", active) ?: active
         project = runCatching { store.load() }.getOrNull()
-        target = state?.getString("target")
+        target = savedInstanceState?.getString("target")
         setContent { Timeline() }
     }
     override fun onSaveInstanceState(outState: Bundle) {

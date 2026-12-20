@@ -1,5 +1,7 @@
 package com.framelock.app
 
+import androidx.core.net.toUri
+import androidx.core.content.edit
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -120,7 +122,7 @@ class StudioActivity : ComponentActivity() {
                     checkFaces = checkFaces, faceTip = faceTip,
                     onCheckFaces = { checkFaces = it },
                     onPlan = { plan ->
-                        getPreferences(MODE_PRIVATE).edit().putString("plan", Json.encodeToString(plan)).apply()
+                        getPreferences(MODE_PRIVATE).edit { putString("plan", Json.encodeToString(plan)) }
                         restorePlan(plan)
                     },
                     onRetry = ::retryCamera,
@@ -311,7 +313,7 @@ class StudioActivity : ComponentActivity() {
 
     private fun retryCamera() {
         if (status == CameraStatus.DENIED && !shouldShowRequestPermissionRationale(Manifest.permission.CAMERA)) {
-            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:$packageName".toUri()))
         } else {
             permissionRequested = false
             checkCamera()

@@ -87,7 +87,7 @@ internal fun AxisMap(
                 val point = if (sample.trackingState == TrackingState.TRACKING)
                     projection.project(sample.position).offset() else null
                 if (previous != null && point != null) {
-                    drawLine(Paper.copy(.65f), previous!!, point, 1.4f * unit, StrokeCap.Round)
+                    drawLine(Paper.copy(.65f), previous, point, 1.4f * unit, StrokeCap.Round)
                 }
                 previous = point
             }

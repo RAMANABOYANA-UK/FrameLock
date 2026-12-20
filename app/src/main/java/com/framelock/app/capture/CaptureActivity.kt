@@ -1,5 +1,6 @@
 package com.framelock.app.capture
 
+import androidx.core.net.toUri
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.*
 import androidx.compose.foundation.layout.*
@@ -144,9 +145,9 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
 
     }
 
-    override fun onCreate(state: Bundle?) {
-        super.onCreate(state)
-        mode = if ((state?.getBoolean("video") ?: (coach != null || intent.getBooleanExtra("projectCapture", false)))) Mode.VIDEO else Mode.PHOTO
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        mode = if ((savedInstanceState?.getBoolean("video") ?: (coach != null || intent.getBooleanExtra("projectCapture", false)))) Mode.VIDEO else Mode.PHOTO
         profile = when {
             intent.getBooleanExtra("recreate",false) -> Profile.FRAME_MEMORY
             coach != null -> Profile.forShot(coach?.id,true)
@@ -336,7 +337,7 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
                             if (coachHint.isNotBlank() && !memoryVisible && (!guides || coach?.id in listOf("dolly_out","pull_out"))) Body(coachHint, Paper)
                         }
                     }
-                    if (memoryVisible) AndroidView({ memory.panel }, Modifier.fillMaxWidth().height(310.dp))
+                    if (memoryVisible) AndroidView({ memory.panel }, Modifier.fillMaxWidth().heightIn(max=310.dp).fillMaxHeight(if(androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height < with(androidx.compose.ui.platform.LocalDensity.current) { 480.dp.roundToPx() }) .52f else 1f))
                     else if (!scoutOpen && !immersive) CameraControls(
                         mode, stage, audio, granted(Manifest.permission.CAMERA), plan?.output?.fps != 0,
                         ::select, ::trigger, { arm(false); optionsVisible = true }, {
@@ -382,7 +383,8 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
                     fun toggle(name: String) { expanded = if (expanded == name) "" else name }
                     ToggleRow("Visual guides",guides) { guides=it }
                     if (guides) {
-                        androidx.compose.material3.Slider(opacity,{ opacity=it },valueRange=.15f..1f,colors=androidx.compose.material3.SliderDefaults.colors(thumbColor=Lime,activeTrackColor=Lime))
+                        val alphaState=androidx.compose.material3.rememberSliderState(opacity,0,.15f..1f)
+                        androidx.compose.material3.Slider(alphaState,{ alphaState.value=it; opacity=it },colors=androidx.compose.material3.SliderDefaults.colors(thumbColor=Lime,activeTrackColor=Lime))
                         Body("Guide opacity · tap a textured detail to follow it. Hold to reset.")
                         Action("Visual tools · "+tool.name,Glyph.Grid,false) { toggle("tools") }
                         if (expanded=="tools") {
@@ -582,7 +584,7 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
                 granted(Manifest.permission.CAMERA) -> connect()
                 permissionAttempted && !shouldShowRequestPermissionRationale(Manifest.permission.CAMERA) ->
                     startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        android.net.Uri.parse("package:$packageName")))
+                        "package:$packageName".toUri()))
                 else -> {
                     permissionAttempted = true
                     permission.launch(Manifest.permission.CAMERA)

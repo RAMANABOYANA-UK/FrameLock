@@ -15,11 +15,12 @@ internal class ReferenceGhost(context: Context) : ImageView(context) {
         style=Paint.Style.STROKE
         strokeWidth=3f
     }
+    private val rect=RectF()
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val region=subject ?: return
         val image=drawable ?: return
-        val rect=RectF(
+        rect.set(
             (region.left*image.intrinsicWidth).toFloat(),(region.top*image.intrinsicHeight).toFloat(),
             (region.right*image.intrinsicWidth).toFloat(),(region.bottom*image.intrinsicHeight).toFloat()
         )

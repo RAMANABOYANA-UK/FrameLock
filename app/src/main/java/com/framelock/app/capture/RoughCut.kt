@@ -48,8 +48,7 @@ internal object RoughCut {
                         Presentation.LAYOUT_SCALE_TO_FIT)
                 ))).build()
             }
-            val composition = Composition.Builder(EditedMediaItemSequence(items))
-                .experimentalSetForceAudioTrack(true)
+            val composition = Composition.Builder(EditedMediaItemSequence.withAudioAndVideoFrom(items))
                 .setTransmuxAudio(false).setTransmuxVideo(false).build()
             transformer = Transformer.Builder(context)
                 .setVideoMimeType(MimeTypes.VIDEO_H264).setAudioMimeType(MimeTypes.AUDIO_AAC)

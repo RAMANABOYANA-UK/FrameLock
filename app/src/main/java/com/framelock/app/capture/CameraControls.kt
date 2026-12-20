@@ -24,6 +24,27 @@ internal fun CameraControls(mode: Mode, stage: Stage, audio: Boolean, permitted:
     val recording = stage == Stage.RECORDING
     val ready = stage == Stage.READY
     val video = mode == Mode.VIDEO
+    val window=androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
+    val density=androidx.compose.ui.platform.LocalDensity.current
+    if(with(density) { window.height.toDp()<480.dp && window.width.toDp()>=500.dp } && stage!=Stage.CLOSED) {
+        Row(Modifier.fillMaxWidth().padding(6.dp).glass(26.dp,true).padding(horizontal=12.dp,vertical=4.dp),
+            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+            if(ready) RoundAction(Glyph.Settings,"Camera settings",onClick=settings)
+            for(item in Mode.entries) {
+                Box(Modifier.weight(1f)) {
+                    Action(if(item==Mode.PHOTO) "Photo" else "Video",primary=item==mode,enabled=ready) { choose(item) }
+                }
+            }
+            if(video && ready) Box(Modifier.weight(1f)) {
+                Action(if(audio) "Mic on" else "Mic off",primary=false,onClick=mic)
+            }
+            Box(Modifier.weight(1.4f)) {
+                Action(when { recording -> "Stop"; video -> "Record"; else -> "Take photo" },
+                    if(recording) Glyph.Stop else Glyph.Camera,enabled=recording || ready && (!video || videoReady),onClick=shutter)
+            }
+        }
+        return
+    }
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp).glass(30.dp,true).padding(horizontal=9.dp,vertical=6.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
         if (stage == Stage.CLOSED) {

@@ -13,7 +13,7 @@ internal class LocalMedia(context: Context, mode: Mode) {
     private val suffix = if (mode == Mode.PHOTO) "jpg" else "mp4"
     private val name = "${System.currentTimeMillis()}-${UUID.randomUUID()}"
     val pending = File(folder, "$name.part")
-    val available get() = folder.usableSpace
+    val available get() = android.os.StatFs(folder.absolutePath).availableBytes
     fun finish(): File {
         check(pending.length() > 0) { "No media was written" }
         if (suffix == "mp4") {

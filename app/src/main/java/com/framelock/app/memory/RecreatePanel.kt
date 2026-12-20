@@ -101,8 +101,8 @@ internal class RecreatePanel(
                                 Box(Modifier.weight(1f)) { Action(name, primary = false) { ghost.alpha = alpha } }
                             }
                         }
-                        var level by remember { mutableFloatStateOf(ghostOpacity) }
-                        androidx.compose.material3.Slider(level, { level = it; ghostOpacity = it; ghost.alpha = it })
+                        val level=androidx.compose.material3.rememberSliderState(ghostOpacity)
+                        androidx.compose.material3.Slider(level, { level.value = it; ghostOpacity = it; ghost.alpha = it })
                         var vibrate by remember { mutableStateOf(vibrateOnMatch) }
                         Action(if (vibrate) "Vibration on" else "Vibrate when aligned", primary = false) {
                             vibrate = !vibrate
@@ -305,7 +305,7 @@ internal class RecreatePanel(
                                         ).joinToString("\n")
                                     } else when {
                                         filtered.withinTolerance -> "This view is close to your saved frame."
-                                        filtered.score != null -> filtered.instruction ?: "Move slowly until the saved frame lines up."
+                                        filtered.score != null -> filtered.instruction
                                         else -> "Alignment not verified yet. Hold steady and try again."
                                     }
                                 }

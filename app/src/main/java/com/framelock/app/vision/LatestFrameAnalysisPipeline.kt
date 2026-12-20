@@ -141,7 +141,7 @@ internal object VisualAnalysisRuntime {
             val start = System.nanoTime()
             val meta = frame.captureMetadata
             val camera=frame.camera
-            if (frame.epoch.isEmpty() && camera?.previewWidth!=null && camera.previewHeight!=null && frame.image!=null) {
+            if (frame.epoch.isEmpty() && camera.previewWidth!=null && camera.previewHeight!=null && frame.image!=null) {
                 val face=if(meta?.faceX!=null && meta.faceY!=null) Mark(meta.faceX,meta.faceY) else null
                 scopes.value=scope(id,start,frame.image,camera.previewWidth.toFloat()/camera.previewHeight,frame.rotationDegrees ?: 0,frame.mirrored,face,meta?.afState)
             }

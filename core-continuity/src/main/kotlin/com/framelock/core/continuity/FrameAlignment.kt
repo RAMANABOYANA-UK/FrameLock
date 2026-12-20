@@ -93,7 +93,7 @@ fun frameAlignment(spatial: SpatialError?, visual: VisualAlignment?, subject: Su
         spatial != null && !spatialGood -> {
             val t = spatial.translation
             val r = spatial.rotationDegrees
-            if (position!! >= rotation!!) {
+            if (position >= rotation!!) {
                 val axis = t.indices.maxBy { abs(t[it]) }
                 val direction = when (axis) { 0 -> if (t[axis]>0) "right" else "left"
                     1 -> if(t[axis]>0) "up" else "down"
@@ -109,7 +109,7 @@ fun frameAlignment(spatial: SpatialError?, visual: VisualAlignment?, subject: Su
         }
         subject != null && subject.error > 1 -> "Align the marked subject region with the ghost"
         !visualGood -> {
-            val errors = listOf(hypot(v!!.dx, v.dy)/0.06, abs(ln(v.scale))/0.10, abs(v.rotationDegrees)/7)
+            val errors = listOf(hypot(v.dx, v.dy)/0.06, abs(ln(v.scale))/0.10, abs(v.rotationDegrees)/7)
             when(errors.indices.maxBy { errors[it] }) {
                 0 -> "Align visible details with the ghost"
                 1 -> "Match the size of reference details"

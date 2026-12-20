@@ -17,7 +17,7 @@ internal class HolographicPreviewView(context: Context, private val shotId: Stri
     private var angle = -.65
     private var touchX = 0f
     private var started = SystemClock.uptimeMillis()
-    private val subject = Vector3(0.0,0.0,0.0)
+    constructor(context:Context):this(context,"medium")
     private val start = when (shotId) {
         "low_angle","ground_level","worm_eye" -> GuidePose(0.0,.55,2.1,0.0,.35)
         "high_angle","birds_eye" -> GuidePose(0.0,2.2,2.1,0.0,-.45)
@@ -27,58 +27,61 @@ internal class HolographicPreviewView(context: Context, private val shotId: Stri
     private val example = route(shotId,start,start,Vec2(0.0,0.0))
     private val path = example?.opticalPath?.takeIf { it.size>1 }?.let { CinematicPath(it.map { pose -> pose.spatial() }) }
 
+    private val tunnel=example?.let { movementTunnel(it.opticalPath) }.orEmpty()
+    private val second=shotId in setOf("dialogue","master","two_shot","group","reverse")
+    private val fixed=start.spatial()
+    private val lens=Vector3(0.0,0.0,-.45)
+    private val offsets=arrayOf(Vector3(-.15,-.2,-.45),Vector3(.15,-.2,-.45),
+        Vector3(.15,.2,-.45),Vector3(-.15,.2,-.45))
+    private val signs=doubleArrayOf(-1.0,1.0)
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val scale = min(width/6.4f,height/4.3f)
-        fun project(p:Vector3):Pair<Float,Float> {
-            val x=p.x*cos(angle)-p.z*sin(angle)
-            val z=p.x*sin(angle)+p.z*cos(angle)
-            return width*.5f+x.toFloat()*scale to height*.65f+(z*.48-p.y*.87).toFloat()*scale
-        }
-        fun line(a:Vector3,b:Vector3,color:Int) {
-            val (x,y)=project(a); val (u,v)=project(b)
+        val scale=min(width/6.4f,height/4.3f)
+        val c=cos(angle)
+        val s=sin(angle)
+        fun px(x:Double,z:Double)=width*.5f+(x*c-z*s).toFloat()*scale
+        fun py(x:Double,y:Double,z:Double)=height*.65f+((x*s+z*c)*.48-y*.87).toFloat()*scale
+        fun segment(x:Double,y:Double,z:Double,u:Double,v:Double,w:Double,color:Int) {
             paint.color=color
-            canvas.drawLine(x,y,u,v,paint)
+            canvas.drawLine(px(x,z),py(x,y,z),px(u,w),py(u,v,w),paint)
         }
-        val faint = 0xff514942.toInt()
-        val lime = 0xffffa126.toInt()
-        val white = 0xfffaf9f6.toInt()
+        fun line(a:Vector3,b:Vector3,color:Int)=segment(a.x,a.y,a.z,b.x,b.y,b.z,color)
+        val faint=0xff514942.toInt()
+        val lime=0xffffa126.toInt()
+        val white=0xfffaf9f6.toInt()
         for(n in -3..3) {
             val p=n*.5
-            line(Vector3(-1.5,0.0,p+.5),Vector3(1.5,0.0,p+.5),faint)
-            line(Vector3(p,0.0,-1.0),Vector3(p,0.0,2.0),faint)
+            segment(-1.5,0.0,p+.5,1.5,0.0,p+.5,faint)
+            segment(p,0.0,-1.0,p,0.0,2.0,faint)
         }
-        fun mannequin(base:Vector3, height:Double,color:Int, phone:Vector3?=null) {
-            val hip=base+Vector3(0.0,height*.48,0.0)
-            val shoulder=base+Vector3(0.0,height*.79,0.0)
-            line(hip,shoulder,color)
-            for(sign in listOf(-1.0,1.0)) {
-                val side=shoulder+Vector3(sign*.18,0.0,0.0)
-                line(shoulder,side,color)
-                line(hip,base+Vector3(sign*.15,0.0,0.0),color)
-                line(side,phone ?: base+Vector3(sign*.22,height*.48,0.0),color)
+        fun mannequin(x:Double,z:Double,color:Int,phone:Vector3?=null) {
+            val hip=1.65*.48
+            val shoulder=1.65*.79
+            segment(x,hip,z,x,shoulder,z,color)
+            for(sign in signs) {
+                val side=x+sign*.18
+                segment(x,shoulder,z,side,shoulder,z,color)
+                segment(x,hip,z,x+sign*.15,0.0,z,color)
+                segment(side,shoulder,z,phone?.x ?: (x+sign*.22),phone?.y ?: hip,phone?.z ?: z,color)
             }
-            val (x,y)=project(base+Vector3(0.0,height*.94,0.0))
-            paint.color=color
-            canvas.drawCircle(x,y,scale*.11f,paint)
+            canvas.drawCircle(px(x,z),py(x,1.65*.94,z),scale*.11f,paint)
         }
-        mannequin(subject,1.65,white)
-        if(shotId in setOf("dialogue","master","two_shot","group","reverse")) mannequin(Vector3(.65,0.0,0.0),1.65,white)
-        example?.let { plan -> movementTunnel(plan.opticalPath).forEach { ring ->
+        mannequin(0.0,0.0,white)
+        if(second) mannequin(.65,0.0,white)
+        tunnel.forEach { ring ->
             ring.points.indices.forEach { i -> line(ring.points[i],ring.points[(i+1)%ring.points.size],faint) }
-        } }
-        val fraction=((SystemClock.uptimeMillis()-started)%5000)/5000.0
-        val camera=path?.timed(fraction,1.0,Pacing.SMOOTH) ?: start.spatial()
-        val base=Vector3(camera.position.x,0.0,camera.position.z+.22)
-        mannequin(base,1.65,lime,camera.position)
-        val end=camera.world(Vector3(0.0,0.0,-.45))
-        line(camera.position,end,lime)
-        val corners=listOf(-1.0 to -1.0,1.0 to -1.0,1.0 to 1.0,-1.0 to 1.0).map { (x,y) ->
-            camera.world(Vector3(x*.15,y*.2,-.45))
         }
-        corners.indices.forEach { i ->
-            line(camera.position,corners[i],lime)
-            line(corners[i],corners[(i+1)%4],lime)
+        val fraction=((SystemClock.uptimeMillis()-started)%5000)/5000.0
+        val camera=path?.timed(fraction,1.0,Pacing.SMOOTH) ?: fixed
+        mannequin(camera.position.x,camera.position.z+.22,lime,camera.position)
+        line(camera.position,camera.world(lens),lime)
+        var last=camera.world(offsets.last())
+        for(offset in offsets) {
+            val corner=camera.world(offset)
+            line(camera.position,corner,lime)
+            line(last,corner,lime)
+            last=corner
         }
         postInvalidateDelayed(40)
     }

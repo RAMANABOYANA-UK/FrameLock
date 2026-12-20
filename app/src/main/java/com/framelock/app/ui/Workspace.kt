@@ -9,6 +9,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.*
 import androidx.compose.material3.Text
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.SolidColor
@@ -44,8 +45,14 @@ internal fun Pane(title: String, content: @Composable ColumnScope.() -> Unit) {
 @Composable
 internal fun Field(title: String, value: String, change: (String) -> Unit) {
     Label(title)
-    BasicTextField(value, change, Modifier.fillMaxWidth().glass(14.dp).padding(14.dp),
-        singleLine = true, textStyle = TextStyle(color = Paper, fontSize = 16.sp), cursorBrush = SolidColor(Lime))
+    val input=rememberTextFieldState(value)
+    val onChange by rememberUpdatedState(change)
+    LaunchedEffect(value) {
+        if(input.text.toString()!=value) input.setTextAndPlaceCursorAtEnd(value)
+    }
+    LaunchedEffect(input) { snapshotFlow { input.text.toString() }.collect { onChange(it) } }
+    BasicTextField(input, Modifier.fillMaxWidth().glass(14.dp).padding(14.dp),
+        lineLimits = TextFieldLineLimits.SingleLine, textStyle = TextStyle(color = Paper, fontSize = 16.sp), cursorBrush = SolidColor(Lime))
 }
 
 @Composable

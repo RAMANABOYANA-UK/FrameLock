@@ -1,5 +1,6 @@
 package com.framelock.app.memory
 
+import androidx.core.graphics.createBitmap
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -10,6 +11,14 @@ import android.view.View
 import com.framelock.core.model.FrameSubject
 
 internal class SubjectSelection(context: Context, private val bitmap: Bitmap, initial: FrameSubject?) : View(context) {
+    constructor(context:Context):this(context,createBitmap(1,1,Bitmap.Config.ARGB_8888),null)
+    init { isClickable=true;contentDescription=context.getString(com.framelock.app.R.string.select_region) }
+    override fun performClick():Boolean {
+        super.performClick()
+        region=FrameSubject(.25,.25,.75,.75)
+        invalidate()
+        return true
+    }
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
     private val imageRect=RectF()
     var region=initial
@@ -40,6 +49,7 @@ internal class SubjectSelection(context: Context, private val bitmap: Bitmap, in
         return when(event.action) {
             MotionEvent.ACTION_DOWN -> { startX=x; startY=y; true }
             MotionEvent.ACTION_MOVE,MotionEvent.ACTION_UP -> {
+                if(event.action==MotionEvent.ACTION_UP && kotlin.math.abs(x-startX)<.01 && kotlin.math.abs(y-startY)<.01) return performClick()
                 region=FrameSubject(minOf(startX,x),minOf(startY,y),maxOf(startX,x),maxOf(startY,y))
                 invalidate()
                 true

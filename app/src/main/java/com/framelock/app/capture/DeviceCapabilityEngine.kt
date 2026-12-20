@@ -40,7 +40,7 @@ internal object DeviceCapabilityEngine {
                     lenses.add(lens)
                     val equivalent = lens.equivalent
                     appendLine("Camera $id · facing ${c[C.LENS_FACING]} · level ${c[C.INFO_SUPPORTED_HARDWARE_LEVEL]}")
-                    if (Build.VERSION.SDK_INT>=28) appendLine("Physical IDs ${c.physicalCameraIds}")
+                    appendLine("Physical IDs ${c.physicalCameraIds}")
                     if (Build.VERSION.SDK_INT>=30) appendLine("Zoom ${c[C.CONTROL_ZOOM_RATIO_RANGE]}")
                     if (Build.VERSION.SDK_INT>=33) appendLine("Dynamic range ${c[C.REQUEST_AVAILABLE_DYNAMIC_RANGE_PROFILES]?.supportedProfiles}")
                     appendLine("Sensor $size · focal mm ${focal?.joinToString()} · closest focus $focus D")

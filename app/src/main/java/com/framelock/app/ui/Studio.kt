@@ -1,5 +1,6 @@
 package com.framelock.app.ui
 
+import androidx.core.content.edit
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
@@ -170,7 +171,7 @@ internal fun Studio(
                     Panel.MAP -> MapDetail(state, ::close)
                     Panel.TOOLS -> Tools(
                         state, demo, grid, haptics, safeRoute, checkFaces, onCheckFaces, ::close,
-                        onGrid = { grid = it }, onHaptics = { prefs.edit().putBoolean("haptics", it).apply() },
+                        onGrid = { grid = it }, onHaptics = { prefs.edit { putBoolean("haptics", it) } },
                         onRoute = { safeRoute = it }, onIntentional = session::intentional,
                         onLock = ::lock, onReset = { panel = Panel.RESET }
                     )

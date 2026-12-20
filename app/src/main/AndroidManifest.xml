@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <queries><intent><action android:name="android.intent.action.TTS_SERVICE" /></intent></queries>
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.INTERNET" />
@@ -16,6 +15,8 @@
 
     <application
         android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:label="FrameLock"
         android:icon="@drawable/ic_framelock"
         android:supportsRtl="true">
@@ -25,7 +26,6 @@
         </provider>
         <activity
             android:name=".StudioActivity" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
-            android:screenOrientation="portrait"
             android:exported="true"
             android:theme="@style/FrameLockTheme">
             <intent-filter>
@@ -34,14 +34,14 @@
             </intent-filter>
         </activity>
 
-        <activity android:name=".capture.FilmProjectActivity" android:exported="false" android:screenOrientation="portrait" android:theme="@style/FrameLockTheme" />
+        <activity android:name=".capture.FilmProjectActivity" android:exported="false" android:theme="@style/FrameLockTheme" />
         <activity android:name=".capture.CaptureActivity" android:exported="false"
-            android:screenOrientation="portrait" android:theme="@style/FrameLockTheme" />
+            android:theme="@style/FrameLockTheme" />
         <activity android:name=".capture.MediaReviewActivity" android:exported="false"
-            android:screenOrientation="portrait" android:theme="@style/FrameLockTheme" />
+            android:theme="@style/FrameLockTheme" />
 
-        <activity android:name=".CreativeActivity" android:exported="false" android:screenOrientation="portrait" android:theme="@style/FrameLockTheme" />
-        <activity android:name=".ArActivity" android:exported="false" android:screenOrientation="portrait" android:theme="@style/FrameLockTheme" />
+        <activity android:name=".CreativeActivity" android:exported="false" android:theme="@style/FrameLockTheme" />
+        <activity android:name=".ArActivity" android:exported="false" android:theme="@style/FrameLockTheme" />
         <!-- Clean Camera2 capture remains available without Play Services for AR. -->
         <meta-data
             android:name="com.google.ar.core"

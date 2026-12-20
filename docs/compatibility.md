@@ -10,7 +10,7 @@ Debug ArCapabilities supplies the diagnostic dialog. Release suppresses that dia
 
 | Capability | Requirement | Behavior when unavailable |
 | --- | --- | --- |
-| Clean capture | Android 8.0 or later, camera permission, rear Camera2 device and preview output | Permission retry or error with a return path. Review is available without an active camera. |
+| Clean capture | Android 9 or later, camera permission, rear Camera2 device and preview output | Permission retry or error with a return path. Review is available without an active camera. |
 | Photo | Advertised JPEG size and working preview plus still stream | Prefer the largest size up to 12.6 MP. Use **Lower size** when offered. |
 | Video | Numeric rear camera ID, compatible H.264 CamcorderProfile, matching recorder output size and two working surfaces | Prefer 1080p at a target of 30 fps. Offer lower advertised profiles up to 30 fps. No invented formats. Unsupported video leaves photo mode available. |
 | Sound | Working microphone and explicit audio permission | Silent by default. Denial keeps video silent. For an audio initialization error, retry with the mic off. |

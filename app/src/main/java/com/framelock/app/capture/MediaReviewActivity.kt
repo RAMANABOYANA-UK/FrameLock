@@ -1,12 +1,13 @@
 package com.framelock.app.capture
 
+import androidx.core.graphics.scale
 import com.framelock.app.vision.*
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
-import android.media.ExifInterface
+import androidx.exifinterface.media.ExifInterface
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
@@ -64,8 +65,8 @@ class MediaReviewActivity : ComponentActivity() {
         browsing=true
     }
 
-    override fun onCreate(state: Bundle?) {
-        super.onCreate(state)
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         browsing=fromGallery
         viewer = FrameLayout(this)
         setContent {
@@ -77,12 +78,7 @@ class MediaReviewActivity : ComponentActivity() {
                     val retriever=android.media.MediaMetadataRetriever()
                     try {
                         retriever.setDataSource(file.path)
-                        if(android.os.Build.VERSION.SDK_INT>=27)
                         retriever.getScaledFrameAtTime(0,android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC,420,420)
-                    else retriever.getFrameAtTime(0,android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)?.let { frame ->
-                        val scale=420f/maxOf(frame.width,frame.height)
-                        Bitmap.createScaledBitmap(frame,(frame.width*scale).toInt().coerceAtLeast(1),(frame.height*scale).toInt().coerceAtLeast(1),true)
-                    }
                     } finally { retriever.release() }
                 }
             }) { browsing=false; show(it) }
@@ -164,7 +160,7 @@ class MediaReviewActivity : ComponentActivity() {
 
     private fun inspect(file: File): Appearance? = runCatching {
         val source = thumbnail(file)
-        val small = Bitmap.createScaledBitmap(source,192,192,true)
+        val small = source.scale(192,192)
         val pixels = IntArray(192*192)
         small.getPixels(pixels,0,192,0,0,192,192)
         val gray = ByteArray(pixels.size) { i ->
@@ -247,7 +243,7 @@ class MediaReviewActivity : ComponentActivity() {
         if (file == null) {
             status = "No captures yet. Return to the camera to make your first shot."
             viewer.addView(TextView(this).apply {
-                text = "Your film starts here"
+                setText(com.framelock.app.R.string.first_film)
                 textSize = 24f
                 gravity = android.view.Gravity.CENTER
                 setTextColor(com.framelock.app.FrameLockStyle.muted)

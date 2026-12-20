@@ -1,5 +1,6 @@
 package com.framelock.app
 
+import androidx.core.graphics.withTranslation
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -26,7 +27,7 @@ internal class MiniMapView(context: Context) : View(context) {
     private var legalSide: LegalSide? = null
     private var warning = LineWarning.GREY
     var route:com.framelock.app.ar.gl.Route?=null
-        set(value) { field=value;invalidate() }
+        set(value) { field=value;refreshMap();invalidate() }
     private var single = false
     private var isometric=false
     private var azimuth=0.0
@@ -35,14 +36,17 @@ internal class MiniMapView(context: Context) : View(context) {
         contentDescription="Spatial map. Tap to switch top-down and isometric views."
         setOnClickListener { isometric=!isometric; azimuth=0.0; zoom=1.0; invalidate() }
         setOnLongClickListener { if(isometric) { azimuth+=Math.PI/4; invalidate(); true } else false }
-        val scale=android.view.ScaleGestureDetector(context,object:android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+    }
+    private val scaleDetector=android.view.ScaleGestureDetector(context,object:android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
             override fun onScale(detector:android.view.ScaleGestureDetector):Boolean {
                 zoom=(zoom*detector.scaleFactor).coerceIn(.6,2.0)
                 invalidate()
                 return true
             }
         })
-        setOnTouchListener { _,event -> scale.onTouchEvent(event); scale.isInProgress }
+    override fun dispatchTouchEvent(event:android.view.MotionEvent):Boolean {
+        scaleDetector.onTouchEvent(event)
+        return super.dispatchTouchEvent(event)
     }
 
     fun update(positions: ActorPositions, pose: CameraPose?, side: LegalSide?, color: LineWarning,
@@ -52,7 +56,23 @@ internal class MiniMapView(context: Context) : View(context) {
         camera = pose
         legalSide = side
         warning = color
+        refreshMap()
         invalidate()
+    }
+
+    private var projection:MapProjection?=null
+    override fun onSizeChanged(w:Int,h:Int,oldw:Int,oldh:Int) {
+        super.onSizeChanged(w,h,oldw,oldh)
+        refreshMap()
+    }
+    private fun refreshMap() {
+        val a=actors.a ?: return
+        val b=actors.b
+        val pose=camera
+        val unit=minOf(width,height)/150f
+        if(width<=0 || height<=0) return
+        projection = MapProjection(a, b ?: a, pose?.position, width.toFloat(), height.toFloat(), 23 * unit,
+            route?.let { (it.path+it.traveled).map { p -> p.point().position } }.orEmpty())
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -72,8 +92,7 @@ internal class MiniMapView(context: Context) : View(context) {
             drawMiniature(canvas,route!!,pose)
             return
         }
-        val map = MapProjection(a, b ?: a, pose?.position, width.toFloat(), height.toFloat(), 23 * unit,
-            route?.let { (it.path+it.traveled).map { p -> p.point().position } }.orEmpty())
+        val map=projection ?: return
         route?.let { r ->
             for (path in listOf(r.path,r.traveled)) {
                 paint.color=if(path===r.traveled) 0xffffa126.toInt() else if(r.deviating) 0xffff6240.toInt() else Color.WHITE
@@ -139,20 +158,19 @@ internal class MiniMapView(context: Context) : View(context) {
     private fun drawAxis(canvas: Canvas, a: MapPoint, b: MapPoint, unit: Float) {
         if (a == b) return
         val reach = hypot(width.toFloat(), height.toFloat())
-        canvas.save()
-        canvas.translate(a.x, a.y)
-        canvas.rotate(Math.toDegrees(atan2(b.y - a.y, b.x - a.x).toDouble()).toFloat())
-        // In this rotated frame +Y is RIGHT of A -> B. Shade the opposite half.
-        paint.color = 0x66EA4858
-        when (legalSide) {
-            LegalSide.RIGHT -> canvas.drawRect(-reach, -reach, reach, 0f, paint)
-            LegalSide.LEFT -> canvas.drawRect(-reach, 0f, reach, reach, paint)
-            else -> Unit
+        canvas.withTranslation(a.x, a.y) {
+            canvas.rotate(Math.toDegrees(atan2(b.y - a.y, b.x - a.x).toDouble()).toFloat())
+            // In this rotated frame +Y is RIGHT of A -> B. Shade the opposite half.
+            paint.color = 0x66EA4858
+            when (legalSide) {
+                LegalSide.RIGHT -> canvas.drawRect(-reach, -reach, reach, 0f, paint)
+                LegalSide.LEFT -> canvas.drawRect(-reach, 0f, reach, reach, paint)
+                else -> Unit
+            }
+            paint.color = Color.LTGRAY
+            paint.strokeWidth = 1.5f * unit
+            canvas.drawLine(-reach, 0f, reach, 0f, paint)
         }
-        paint.color = Color.LTGRAY
-        paint.strokeWidth = 1.5f * unit
-        canvas.drawLine(-reach, 0f, reach, 0f, paint)
-        canvas.restore()
     }
 
     private fun drawActor(canvas: Canvas, point: MapPoint, label: String, unit: Float) {
@@ -165,20 +183,19 @@ internal class MiniMapView(context: Context) : View(context) {
 
     private fun drawCamera(canvas: Canvas, point: MapPoint, yaw: Double, unit: Float) {
         val direction = headingVector(yaw)
-        canvas.save()
-        canvas.translate(point.x, point.y)
-        canvas.scale(unit, unit)
-        paint.color = warning.color
-        paint.strokeWidth = 2.5f
-        val dx = direction.x
-        val dy = direction.y
-        canvas.drawLine(0f, 0f, 20 * dx, 20 * dy, paint)
-        canvas.drawLine(20 * dx, 20 * dy, 14 * dx - 4 * dy, 14 * dy + 4 * dx, paint)
-        canvas.drawLine(20 * dx, 20 * dy, 14 * dx + 4 * dy, 14 * dy - 4 * dx, paint)
-        paint.color = Color.BLACK
-        canvas.drawCircle(0f, 0f, 7f, paint)
-        paint.color = warning.color
-        canvas.drawCircle(0f, 0f, 5.5f, paint)
-        canvas.restore()
+        canvas.withTranslation(point.x, point.y) {
+            canvas.scale(unit, unit)
+            paint.color = warning.color
+            paint.strokeWidth = 2.5f
+            val dx = direction.x
+            val dy = direction.y
+            canvas.drawLine(0f, 0f, 20 * dx, 20 * dy, paint)
+            canvas.drawLine(20 * dx, 20 * dy, 14 * dx - 4 * dy, 14 * dy + 4 * dx, paint)
+            canvas.drawLine(20 * dx, 20 * dy, 14 * dx + 4 * dy, 14 * dy - 4 * dx, paint)
+            paint.color = Color.BLACK
+            canvas.drawCircle(0f, 0f, 7f, paint)
+            paint.color = warning.color
+            canvas.drawCircle(0f, 0f, 5.5f, paint)
+        }
     }
 }

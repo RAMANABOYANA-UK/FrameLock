@@ -76,7 +76,7 @@ class ShootingUiTest {
     @Test fun cleanReviewShowsPointsAndSeparateOptionalAdvice() {
         val review = take()
         val rows = reviewRows(review)
-        assertEquals("Keep", rows.recommendation)
+        assertEquals("Keep", rows.scoreRecommendation)
         assertEquals("50/50 pts", rows.scored.first().points)
         assertEquals("Pass", rows.scored.first().label)
         assertFalse(rows.canKeep)
@@ -90,7 +90,7 @@ class ShootingUiTest {
 
     @Test fun crossingCanBeKeptOnceAndKeepsEventTimestamp() {
         val bad = reviewRows(take(cross = true))
-        assertEquals("Retake", bad.recommendation)
+        assertEquals("Retake", bad.scoreRecommendation)
         assertTrue(bad.canKeep)
         assertEquals("0/50 pts", bad.scored.first().points)
         assertEquals("00:01.0 – 00:02.0 · Not marked intentional", bad.eventLabels.single())
@@ -107,7 +107,8 @@ class ShootingUiTest {
             it.label == "Not verified" && verdictColor(it.verdict) == LineWarning.GREY.color
         })
         assertEquals(review.lineCheck.reason, rows.scored.first().reason)
-        assertEquals("Retake", rows.recommendation)
+        assertEquals(null, rows.scoreRecommendation)
+        assertEquals("Retake", rows.retakeAction)
         assertFalse(rows.canKeep)
     }
 }

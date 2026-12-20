@@ -13,7 +13,7 @@ internal class ArCapabilities {
 
     fun attach(panel: LinearLayout) {
         panel.addView(Button(panel.context).apply {
-            text = "ARCore capabilities"
+            setText(R.string.ar_capabilities)
             isAllCaps = false
             setOnClickListener {
                 AlertDialog.Builder(context)

@@ -19,7 +19,7 @@ internal class FrameStore(private val directory: File) {
     @Synchronized fun save(memory: FrameMemory, jpeg: ByteArray) {
         require(memory.version == 1 && memory.width > 0 && memory.height > 0 && jpeg.isNotEmpty())
         check(directory.isDirectory || directory.mkdirs())
-        check(directory.usableSpace > jpeg.size + 32L * 1024 * 1024) { "Free up storage before locking a frame." }
+        check(java.nio.file.Files.getFileStore(directory.toPath()).usableSpace > jpeg.size + 32L * 1024 * 1024) { "Free up storage before locking a frame." }
         val folder = base(memory.id)
         check(folder.mkdir()) { "Reference already exists" }
         image(memory.id).outputStream().use { stream ->

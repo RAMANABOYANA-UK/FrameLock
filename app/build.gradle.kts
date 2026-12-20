@@ -2,7 +2,6 @@ import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
 }
@@ -19,14 +18,14 @@ fun propOrEmpty(name: String): String =
 
 android {
     namespace = "com.framelock.app"
-    compileSdk = 35
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
 
     defaultConfig {
         applicationId = "com.framelock.app"
-        minSdk = 26
-        targetSdk = 35
-        versionCode = 6
-        versionName = "1.5.0"
+        minSdk = 28
+        targetSdk = 37
+        versionCode = 7
+        versionName = "1.5.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -50,9 +49,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-    }
+
 
     buildFeatures {
         compose = true
@@ -65,6 +62,7 @@ android {
 }
 
 dependencies {
+    implementation(libs.exif)
     implementation(project(":core-model"))
     implementation(project(":core-continuity"))
 
@@ -82,10 +80,10 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.arcore)
     implementation(libs.mediapipe.tasks.vision)
-    implementation("androidx.media3:media3-transformer:1.5.1")
-    implementation("androidx.media3:media3-effect:1.5.1")
+    implementation(libs.media3.transformer)
+    implementation(libs.media3.effect)
 
     testImplementation(libs.junit4)
-    androidTestImplementation("androidx.test:runner:1.6.2")
-    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation(libs.test.runner)
+    androidTestImplementation(libs.test.ext)
 }

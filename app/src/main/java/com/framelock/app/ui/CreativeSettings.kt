@@ -1,5 +1,7 @@
 package com.framelock.app.ui
 
+import androidx.core.net.toUri
+import androidx.core.content.edit
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
@@ -54,17 +56,17 @@ internal fun CreativeSettings(current: Experience, onBack: () -> Unit, onLevel: 
                     var checked by remember { mutableStateOf(prefs.getBoolean(key, key == "haptics")) }
                     ToggleRow(name, checked) {
                         checked = it
-                        prefs.edit().putBoolean(key, it).apply()
+                        prefs.edit { putBoolean(key, it) }
                     }
                 }
                 Body("Voice uses an installed offline voice during AR practice.")
             }
             Pane("Storage & privacy") {
-                val space = remember { context.filesDir.usableSpace / 1048576 }
+                val space = remember { android.os.StatFs(context.filesDir.absolutePath).availableBytes / 1048576 }
                 Body("$space MB free · Captures and references are stored on this device. Share only the media you choose.")
                 Action("Manage storage & permissions", Glyph.Settings, false) {
                     context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        android.net.Uri.parse("package:${context.packageName}")))
+                        "package:${context.packageName}".toUri()))
                 }
             }
             Pane("About FrameLock") {

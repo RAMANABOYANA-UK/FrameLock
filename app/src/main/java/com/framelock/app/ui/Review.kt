@@ -174,7 +174,9 @@ private fun Timeline(take: Take) {
                         Offset(fraction(event.endMs) * width, y), size.height, StrokeCap.Round)
                 }
             }
-            Slider(value = cursor, onValueChange = { cursor = it }, enabled = take.durationMs > 0,
+            val scrub=androidx.compose.material3.rememberSliderState(cursor)
+            LaunchedEffect(cursor) { scrub.value=cursor }
+            Slider(state = scrub, onValueChange = { scrub.value=it; cursor = it }, enabled = take.durationMs > 0,
                 colors = SliderDefaults.colors(thumbColor = Paper, activeTrackColor = Color.Transparent,
                     inactiveTrackColor = Color.Transparent),
                 modifier = Modifier.fillMaxWidth().semantics {

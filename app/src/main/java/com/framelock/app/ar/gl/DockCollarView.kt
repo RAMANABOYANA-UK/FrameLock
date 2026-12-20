@@ -1,5 +1,6 @@
 package com.framelock.app.ar.gl
 
+import androidx.core.graphics.withSave
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -47,10 +48,10 @@ internal class DockCollarView(context:Context):View(context) {
                 val base = if(axis==DockAxis.PITCH) 0f else -90f
                 canvas.drawArc(cx-radius,cy-radius,cx+radius,cy+radius,base,
                     (Math.toDegrees(angle)*3).toFloat().coerceIn(-150f,150f),false,paint)
-                canvas.save()
-                canvas.rotate((base+90+Math.toDegrees(angle)).toFloat(),cx,cy)
-                canvas.drawLine(cx-radius*.6f,cy,cx+radius*.6f,cy,paint)
-                canvas.restore()
+                canvas.withSave {
+                    canvas.rotate((base+90+Math.toDegrees(angle)).toFloat(),cx,cy)
+                    canvas.drawLine(cx-radius*.6f,cy,cx+radius*.6f,cy,paint)
+                }
             }
             DockAxis.CENTER -> {
                 canvas.drawCircle(cx,cy,radius*.92f,paint)

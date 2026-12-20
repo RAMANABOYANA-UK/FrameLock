@@ -1,5 +1,6 @@
 package com.framelock.app.ui
 
+import androidx.core.graphics.createBitmap
 import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
@@ -50,7 +51,7 @@ internal fun cameraFrost(view: SurfaceView): ImageBitmap? {
 
 internal suspend fun samplePreview(surface: Surface, width: Int, height: Int, handler: Handler): Bitmap? =
     suspendCancellableCoroutine { continuation ->
-        val pixels = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val pixels = createBitmap(width, height, Bitmap.Config.ARGB_8888)
         try {
             PixelCopy.request(surface, pixels, { status ->
                 continuation.resume(if (status == PixelCopy.SUCCESS) pixels else null)
