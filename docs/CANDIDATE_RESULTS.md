@@ -1,6 +1,6 @@
 # Candidate results · 20 December 2026
 
-**Hardware sign-off pending.** Branch release/flagship-candidate. Tested source c605baf. No production merge or remote publication. See [audit](FLAGSHIP_GAP_AUDIT.md), [hardware tests and demo scripts](HUMAN_VALIDATION_CHECKLIST.md), [configurations](CAMERA_COMBINATION_MATRIX.md) and [OEM options](OEM_INTEGRATION.md).
+**Hardware sign-off pending.** Tested source c605baf. See [hardware tests and demo scripts](HUMAN_VALIDATION_CHECKLIST.md), [configurations](CAMERA_COMBINATION_MATRIX.md) and [OEM options](OEM_INTEGRATION.md).
 
 ## Milestones
 
@@ -8,7 +8,7 @@ Approximate elapsed local work time from the session clock. Each row includes in
 
 |Step / commit / elapsed|Finding, inspection and change|Regression evidence and build|Next gate|
 |---|---|---|---|
-|0 fb7febe · 3 min|Inspected manifest, Gradle, README, architecture and sources listed in FLAGSHIP_GAP_AUDIT.md. Recorded gaps there. Branched from clean main 68d4464 to exclude neural weights.|No new test. 452 JVM successful including cached results, debug APK built.|Exercise baseline capture on phones.|
+|0 fb7febe · 3 min|Inspected manifest, Gradle, README, architecture and capture, AR, storage, UI and analysis source files. Recorded initial gaps in a temporary audit, then summarized resolved risks here. Branched from clean main 68d4464 to exclude neural weights.|No new test. 452 JVM successful including cached results, debug APK built.|Exercise baseline capture on phones.|
 |1 6d46147 · 1 min|CaptureEngine and CapturePolicy could schedule a timeout for rejected video. Guard before scheduling. Normal UI already disables unsupported video. Queue and bounded retries unchanged.|CandidatePolicyTest checks unavailable, closed and ready states. 454 JVM, APK built.|Switch modes after unsupported request, wait 10 s and check preview.|
 |2 415a5d9 · 1.5 min|Inspected GhostTemplate, CameraGeometry, PersonGhostController, PreviewRenderer, DockCollarView and ArActivity. Extended PersonGhostView's empty ovals and FloorRenderer with VisualReadiness edge math. Existing tracking gate and near collar retained.|CandidateGuidanceTest checks mirrored roles, single slots, invalid projections and edge directions. 458 JVM, APK built.|Check shoulder scale and behind-camera direction visually. Group remains a pair template. Rear marks are instructional.|
 |3 87aff1a · 1 min|CameraPlan profile rate could bypass AE filtering. CapturePolicy chooses a containing range. CaptureEngine logs configured streams and reported AE. Intelligence and ordinary auto modes retained. Added combination matrix.|CandidatePolicyTest covers fixed, flexible, missing and excluded rates. 460 JVM, APK built.|Inspect actual encoded cadence and retry notices per lens.|

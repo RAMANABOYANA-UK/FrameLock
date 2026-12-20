@@ -132,9 +132,9 @@ Photos, videos, reference frames and sensor evidence are processed and stored lo
 ## Technical documentation
 
 - [Device compatibility and performance](docs/compatibility.md)
-- [Physical-device validation checklist](docs/phone-validation.md)
+- [Physical-device validation checklist](docs/HUMAN_VALIDATION_CHECKLIST.md)
 - [Visual Director and camera guides](docs/visual-director.md)
 - [Frame Memory](docs/frame-memory.md)
 - [Person Ghost and validation](docs/person-ghost.md)
-- [Visual intelligence audit](docs/visual-intelligence-audit.md)
-- [Frontend verification](docs/frontend-verification.md)
+- [Candidate test results](docs/CANDIDATE_RESULTS.md)
+- [Camera combination matrix](docs/CAMERA_COMBINATION_MATRIX.md)
