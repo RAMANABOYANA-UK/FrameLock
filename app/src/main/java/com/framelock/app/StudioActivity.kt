@@ -45,7 +45,10 @@ import com.framelock.core.model.CameraPose
 import com.framelock.core.model.ScenePlan
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import com.google.ar.core.exceptions.UnavailableDeviceNotCompatibleException
+import com.google.ar.core.ArCoreApk
+import com.framelock.app.ar.ArAvailability
+import com.framelock.app.ar.checkArAvailability
+import com.framelock.app.capture.CameraDiagnostics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -63,6 +66,9 @@ class StudioActivity : ComponentActivity() {
     private val actors = ActorPlacement {}.apply { allowEstimates = false }
     private var session by mutableStateOf(demo)
     private var status by mutableStateOf(CameraStatus.STARTING)
+    private var availability by mutableStateOf(ArAvailability.UNKNOWN)
+    private var installInProgress by mutableStateOf(false)
+    private var availabilityJob: Job? = null
     private var hint by mutableStateOf<String?>(null)
     private lateinit var walk: List<CameraPose>
     private lateinit var content: FrameLayout
@@ -94,6 +100,7 @@ class StudioActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        installInProgress = savedInstanceState?.getBoolean("arInstallPending") == true
         enableEdgeToEdge()
         content = FrameLayout(this)
         setContentView(content)
@@ -112,6 +119,8 @@ class StudioActivity : ComponentActivity() {
                 Studio(
                     session = session, archive = archive, saveReview = ::saveReview,
                     camera = status, floorReady = floorReady,
+                    availability = availability, installInProgress = installInProgress,
+                    onInstallAr = ::installArServices,
                     frost = if (session === live && status == CameraStatus.READY) {
                         surface?.let { cameraFrost(it) }
                     } else null,
@@ -173,6 +182,11 @@ class StudioActivity : ComponentActivity() {
             stopCamera()
             session = demo
         } else {
+            if (!availability.canOpen) {
+                showHint(availability.reason)
+                refreshArAvailability()
+                return
+            }
             session = live
             checkCamera()
         }
@@ -295,7 +309,63 @@ class StudioActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         foreground = true
+        if (installInProgress) completeArInstall()
+        refreshArAvailability()
         if (session === live) checkCamera()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean("arInstallPending",installInProgress)
+        super.onSaveInstanceState(outState)
+    }
+
+    private fun refreshArAvailability() {
+        availabilityJob?.cancel()
+        availability = checkArAvailability(this)
+        availabilityJob = lifecycleScope.launch {
+            // ARCore may be waiting for its asynchronous compatibility check.
+            for (attempt in 1..10) {
+                if (availability != ArAvailability.UNKNOWN) break
+                delay(250)
+                availability = checkArAvailability(this@StudioActivity)
+            }
+            CameraDiagnostics.record("Studio AR availability: $availability")
+        }
+    }
+
+    private fun installArServices() {
+        if (!foreground || !availability.canInstall || installInProgress) return
+        CameraDiagnostics.record("AR install/update requested: $availability")
+        try {
+            installInProgress = ArCoreApk.getInstance().requestInstall(this,true) ==
+                ArCoreApk.InstallStatus.INSTALL_REQUESTED
+            CameraDiagnostics.record("AR install pending: $installInProgress")
+        } catch (failure: Exception) {
+            reportInstallFailure(failure)
+        } catch (failure: LinkageError) {
+            reportInstallFailure(failure)
+        }
+        if (!installInProgress) refreshArAvailability()
+    }
+
+    private fun completeArInstall() {
+        installInProgress = false
+        try {
+            val result = ArCoreApk.getInstance().requestInstall(this,false)
+            CameraDiagnostics.record("AR install/update return: $result")
+            if (result != ArCoreApk.InstallStatus.INSTALLED)
+                showHint("AR services aren’t ready. You can try again.")
+        } catch (failure: Exception) {
+            reportInstallFailure(failure)
+        } catch (failure: LinkageError) {
+            reportInstallFailure(failure)
+        }
+    }
+
+    private fun reportInstallFailure(failure: Throwable) {
+        installInProgress = false
+        CameraDiagnostics.record("AR install/update did not complete: ${failure.javaClass.simpleName}")
+        showHint("AR services aren’t ready. You can try again.")
     }
 
     private fun checkCamera() {
@@ -332,7 +402,7 @@ class StudioActivity : ComponentActivity() {
         status = CameraStatus.STARTING
         try {
             if (!ar.resume(this)) {
-                status = CameraStatus.INSTALLING
+                showError(IllegalStateException("AR services unavailable at session start"))
                 return
             }
             running = true
@@ -381,15 +451,22 @@ class StudioActivity : ComponentActivity() {
             status = CameraStatus.READY
         } catch (e: Exception) {
             showError(e)
+        } catch (e: LinkageError) {
+            showError(e)
         }
     }
 
-    private fun showError(error: Exception) {
+    private fun showError(error: Throwable) {
         Log.e(TAG, "AR camera failed", error)
+        CameraDiagnostics.record("Studio AR start or session failure: ${error.javaClass.simpleName}")
         if (live.state.value.recording) finishTake(live)
         stopCamera()
-        status = if (error is UnavailableDeviceNotCompatibleException || error is UnsupportedOperationException) CameraStatus.UNAVAILABLE
-            else CameraStatus.ERROR
+        runCatching { actors.reset() }
+        runCatching { ar.close() }
+        session = demo
+        status = CameraStatus.UNAVAILABLE
+        refreshArAvailability()
+        showHint("AR couldn’t start. You can rehearse without AR.")
     }
 
     private fun stopCamera() {
@@ -401,12 +478,15 @@ class StudioActivity : ComponentActivity() {
         live.loseTracking()
         surface?.onPause()
         surface?.visibility = View.INVISIBLE
-        ar.pause()
+        runCatching { ar.pause() }.onFailure {
+            CameraDiagnostics.record("Studio AR pause failed: ${it.javaClass.simpleName}")
+        }
         status = CameraStatus.STARTING
     }
 
     override fun onPause() {
         foreground = false
+        availabilityJob?.cancel()
         content.removeCallbacks(waitForCleanCamera)
         if (session.state.value.recording) finishTake(session)
         stopCamera()
@@ -415,8 +495,8 @@ class StudioActivity : ComponentActivity() {
 
     override fun onDestroy() {
         content.removeCallbacks(clearHint)
-        actors.reset()
-        ar.close()
+        runCatching { actors.reset() }
+        runCatching { ar.close() }
         super.onDestroy()
     }
 

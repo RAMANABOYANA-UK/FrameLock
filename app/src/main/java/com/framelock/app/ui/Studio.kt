@@ -27,6 +27,9 @@ internal enum class Panel { ARCHIVE, HOME, FINDER, SHOTS, TAKES, REVIEW, MAP, CO
 internal fun Studio(
     session: ShotSession, archive: com.framelock.app.TakeArchive, saveReview: (com.framelock.app.Take) -> Unit,
     camera: CameraStatus, floorReady: Boolean,
+    availability: com.framelock.app.ar.ArAvailability,
+    installInProgress: Boolean,
+    onInstallAr: () -> Unit,
     frost: ImageBitmap?,
     hint: String?,
     onMode: (Boolean) -> Unit,
@@ -135,6 +138,9 @@ internal fun Studio(
                             }
                         },
                         live = { onMode(false) },
+                        availability = availability,
+                        installInProgress = installInProgress,
+                        installAr = onInstallAr,
                         explore = { panel = Panel.SHOTS }
                     )
                     Panel.FINDER -> Finder(
