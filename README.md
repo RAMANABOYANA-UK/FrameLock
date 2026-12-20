@@ -6,7 +6,7 @@ Choose **Open camera** for photos and videos. The four Studio tools are Projects
 
 - **Open camera** starts the rear camera without an AR scan. Allow camera access. Choose Photo or Video and use the round shutter. Video starts silent unless you tap Mic off and grant microphone permission. Stop to review, play or share.
 - **Face guides** follows up to two visible faces in the camera preview. Ask permission before using it. The phone checks downscaled preview images and discards them. Framing arrows and tips stay out of the recording. This does not establish identity or world coordinates.
-- **Gallery** reopens local photos, clips and exported films. Share important work before uninstalling or clearing app data.
+- **Gallery** reopens local photos, clips and exported films. Choose **Save to Gallery or manage** to keep or reject a take, confirm deletion, or export a copy on Android 10+. On older versions use Share. Private originals are lost on uninstall or clearing app data.
 - **Projects** lets you choose a template and record shots or insert existing videos. Use Edit shot to choose and trim takes. Select Create My Film and Export MP4. Use Switch or create project to return to a previous timeline.
 - **Shot ideas** opens the technique library, guided practice, settings and Frame Memory. For matching an earlier composition, use Frame Memory in Photo mode.
 - **Watch the 9s demo** illustrates a conversation cut using a mirrored still. Tap Watch the fix to compare a safer camera path.
@@ -106,11 +106,11 @@ Run the JVM test suites and build the app:
 | Test suite | Tests | Failures |
 | --- | ---: | ---: |
 | Core continuity | 102 | 0 |
-| Android app (debug JVM) | 175 | 0 |
-| Android app (release JVM) | 175 | 0 |
-| Total | 452 | 0 |
+| Android app (debug JVM) | 182 | 0 |
+| Android app (release JVM) | 182 | 0 |
+| Total | 466 | 0 |
 
-The merged code was validated locally using cached Gradle 8.14.9 because the checked-in 8.10.2 wrapper could not resolve the Foojay plugin offline. Four earlier Android instrumentation smoke tests passed on an isolated x86_64 emulator, including camera enumeration, AR availability and the explicit native landmark fallback. GitHub Actions runs the core and debug app unit tests on changes to main and pull requests. [CI workflow](.github/workflows/core-tests.yml).
+The candidate was validated locally using cached Gradle 8.14.9 because the checked-in 8.10.2 wrapper could not resolve the Foojay plugin offline. Five instrumentation tests passed on an API 37 x86_64 emulator via ADB, including recovery of a Gallery export after receipt corruption. [Candidate report](docs/CANDIDATE_RESULTS.md) · [Phone checks](docs/HUMAN_VALIDATION_CHECKLIST.md) · [Stream combinations](docs/CAMERA_COMBINATION_MATRIX.md). GitHub Actions runs the core and debug app unit tests on changes to main and pull requests. [CI workflow](.github/workflows/core-tests.yml).
 
 Emulator trials have exercised photo and video capture, playback, demo-to-camera handoff, LightScout and illustrated movement rehearsal. ARCore session creation failed in the tested emulator, so live world anchoring and real spatial accuracy require compatible physical hardware. Phone-specific recording stability, audio synchronization, thermal performance and sensor accuracy remain to be validated.
 
