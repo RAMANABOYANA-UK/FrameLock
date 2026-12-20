@@ -289,10 +289,29 @@ internal class CaptureEngine(
                 if (mode == Mode.PHOTO) {
                     check(state.transition(Stage.SAVING))
                     val request = checkNotNull(camera).createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE)
+                    val info=checkNotNull(characteristics)
+                    request.set(CaptureRequest.JPEG_QUALITY,95.toByte())
+                    fun setQuality(key:CaptureRequest.Key<Int>,available:IntArray?,wanted:Int,label:String) {
+                        val selected=stillProcessingMode(available,wanted)
+                        if(selected!=null) request.set(key,selected)
+                        CameraDiagnostics.record("Still $label=${selected ?: "unsupported"}")
+                    }
+                    setQuality(CaptureRequest.NOISE_REDUCTION_MODE,info[CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES],CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY,"NR")
+                    setQuality(CaptureRequest.EDGE_MODE,info[CameraCharacteristics.EDGE_AVAILABLE_EDGE_MODES],CaptureRequest.EDGE_MODE_HIGH_QUALITY,"edge")
+                    setQuality(CaptureRequest.COLOR_CORRECTION_ABERRATION_MODE,info[CameraCharacteristics.COLOR_CORRECTION_AVAILABLE_ABERRATION_MODES],CaptureRequest.COLOR_CORRECTION_ABERRATION_MODE_HIGH_QUALITY,"aberration")
+                    setQuality(CaptureRequest.HOT_PIXEL_MODE,info[CameraCharacteristics.HOT_PIXEL_AVAILABLE_HOT_PIXEL_MODES],CaptureRequest.HOT_PIXEL_MODE_HIGH_QUALITY,"hotPixel")
+                    request.set(CaptureRequest.CONTROL_AE_MODE,CaptureRequest.CONTROL_AE_MODE_ON)
+                    request.set(CaptureRequest.CONTROL_AWB_MODE,CaptureRequest.CONTROL_AWB_MODE_AUTO)
                     request.addTarget(checkNotNull(jpeg).surface)
                     configureIntent(request)
                     request.set(CaptureRequest.JPEG_ORIENTATION, checkNotNull(plan).rotation)
-                    checkNotNull(stream).capture(request.build(), null, handler)
+                    val expectedNr=request[CaptureRequest.NOISE_REDUCTION_MODE]
+                    val expectedEdge=request[CaptureRequest.EDGE_MODE]
+                    checkNotNull(stream).capture(request.build(),object:CameraCaptureSession.CaptureCallback() {
+                        override fun onCaptureCompleted(session:CameraCaptureSession,request:CaptureRequest,result:TotalCaptureResult) {
+                            CameraDiagnostics.record("Still selected NR=$expectedNr actual=${result[CaptureResult.NOISE_REDUCTION_MODE]} EDGE=$expectedEdge actual=${result[CaptureResult.EDGE_MODE]}")
+                        }
+                    },handler)
                 } else {
                     check(state.transition(Stage.STARTING))
                     intendedAudio = audio

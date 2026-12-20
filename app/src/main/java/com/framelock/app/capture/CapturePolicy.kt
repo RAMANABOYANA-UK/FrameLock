@@ -52,6 +52,9 @@ internal fun selectAeRange(fps: Int, ranges: List<IntRange>): IntRange? =
         compareBy<IntRange> { it.last }.thenByDescending { it.first }
     )
 
+internal fun stillProcessingMode(available: IntArray?, wanted: Int): Int? =
+    wanted.takeIf { available?.contains(it) == true }
+
 /** Enumerate only camera-advertised sizes and verify each candidate against an AVC encoder. */
 internal fun adaptiveVideoOptions(
     profiles: List<Format>,
