@@ -22,6 +22,9 @@ internal class CaptureState {
     }
 }
 
+internal fun CaptureState.canCapture(mode: Mode, fps: Int) =
+    stage == Stage.READY && (mode == Mode.PHOTO || fps > 0)
+
 internal data class Format(val width: Int, val height: Int, val fps: Int, val bitrate: Int) {
     val ratio get() = width.toDouble() / height
     val pixels get() = width.toLong() * height

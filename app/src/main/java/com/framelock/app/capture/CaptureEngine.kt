@@ -280,6 +280,10 @@ internal class CaptureEngine(
         handler.post {
             guarded {
                 if (cancelled || state.stage != Stage.READY) return@guarded
+                if (!state.canCapture(mode, checkNotNull(plan).output.fps)) {
+                    update(Stage.READY, plan, "No supported video setting was found. Switch to Photo or try another device.", null)
+                    return@guarded
+                }
                 check(media.available > RESERVE_BYTES) { "Free up storage before capturing." }
                 handler.postDelayed(timeout, 10000)
                 if (mode == Mode.PHOTO) {
@@ -291,11 +295,6 @@ internal class CaptureEngine(
                     checkNotNull(stream).capture(request.build(), null, handler)
                 } else {
                     check(state.transition(Stage.STARTING))
-                    if (checkNotNull(plan).output.fps == 0) {
-                        state.transition(Stage.READY)
-                        update(Stage.READY, plan, "No supported video setting was found. Switch to Photo or try another device.", null)
-                        return@guarded
-                    }
                     intendedAudio = audio
                     requestedAudio = audio
                     recordingNotice = null
