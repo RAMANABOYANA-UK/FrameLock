@@ -11,7 +11,6 @@ import com.google.ar.core.Session
 internal class ArSession {
     private var session: Session? = null
     val activeSession: Session? get() = session
-    private var installRequested = false
     @Volatile var frameMemorySessionId = java.util.UUID.randomUUID().toString()
         private set
     private var wasTracking = false
@@ -25,15 +24,9 @@ internal class ArSession {
     // Lifecycle calls run on the UI thread while the GL thread is paused.
     fun resume(activity: Activity, onReady: (Session) -> Unit = {}): Boolean {
         if (session == null) {
-            if (ArCoreApk.getInstance().checkAvailability(activity) ==
-                ArCoreApk.Availability.UNSUPPORTED_DEVICE_NOT_CAPABLE) {
-                throw UnsupportedOperationException("This phone does not support ARCore")
-            }
-            val status = ArCoreApk.getInstance().requestInstall(activity, !installRequested)
-            if (status == ArCoreApk.InstallStatus.INSTALL_REQUESTED) {
-                installRequested = true
-                return false
-            }
+            if (!checkArAvailability(activity).canOpen) return false
+            val status = ArCoreApk.getInstance().requestInstall(activity, false)
+            if (status != ArCoreApk.InstallStatus.INSTALLED) return false
             val created = Session(activity.applicationContext)
             try {
                 depthEnabled = created.isDepthModeSupported(Config.DepthMode.AUTOMATIC)
@@ -45,7 +38,7 @@ internal class ArSession {
                 })
                 session = created
             } catch (e: Exception) {
-                created.close()
+                runCatching { created.close() }
                 throw e
             }
         }
@@ -77,7 +70,8 @@ internal class ArSession {
     fun pause() = session?.pause()
 
     fun close() {
-        session?.close()
+        val old = session
         session = null
+        old?.close()
     }
 }

@@ -74,7 +74,6 @@ internal fun adaptiveVideoOptions(
 
 /** User-visible recording status reflects the configured streams after any retry. */
 internal fun captureNotice(intendedAudio: Boolean, actualAudio: Boolean, analysisAvailable: Boolean): String? =
-    listOfNotNull(
-        "Audio unavailable · recording silently".takeIf { intendedAudio && !actualAudio },
-        "Frame analysis unavailable".takeIf { !analysisAvailable }
-    ).joinToString(" · ").ifEmpty { null }
+    buildCaptureNotices(CaptureRequested(audio = intendedAudio),
+        CaptureActual(audio = actualAudio, analysis = analysisAvailable))
+        .joinToString(" · ") { it.message }.ifEmpty { null }

@@ -355,7 +355,7 @@ class ArActivity : ComponentActivity() {
     }
 
     private val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
-        if (!it) status = "Camera permission denied. Enable Camera in app settings, then return."
+        if (!it) leaveAr("Camera access is needed for AR.")
         else if (lifecycle.currentState == androidx.lifecycle.Lifecycle.State.RESUMED) startCamera()
     }
 
@@ -910,6 +910,10 @@ class ArActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         foreground = true
+        if (!testActors && !com.framelock.app.ar.checkArAvailability(this).canOpen) {
+            showError(IllegalStateException("AR services unavailable"))
+            return
+        }
         startVoice()
         VisualAnalysisRuntime.pipeline.start()
         faceProbe=com.framelock.app.vision.ArFaceProbe(applicationContext).also { probe ->
@@ -936,7 +940,7 @@ class ArActivity : ComponentActivity() {
         }
         try {
             if (!session.resume(this, capabilities::refresh)) {
-                status = "Waiting for Google Play Services for AR…"
+                showError(IllegalStateException("AR services unavailable at session start"))
                 return
             }
             running = true
@@ -1045,15 +1049,29 @@ class ArActivity : ComponentActivity() {
             content.addView(surface, 0)
         } catch (e: Exception) {
             showError(e)
+        } catch (e: LinkageError) {
+            showError(e)
         }
     }
 
-    private fun showError(error: Exception) {
+    private fun showError(error: Throwable) {
+        if (isFinishing || isDestroyed) return
         Log.e("ArActivity", "AR camera failed", error)
+        com.framelock.app.capture.CameraDiagnostics.record("AR guide session failure: ${error.javaClass.simpleName}")
         cameraReady = false
         if (active === live) switchSource(null)
         if (testActors || active is ReplayPoseSource) return
-        status = "AR unavailable (${error.javaClass.simpleName}). Use Photo / Video for clean capture."
+        if (!running) {
+            runCatching { actors.reset() }
+            runCatching { session.close() }
+        }
+        leaveAr("AR couldn’t start. You can rehearse without AR in Studio.")
+    }
+
+    private fun leaveAr(message: String) {
+        if (testActors || active is ReplayPoseSource || isFinishing) return
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+        finish()
     }
 
     override fun onPause() {
@@ -1083,7 +1101,9 @@ class ArActivity : ComponentActivity() {
         if (running) {
             running = false
             preview?.onPause()
-            session.pause()
+            runCatching { session.pause() }.onFailure {
+                com.framelock.app.capture.CameraDiagnostics.record("AR guide pause failed: ${it.javaClass.simpleName}")
+            }
         }
         super.onPause()
     }
