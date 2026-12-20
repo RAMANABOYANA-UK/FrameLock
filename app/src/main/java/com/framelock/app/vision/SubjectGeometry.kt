@@ -11,7 +11,11 @@ internal data class SubjectRegion(val left: Float,val top: Float,val right: Floa
 internal data class SubjectGeometry(val bounds: SubjectRegion,val contour: List<Mark>,val eyes: Pair<Mark,Mark>?)
 
 internal data class VisibleLandmark(val point:Mark,val visibility:Float,val presence:Float)
-internal data class BodyGeometry(val segments:List<Pair<Mark,Mark>>,val shoulders:Pair<Mark,Mark>?,val fullBounds:SubjectRegion?)
+internal data class BodyGeometry(val segments:List<Pair<Mark,Mark>>,val shoulders:Pair<Mark,Mark>?,val fullBounds:SubjectRegion?,
+    val landmarks:List<VisibleLandmark> = emptyList(),val visiblePoints:List<Mark?> = emptyList())
+
+internal val bodyLinks=listOf(11 to 12,11 to 13,13 to 15,12 to 14,14 to 16,11 to 23,12 to 24,23 to 24,
+    23 to 25,25 to 27,27 to 29,29 to 31,24 to 26,26 to 28,28 to 30,30 to 32)
 
 /** A partial skeleton includes only individually visible, confidently detected points. */
 internal fun bodyGeometry(landmarks:List<VisibleLandmark>,rotation:Int,transform:FloatArray):BodyGeometry? {
@@ -21,9 +25,7 @@ internal fun bodyGeometry(landmarks:List<VisibleLandmark>,rotation:Int,transform
             imageToView(p.point,rotation,transform) else null
     }
     fun pair(a:Int,b:Int):Pair<Mark,Mark>? = points[a]?.let { left -> points[b]?.let { right -> left to right } }
-    val links=listOf(11 to 12,11 to 13,13 to 15,12 to 14,14 to 16,11 to 23,12 to 24,23 to 24,
-        23 to 25,25 to 27,27 to 29,29 to 31,24 to 26,26 to 28,28 to 30,30 to 32)
-    val segments=links.mapNotNull { (a,b) -> pair(a,b) }
+    val segments=bodyLinks.mapNotNull { (a,b) -> pair(a,b) }
     if(segments.isEmpty()) return null
     val required=listOf(0,11,12,23,24,25,26,27,28,31,32)
     val bounds=if(required.all { points[it]!=null }) {
@@ -31,7 +33,7 @@ internal fun bodyGeometry(landmarks:List<VisibleLandmark>,rotation:Int,transform
         SubjectRegion(visible.minOf { it.x },visible.minOf { it.y },visible.maxOf { it.x },visible.maxOf { it.y })
             .takeIf { it.height>.15f }
     } else null
-    return BodyGeometry(segments,pair(11,12),bounds)
+    return BodyGeometry(segments,pair(11,12),bounds,landmarks,points)
 }
 
 internal fun targetBodyRegion(guide:Guide):SubjectRegion? =

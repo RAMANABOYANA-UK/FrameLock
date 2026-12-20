@@ -15,7 +15,9 @@ internal data class LockedPerson(val index:Int,val image:Bitmap,val anchorX:Floa
     val lastFace:LiveFace?,val lastSeenMs:Long,val matchSinceMs:Long?=null,val matched:Boolean=false,
     val track:TrackState?=null,val landmarks:List<GhostPoint> = emptyList(),val errors:List<Float> = emptyList(),
     val world:WorldBillboard?=null,val mask:FloatArray?=null,val capturedFace:LiveFace?=null,
-    val body:BodySignature?=null,val views:List<ViewCapture> = emptyList())
+    val body:BodySignature?=null,val views:List<ViewCapture> = emptyList(),
+    val defaultPose:BodyPoseTarget?=null,val poseTarget:BodyPoseTarget?=null,val bodyHeightInFaces:Float=0f,
+    val poseEvaluation:PoseEvaluation?=null)
 
 /** This view is composed over the TextureView. It is never a Camera2 output surface. */
 internal class PersonGhostView(context:Context,private val slots:List<GhostSlot>,private val onTap:(Float,Float)->Unit):View(context) {
@@ -126,6 +128,16 @@ internal class PersonGhostView(context:Context,private val slots:List<GhostSlot>
                 paint.textSize=TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP,11f,resources.displayMetrics)
                 val label=if(choice.deltaDeg>15) "Closest captured angle: ${kotlin.math.round(choice.nearestYaw).toInt()}°" else "Captured view"
                 canvas.drawText(label+if(choice.primaryMirrored || choice.secondaryMirrored) " · mirrored" else "",rect.left.coerceAtLeast(8f),rect.top.coerceAtLeast(24f),paint)
+            }
+            person.poseTarget?.let { target ->
+                val segments=poseSegments(target,slot,person.bodyHeightInFaces,width.toFloat(),height.toFloat())
+                paint.color=if(person.poseEvaluation?.matches==true && person.matched) lime else cyan
+                paint.strokeWidth=2f*resources.displayMetrics.density
+                paint.style=Paint.Style.STROKE
+                for((a,b) in segments) canvas.drawLine(a.x,a.y,b.x,b.y,paint)
+                paint.style=Paint.Style.FILL
+                val radius=2.8f*resources.displayMetrics.density
+                segments.flatMap { listOf(it.first,it.second) }.distinct().forEach { p -> canvas.drawCircle(p.x,p.y,radius,paint) }
             }
             person.lastFace?.yawDeg?.let { yaw ->
                 paint.color=cyan; paint.style=Paint.Style.STROKE; paint.strokeWidth=2f

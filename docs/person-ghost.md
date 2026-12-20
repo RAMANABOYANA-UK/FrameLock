@@ -102,3 +102,25 @@ Unit tests cover the bundled OBJ topology, yaw/pitch/roll sign and projection, m
 The canonical head is generic; a personalized metric mesh is an optional future enhancement. The next checkpoint is the body reference skeleton.
 
 Verification: 102 core tests and 168 app tests per variant passed (438 JVM executions, zero failures/errors). The debug APK assembled successfully using the existing cached Gradle 8.14.9 distribution and JDK 21; repository Gradle files and versions are unchanged.
+
+## Pose Ghost — body pose reference and guidance
+
+The Camera2 Person Ghost panel for full, medium-wide, cowboy and environmental-portrait shots now includes a full-body skeleton. The existing Pose Landmarker Lite returns its 33 normalized landmarks with visibility and presence alongside the previous body geometry. Points below the existing 0.65 confidence thresholds or outside the image are omitted from the visible skeleton.
+
+After locking one person, the **Relaxed arms** preset preserves the captured torso, stance and measured arm lengths while positioning the elbows and wrists down beside the body. The skeleton is drawn as a thin line and joint overlay anchored to the shot's face slot, scaled using the person's captured body-to-face height ratio. **Pose reference** lets the filmmaker choose an existing Frame Memory photograph. The existing worker reads a bounded bitmap, runs the Pose Landmarker in IMAGE mode once, rejects incomplete or ambiguous poses, and recycles the bitmap. Only target landmarks and the body signature remain in the in-memory ghost state. A failed selection retains the previous target and reports the reason. Clear, replace and close release the reference state. The original Frame Memory photo is read-only.
+
+Live evaluation compares the existing body signature with eight image-plane limb directions (upper arms, forearms, thighs and lower legs). The pose is aligned when the body signature matches, mean limb error is at most 15° and maximum limb error is at most 25°. When joints differ, the panel reports the measured errors and a directional instruction for the most divergent limb, preferring a proximal joint when its error is within five degrees of the largest error. Directions refer to the visible screen side. The skeleton follows the existing gyro homography and the rule compares against that same projected target. The green match still requires the existing face/position alignment and hold time.
+
+Missing limbs, partial bodies, multiple detected faces, a pose whose nose does not correspond to the tracked face, stale data or thermal gating return Not verified. Live body observations are at most 2 Hz and expire after one second. Pose inference pauses at thermal status 2 or higher; lock/scan capture and reference inference share the same worker and sampling gate. The original Camera2 cutout remains photographic and the skeleton is an image-space framing cue. No synthetic person image, limb warp, biometric identifier or new persisted pose file is produced. AR guide behavior and the capture output surfaces are unchanged.
+
+Seven additional JVM tests cover retention of all landmark observations, confidence rejection, scale/aspect/translation invariance, directional prompts, incomplete evidence, measured-length presets, screen projection and gyro mapping, body association and timing/thermal limits. The full JVM suite passed 102 core tests and 175 app tests per variant (452 executions, zero failures/errors). The debug APK assembled successfully with the existing cached Gradle distribution and JDK 21. No Gradle files or dependency versions changed.
+
+| On-device evaluation | Result |
+| --- | --- |
+| Full-body landmark accuracy and limb guidance | Not measured — pending phone validation |
+| Reference selection and skeleton overlay on physical preview | Not measured — pending phone validation |
+| Occlusion, seated subjects and camera mirroring | Not measured — pending phone validation |
+| Pose inference latency, thermal response and frame rate | Not measured — pending phone validation |
+| Saved-media inspection with the body guide active | Not measured — pending phone validation |
+
+The body cue provides 2D directional guidance; camera viewpoint and foreshortening can affect the measurements. The neural head-pose experiment remains a separate checkpoint and requires physical-device measurements before adoption.

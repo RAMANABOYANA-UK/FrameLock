@@ -41,6 +41,7 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
     private lateinit var frame: FrameLayout
     private lateinit var people:PersonGhostController
     private var ghostOn by mutableStateOf(false)
+    private var poseReferenceOpen by mutableStateOf(false)
     private var recordingNotice by mutableStateOf<String?>(null)
     private var analysisAvailable by mutableStateOf(false)
     private var subjectProbe by mutableStateOf<ArFaceProbe?>(null)
@@ -182,6 +183,7 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
                     Action("Cancel", primary = false) { explainGuides = false }
                 }
             }
+            if(poseReferenceOpen) PoseReferencePicker()
             if (scoutOpen) ScoutDialog("",plan?.id,{ scoutOpen=false }) { chosenLight=it }
             StudioTheme(null, null) {
                 Column(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -300,6 +302,15 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
                                 Body(people.status,Paper)
                                 if(com.framelock.app.BuildConfig.DEBUG && stage==Stage.READY && !people.scanActive) {
                                     Action("Check face mesh",primary=false) { people.verifyFaceMesh() }
+                                }
+                                if(people.bodyGuideAvailable && people.bodyLocked) {
+                                    Body("Pose target · ${people.bodyTargetName ?: "Not verified"}",Paper)
+                                    people.bodyPoseStatus?.let { Body(it,Paper) }
+                                    people.bodyReferenceNotice?.let { Body(it,Muted) }
+                                    if(stage==Stage.READY && !people.scanActive) Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                        Box(Modifier.weight(1f)) { Action("Relaxed arms",primary=false) { people.useRelaxedPose() } }
+                                        Box(Modifier.weight(1f)) { Action("Pose reference",primary=false) { poseReferenceOpen=true } }
+                                    }
                                 }
                                 if(people.scanActive) {
                                     Body(people.scanProgress,Paper)
@@ -679,6 +690,30 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
         fitPreview()
     }
 
+    @Composable
+    private fun PoseReferencePicker() {
+        val store=remember { com.framelock.app.memory.FrameStore(File(filesDir,"frame-memory")) }
+        val frames by produceState<List<com.framelock.core.model.FrameMemory>?>(null) {
+            value=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { store.list() }
+        }
+        androidx.compose.ui.window.Dialog({ poseReferenceOpen=false }) {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Pane("Choose a pose reference") {
+                    Body("Use a saved Frame Memory photo of one person with their whole body and limbs visible.")
+                    val list=frames
+                    if(list==null) Body("Loading saved frames…")
+                    else if(list.isEmpty()) Body("No saved frames. The relaxed arms guide is available now.")
+                    else list.forEach { item -> key(item.id) {
+                        Action(item.name,primary=false) {
+                            poseReferenceOpen=false
+                            people.chooseBodyReference(store.image(item.id),item.name)
+                        }
+                    } }
+                    Action("Cancel",primary=false) { poseReferenceOpen=false }
+                }
+            }
+        }
+    }
     private fun disablePersonGhost() {
         if(::people.isInitialized && !people.isClosed) people.setActive(false)
         ghostOn=false
