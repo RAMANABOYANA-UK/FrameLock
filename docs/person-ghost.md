@@ -79,3 +79,26 @@ The pose and eyeline code share the same head-yaw extraction function. Five addi
 | Robustness with hair, glasses, backlight and multiple subjects | Not measured — pending phone validation |
 
 Debug unit tests and the APK build passed using the cached Gradle distribution. The textured face mesh, reference skeleton and neural experiment are subsequent checkpoints; no device performance or mesh quality measurement has been performed.
+
+## Pose Ghost — textured face mesh
+
+The Camera2 guide now has a face-only mesh approximation on Android API 29 and later. It loads the unmodified MediaPipe canonical OBJ (468 vertices and 898 triangles) from the app assets, with the Apache 2.0 license and upstream source in the asset notice. The lock and scan captures retain up to 478 normalized crop landmarks and the facial transformation matrix; routine tracking does not retain those arrays. The mesh uses the first 468 landmarks as texture coordinates into the existing cutout. No additional model or dependency is needed.
+
+The projection uses the generic canonical head coordinates, rotated by the target yaw, pitch and roll in Ry × Rx × Rz order with positive yaw toward screen right. The unrotated face height sets the scale. It culls back-facing triangles from both the source and target viewpoints, sorts the remaining triangles by depth, and feathers boundary vertices. The nearest captured head supplies hair, ears and outline, with one or two photographed textures blended over the face. Mirrored selections use reflected projection with the original texture; the mirrored-view label remains visible.
+
+The mesh enters over 150 ms and tapers across the final three degrees before the 38° yaw-distance limit. At or beyond the limit the guide uses the existing captured-view method and reports the closest angle. Additional source textures outside that limit are omitted. Rear-view slots, spatial AR, devices below API 29, missing landmark data and thermal pauses use the existing guide. The mesh is an approximation using generic geometry; hair, ear position, occluded areas and likeness across large head turns may remain inaccurate. The Canvas overlay never feeds the camera encoder. Landmark arrays and geometry remain in memory with the existing captured views.
+
+Debug builds expose **Check face mesh** in the Camera2 Person Ghost panel after locking a subject and ending the optional scan. The action uses the existing analysis worker to render each locked subject's ghost into a temporary 480 × 480 bitmap at 0°, 10°, 20°, 30°, 40°, 50° and 60°. A separate IMAGE-mode Face Landmarker compares detected yaw and absolute error with the target. Results appear in a dialog and FrameLock log, with unavailable angles or detection failures reported as Not verified. The temporary bitmaps are recycled and nothing is saved or transmitted. A thermal limit stops the sweep.
+
+Unit tests cover the bundled OBJ topology, yaw/pitch/roll sign and projection, mirrored positions and back-face culling, source selection, and the gate/opacity ramp.
+
+| Measurement | Result |
+| --- | --- |
+| On-device textured mesh rendering and API compatibility | Not measured — pending phone validation |
+| Closed-loop yaw error for each subject and target angle | Not measured — pending phone validation |
+| Mesh draw time, peak memory and sustained thermal performance | Not measured — pending phone validation |
+| Hair, ears, glasses, occlusion, backlight and two-person results | Not measured — pending phone validation |
+
+The canonical head is generic; a personalized metric mesh is an optional future enhancement. The next checkpoint is the body reference skeleton.
+
+Verification: 102 core tests and 168 app tests per variant passed (438 JVM executions, zero failures/errors). The debug APK assembled successfully using the existing cached Gradle 8.14.9 distribution and JDK 21; repository Gradle files and versions are unchanged.

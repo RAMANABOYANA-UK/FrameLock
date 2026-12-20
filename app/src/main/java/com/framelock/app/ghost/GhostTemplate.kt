@@ -16,7 +16,9 @@ internal data class GhostSlot(
     val cy: Float,
     val faceHeight: Float,
     val yawDeg: Float = 0f,
-    val rearView: Boolean = false
+    val rearView: Boolean = false,
+    val pitchDeg: Float = 0f,
+    val rollDeg: Float = 0f
 )
 
 /** One live face, measured the same way MediaPipeEyelineAnalyzer.observe() measures it. */

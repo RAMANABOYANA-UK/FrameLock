@@ -30,7 +30,7 @@ FrameLock helps creators plan a shot, rehearse camera movement, compose a frame,
 | Continuity engine | Establish an action axis, warn about potential crossings, evaluate camera motion and review tracked takes with explanations. |
 | Camera and video | Capture full-resolution JPEG photographs and H.264 MP4 videos with optional microphone audio, device-aware settings and composition guides. |
 | Frame Memory | Save local reference images and use ghost overlays to recreate a composition. |
-| Person Ghost | Lock transparent subject references, scan real head angles for a yaw-aware composition ghost, track up to two people using motion and clothing cues, guide landmark alignment and place AR-anchored cutout billboards on supported devices. |
+| Person Ghost | Lock transparent subject references, scan real head angles and project a textured face mesh for yaw-aware composition guidance, track up to two people using motion and clothing cues, guide landmark alignment and place AR-anchored cutout billboards on supported devices. |
 | LightScout and visual intelligence | Compare observed lighting across spatial viewpoints, inspect exposure regions and receive framing guidance from local face and full-body landmarks when visible. |
 | Cinematic projects | Organize takes, trim and reorder clips, review advisory cut-boundary comparisons and export a portrait or landscape rough cut with Media3. |
 | Replay | Rehearse a dialogue scene using repeatable sample trajectories, including a line-crossing scenario. |
@@ -106,9 +106,9 @@ Run the JVM test suites and build the app:
 | Test suite | Tests | Failures |
 | --- | ---: | ---: |
 | Core continuity | 102 | 0 |
-| Android app (debug JVM) | 163 | 0 |
-| Android app (release JVM) | 163 | 0 |
-| Total | 428 | 0 |
+| Android app (debug JVM) | 168 | 0 |
+| Android app (release JVM) | 168 | 0 |
+| Total | 438 | 0 |
 
 The merged code was validated locally using cached Gradle 8.14.9 because the checked-in 8.10.2 wrapper could not resolve the Foojay plugin offline. Four earlier Android instrumentation smoke tests passed on an isolated x86_64 emulator, including camera enumeration, AR availability and the explicit native landmark fallback. GitHub Actions runs the core and debug app unit tests on changes to main and pull requests. [CI workflow](.github/workflows/core-tests.yml).
 
@@ -121,7 +121,7 @@ Emulator trials have exercised photo and video capture, playback, demo-to-camera
 - Face and cut-boundary checks are limited to available framing, head-angle and exposure evidence. Subject identity across cuts is unverified.
 - Subject landmarks are image-space estimates. Metric body placement and calibrated depth or light-source direction require additional evidence. The face and body models suppress ambiguous or low-confidence observations. The pinned MediaPipe artifact does not ship native x86_64 support, so typical x86_64 emulators use the instructional landmark fallback.
 - Person Ghost cutout quality, gyro stabilization accuracy, AR anchor behavior, saved-media verification with the overlay enabled and reliable two-person swapping require physical-device testing.
-- Pose Ghost selects and blends captured head angles in Camera2. Mirrored views are approximate and labelled. Angles that were not captured cannot be reconstructed by the current flat cutouts.
+- Pose Ghost selects and blends captured head angles in Camera2. On API 29+ a generic textured face mesh approximates target angles within 38° of a capture. Hair and ears retain the original photographed outline. Mirrored and mesh views are labelled approximations; larger angular gaps use the nearest captured view. Device rendering and closed-loop yaw accuracy remain unmeasured.
 - Device-specific capabilities determine available camera settings, depth support and visual analysis. Ordinary photo and video capture can operate without ARCore.
 
 ## Privacy

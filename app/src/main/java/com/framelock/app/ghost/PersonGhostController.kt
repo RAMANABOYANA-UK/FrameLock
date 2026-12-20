@@ -117,6 +117,7 @@ internal class PersonGhostController(private val activity:ComponentActivity,shot
         next=0
         lastPublished=0
         thermalPaused=false
+        view.meshEnabled=true
         view.removeCallbacks(watchdog)
         view.visibility=if(active) View.VISIBLE else View.GONE
         view.acceptTouches=active
@@ -201,6 +202,7 @@ internal class PersonGhostController(private val activity:ComponentActivity,shot
         if(interval==null) {
             if(!thermalPaused) {
                 thermalPaused=true
+                view.meshEnabled=false
                 generation++
                 pending=null
                 scanPending=null
@@ -217,6 +219,7 @@ internal class PersonGhostController(private val activity:ComponentActivity,shot
         scanPausedAt?.let { paused -> scan=scan?.let { it.copy(started=it.started+now-paused) } }
         scanPausedAt=null
         thermalPaused=false
+        view.meshEnabled=true
         view.acceptTouches=true
         if(now<next || !busy.compareAndSet(false,true)) return
         val request=pending
@@ -243,7 +246,7 @@ internal class PersonGhostController(private val activity:ComponentActivity,shot
             var created:Bitmap?=null
             try {
                 val analysisStarted=System.nanoTime()
-                val faces=NativeVision.create { detect(frame,now) }
+                val faces=NativeVision.create { detect(frame,now,dimension==960 && !spatial) }
                 if(BuildConfig.DEBUG) Log.d("FrameLock","PersonGhost detect ${(System.nanoTime()-analysisStarted)/1e6} ms")
                 if(wholeBody && snapshot.isNotEmpty() && now-lastBodyTime>=500) {
                     lastBodyTime=now
@@ -383,7 +386,7 @@ internal class PersonGhostController(private val activity:ComponentActivity,shot
         }
     }
 
-    private fun detect(bitmap:Bitmap,now:Long):List<FaceBox> {
+    private fun detect(bitmap:Bitmap,now:Long,retainMesh:Boolean):List<FaceBox> {
         val model=detector ?: NativeVision.create {
             FaceLandmarker.createFromOptions(activity.applicationContext,FaceLandmarker.FaceLandmarkerOptions.builder()
                 .setBaseOptions(BaseOptions.builder().setModelAssetPath("face_landmarker.task").setDelegate(Delegate.CPU).build())
@@ -403,7 +406,7 @@ internal class PersonGhostController(private val activity:ComponentActivity,shot
                 val box=FaceBox(points.minOf { it.x() },points.minOf { it.y() },points.maxOf { it.x() },points.maxOf { it.y() },
                     matrices.getOrNull(index)?.let(analyzer::extractHeadYawDegrees)?.toFloat(),pose,
                     listOf(33,263,1,61,291).mapNotNull { points.getOrNull(it)?.let { point -> GhostPoint(point.x(),point.y()) } },
-                    blink=blink,jaw=labels["jawOpen"])
+                    blink=blink,jaw=labels["jawOpen"],meshLandmarks=if(retainMesh) points.map { MeshPoint(it.x(),it.y(),it.z()) } else emptyList(), faceMatrix=if(retainMesh) matrices.getOrNull(index)?.copyOf() else null)
                 box.takeIf { it.width>0 && it.height>.025f && it.left>=0 && it.right<=1 && it.top>=0 && it.bottom<=1 }
                     ?.let { it.copy(clothing=clothing(bitmap,it)) }
             }
@@ -461,13 +464,13 @@ internal class PersonGhostController(private val activity:ComponentActivity,shot
         return lockQuality(face,square/count-(sum/count)*(sum/count),clipped.toFloat()/count,maxYaw)
     }
 
-    private data class Cut(val image:Bitmap,val anchorX:Float,val anchorY:Float,val heightPx:Float,val mask:FloatArray,val body:BodySignature?,val landmarks:List<GhostPoint>)
+    private data class Cut(val image:Bitmap,val anchorX:Float,val anchorY:Float,val heightPx:Float,val mask:FloatArray,val body:BodySignature?,val landmarks:List<GhostPoint>,val meshLandmarks:List<MeshPoint>)
 
     private fun makeCapture(cut:Cut,face:FaceBox,smaller:Boolean):ViewCapture {
         val scale=if(smaller) minOf(1f,720f/maxOf(cut.image.width,cut.image.height)) else 1f
         val bitmap=if(scale<1) Bitmap.createScaledBitmap(cut.image,(cut.image.width*scale).roundToInt().coerceAtLeast(1),
             (cut.image.height*scale).roundToInt().coerceAtLeast(1),true).also { if(it!==cut.image) cut.image.recycle() } else cut.image
-        return ViewCapture(face.yaw ?: 0f,face.pose?.pitch ?: 0f,bitmap,cut.anchorX,cut.anchorY,cut.heightPx*scale,cut.landmarks,cut.mask)
+        return ViewCapture(face.yaw ?: 0f,face.pose?.pitch ?: 0f,bitmap,cut.anchorX,cut.anchorY,cut.heightPx*scale,cut.landmarks,cut.mask,meshLandmarks=cut.meshLandmarks,faceMatrix=face.faceMatrix)
     }
 
     private fun bodyObservation(frame:Bitmap):com.framelock.app.vision.BodyGeometry? {
@@ -498,7 +501,8 @@ internal class PersonGhostController(private val activity:ComponentActivity,shot
             return Cut(cut.bitmap,(face.face.cx*frame.width-left)/bitmap.width,
                 (face.face.cy*frame.height-top)/bitmap.height,face.height*frame.height,cut.alpha,
                 bodySignature(observation,frame.width.toFloat()/frame.height),
-                face.landmarks.map { GhostPoint((it.x*frame.width-left)/bitmap.width,(it.y*frame.height-top)/bitmap.height) })
+                face.landmarks.map { GhostPoint((it.x*frame.width-left)/bitmap.width,(it.y*frame.height-top)/bitmap.height) },
+                face.meshLandmarks.map { MeshPoint((it.x*frame.width-left)/bitmap.width,(it.y*frame.height-top)/bitmap.height,it.z*frame.width/bitmap.width) })
         } finally { if(bitmap!==frame) bitmap.recycle() }
     }
 
@@ -513,6 +517,62 @@ internal class PersonGhostController(private val activity:ComponentActivity,shot
             next.flatMap { listOf(it.image)+it.views.map(ViewCapture::image) },retained).forEach { it.recycle() }
     }
 
+    /** Debug-only in-memory yaw sweep, serialized with live inference. */
+    fun verifyFaceMesh() {
+        if(!BuildConfig.DEBUG || spatial || !active || isClosed) return
+        if(people.none { it.views.any { v -> v.meshLandmarks.size>=468 } }) {
+            status="Lock a face before checking the mesh."
+            return
+        }
+        if(thermalPaused || !busy.compareAndSet(false,true)) {
+            status="Mesh check unavailable while analysis is busy or cooling."
+            return
+        }
+        val token=generation
+        val snapshot=people
+        worker.execute {
+            val rows=mutableListOf<String>()
+            try {
+                NativeVision.create {
+                    FaceLandmarker.createFromOptions(activity.applicationContext,FaceLandmarker.FaceLandmarkerOptions.builder()
+                        .setBaseOptions(BaseOptions.builder().setModelAssetPath("face_landmarker.task").setDelegate(Delegate.CPU).build())
+                        .setRunningMode(RunningMode.IMAGE).setNumFaces(1).setOutputFacialTransformationMatrixes(true).build())
+                }.use { model ->
+                    val renderer=FaceMeshOverlay(activity.applicationContext)
+                    for(person in snapshot) for(yaw in 0..60 step 10) {
+                        if(DeviceCapabilityEngine.thermal(activity.applicationContext)>=4) {
+                            rows.add("Paused: thermal limit reached.")
+                            break
+                        }
+                        val bitmap=Bitmap.createBitmap(480,480,Bitmap.Config.ARGB_8888)
+                        try {
+                            val rendered=synchronized(bitmapLock) {
+                                val canvas=android.graphics.Canvas(bitmap)
+                                canvas.drawColor(android.graphics.Color.GRAY)
+                                renderer.drawSweepFrame(canvas,person.views,yaw.toFloat())
+                            }
+                            val detected=if(rendered) BitmapImageBuilder(bitmap).build().use { image ->
+                                model.detect(image).facialTransformationMatrixes().orElse(emptyList()).firstOrNull()?.let(::headPose)?.yaw
+                            } else null
+                            val result=if(detected==null) "Not verified" else
+                                String.format(java.util.Locale.US,"detected %.1f°, error %.1f°",detected,kotlin.math.abs(detected-yaw))
+                            rows.add("${slots[person.index].role} · ${yaw}°: $result")
+                        } finally { bitmap.recycle() }
+                    }
+                }
+            } catch(error:Exception) { rows.add("Mesh check unavailable: ${error.message ?: error.javaClass.simpleName}") }
+            finally {
+                activity.runOnUiThread {
+                    busy.set(false)
+                    if(token==generation && active && !isClosed && !activity.isFinishing) {
+                        Log.i("FrameLock","Pose Ghost yaw sweep\n"+rows.joinToString("\n"))
+                        android.app.AlertDialog.Builder(activity).setTitle("Face mesh yaw verification")
+                            .setMessage(rows.joinToString("\n")).setPositiveButton("Close",null).show()
+                    }
+                }
+            }
+        }
+    }
     fun close() {
         if(isClosed) return
         isClosed=true

@@ -21,6 +21,8 @@ internal data class LockedPerson(val index:Int,val image:Bitmap,val anchorX:Floa
 internal class PersonGhostView(context:Context,private val slots:List<GhostSlot>,private val onTap:(Float,Float)->Unit):View(context) {
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val lime=0xffd9ff4f.toInt()
+    private val meshOverlay=FaceMeshOverlay(context.applicationContext)
+    private val meshStarted=mutableMapOf<Int,Long>()
     private val cyan=0xff65deff.toInt()
     private var people=emptyList<LockedPerson>()
     private var faces=emptyList<FaceBox>()
@@ -28,11 +30,12 @@ internal class PersonGhostView(context:Context,private val slots:List<GhostSlot>
     var backgroundLuma=emptyMap<Int,Float>()
     var homography:FloatArray?=null
     var spatial=false
+    var meshEnabled=true
     var scanFilled:Set<Int>?=null
 
     init { visibility=GONE; isClickable=true; contentDescription="Person Ghost. Tap a visible face to lock it." }
 
-    fun render(locked:List<LockedPerson>,observed:List<FaceBox>) { people=locked; faces=observed; invalidate() }
+    fun render(locked:List<LockedPerson>,observed:List<FaceBox>) { meshStarted.keys.retainAll(locked.map { it.index }.toSet()); people=locked; faces=observed; invalidate() }
 
     override fun onDraw(canvas:Canvas) {
         super.onDraw(canvas)
@@ -77,22 +80,47 @@ internal class PersonGhostView(context:Context,private val slots:List<GhostSlot>
             }
             paint.colorFilter=if(slot.rearView) PorterDuffColorFilter(0xffc0c7c9.toInt(),PorterDuff.Mode.SRC_IN) else null
             val opacity=if(luminance>.65f) 155 else if(luminance<.25f) 95 else 120
+            val meshChoice=if(meshEnabled && !slot.rearView && android.os.Build.VERSION.SDK_INT>=29 &&
+                primary!=null && primary.meshLandmarks.size>=468 && primary.faceMatrix!=null) meshChoice(views.map { it.yaw },slot.yawDeg) else null
+            val now=android.os.SystemClock.uptimeMillis()
+            val meshMix=if(meshChoice!=null) {
+                val start=meshStarted.getOrPut(person.index) { now }
+                if(now-start<150) postInvalidateOnAnimation()
+                meshOpacity(meshChoice.deltaDeg,now-start)
+            } else { meshStarted.remove(person.index); 0f }
             val secondaryRect=secondary?.let { rect(it,choice?.secondaryMirrored==true) }
             val transform=if(primary!=null && secondary!=null && secondaryRect!=null)
                 similarity(points(secondary,secondaryRect,choice?.secondaryMirrored==true),points(primary,rect,flip)) else null
-            paint.alpha=if(transform!=null) (opacity*(choice?.weight ?: 1f)).toInt() else opacity
+            val secondaryWeight=if(transform!=null) (1-(choice?.weight ?: 1f))*(1-meshMix) else 0f
+            paint.alpha=(opacity*(1-secondaryWeight)).toInt()
             draw(source,rect,flip)
-            if(transform!=null && secondary!=null && secondaryRect!=null) {
+            if(transform!=null && secondary!=null && secondaryRect!=null && secondaryWeight>0f) {
                 canvas.save()
                 val c=kotlin.math.cos(transform.angle)*transform.scale
                 val s=kotlin.math.sin(transform.angle)*transform.scale
                 canvas.concat(android.graphics.Matrix().apply { setValues(floatArrayOf(c,-s,transform.translationX,s,c,transform.translationY,0f,0f,1f)) })
-                paint.alpha=(opacity*(1-(choice?.weight ?: 1f))).toInt()
+                paint.alpha=(opacity*secondaryWeight).toInt()
                 draw(secondary.image,secondaryRect,choice?.secondaryMirrored==true)
                 canvas.restore()
             }
             paint.colorFilter=null
             paint.alpha=255
+            var meshDrawn=false
+            if(meshChoice!=null && primary!=null && meshMix>0f) {
+                val alpha=meshMix*opacity/255f
+                val center=GhostPoint(slot.cx*width,slot.cy*height)
+                val target=HeadPose(slot.yawDeg,slot.pitchDeg,slot.rollDeg)
+                val h=slot.faceHeight*height
+                val second=meshChoice.secondary?.let { views[it] }?.takeIf { it.meshLandmarks.size>=468 && it.faceMatrix!=null }
+                val weight=if(second==null) 1f else meshChoice.weight
+                meshDrawn=meshOverlay.draw(canvas,primary,flip,target,center,h,alpha*weight)
+                if(second!=null) meshDrawn=meshOverlay.draw(canvas,second,meshChoice.secondaryMirrored,target,center,h,alpha*(1-weight)) || meshDrawn
+            }
+            if(meshDrawn) {
+                paint.color=0xffe8ecee.toInt()
+                paint.textSize=TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP,11f,resources.displayMetrics)
+                canvas.drawText("Approximate face mesh",rect.left.coerceAtLeast(8f),rect.top.coerceAtLeast(24f)+paint.textSize*1.3f,paint)
+            }
             if(choice!=null && (choice.deltaDeg>15 || choice.primaryMirrored || choice.secondaryMirrored)) {
                 paint.color=0xffe8ecee.toInt()
                 paint.textSize=TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP,11f,resources.displayMetrics)

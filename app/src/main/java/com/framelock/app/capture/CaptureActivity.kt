@@ -298,6 +298,9 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
                         if (!scoutOpen) Column(Modifier.align(Alignment.BottomCenter).padding(10.dp).glass(18.dp).padding(12.dp)) {
                             if(ghostOn) {
                                 Body(people.status,Paper)
+                                if(com.framelock.app.BuildConfig.DEBUG && stage==Stage.READY && !people.scanActive) {
+                                    Action("Check face mesh",primary=false) { people.verifyFaceMesh() }
+                                }
                                 if(people.scanActive) {
                                     Body(people.scanProgress,Paper)
                                     Action("Skip scan",primary=false) { people.skipScan() }
