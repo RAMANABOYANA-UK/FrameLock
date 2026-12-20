@@ -1,5 +1,9 @@
 # FrameLock
 
+## Camera quality
+
+Camera settings offer **Enhanced** photos on devices with supported extensions. Choose **Standard** by switching Enhanced off for live analysis and face guides. Select supported video qualities, HDR or 60 fps where available. **Original camera quality** opens an installed camera handler and imports its output into Review or Projects. The handler controls processing and may offer fewer options than its standalone app. See the [device comparison procedure](docs/CAMERA_COMBINATION_MATRIX.md).
+
 ## Start here
 
 Choose **Open camera** for photos and videos. The four Studio tools are Projects, Shot ideas, Shot planner and AR guide. The demo and AR history appear below the grid.
@@ -28,7 +32,7 @@ FrameLock helps creators plan a shot, rehearse camera movement, compose a frame,
 | Ghost Pacer | Rehearse a movement with a moving gate, adjustable path extent, constant speed, fixed duration, eased, adaptive beginner or manual pacing. |
 | Interactive shot rehearsal (demo only) | Rotate and replay an illustrated 3D scene, with shot-specific camera position, movement and playback speed. |
 | Continuity engine | Establish an action axis, warn about potential crossings, evaluate camera motion and review tracked takes with explanations. |
-| Camera and video | Capture JPEG photographs up to 12.6 MP where available and H.264 MP4 videos with optional microphone audio, device-aware settings and composition guides. |
+| Camera and video | Capture high-quality JPEG photos, optional Ultra HDR and supported video formats with CameraX. Available settings depend on the camera and stream configuration. |
 | Frame Memory | Save local reference images and use ghost overlays to recreate a composition. |
 | Person Ghost | Lock transparent subject references, scan real head angles and project a textured face mesh for yaw-aware composition guidance, track up to two people using motion and clothing cues, guide landmark alignment and full-body poses with captured-proportion presets or saved photo skeletons, and place AR-anchored cutout billboards on supported devices. |
 | LightScout and visual intelligence | Compare observed lighting across spatial viewpoints, inspect exposure regions and receive framing guidance from local face and full-body landmarks when visible. |
@@ -123,8 +127,8 @@ Run the JVM test suites and build the app:
 | Test suite | Tests | Failures |
 | --- | ---: | ---: |
 | Core continuity | 102 | 0 |
-| Android app (debug JVM) | 182 | 0 |
-| Total | 284 | 0 |
+| Android app (debug JVM) | 186 | 0 |
+| Total | 288 | 0 |
 
 The earlier candidate was validated locally using cached Gradle 8.14.9 because the checked-in 8.10.2 wrapper could not resolve the Foojay plugin offline. Five instrumentation tests passed on an API 37 x86_64 emulator via ADB, including recovery of a Gallery export after receipt corruption. [Candidate report](docs/CANDIDATE_RESULTS.md) · [Phone checks](docs/HUMAN_VALIDATION_CHECKLIST.md) · [Stream combinations](docs/CAMERA_COMBINATION_MATRIX.md). GitHub Actions runs the core and debug app unit tests on changes to main and pull requests. [CI workflow](.github/workflows/core-tests.yml).
 
@@ -132,13 +136,13 @@ Emulator trials have exercised photo and video capture, playback, demo-to-camera
 
 ## Current limitations
 
-- AR rehearsal and clean Camera2 capture currently use separate camera sessions. Spatial tracking pauses during clean photo and video capture. Available shot and lock metadata can be preserved locally, while continuous spatial scoring of the recorded clip remains unavailable.
+- AR rehearsal and clean CameraX capture currently use separate camera sessions. Spatial tracking pauses during clean photo and video capture. Available shot and lock metadata can be preserved locally, while continuous spatial scoring of the recorded clip remains unavailable.
 - Movement tunnels represent an intended optical-center trajectory and an instructional tolerance that widens for uncertain measurements. They provide no verified obstacle clearance.
 - Face and cut-boundary checks are limited to available framing, head-angle and exposure evidence. Subject identity across cuts is unverified.
 - Subject landmarks are image-space estimates. Metric body placement and calibrated depth or light-source direction require additional evidence. The face and body models suppress ambiguous or low-confidence observations. The pinned MediaPipe artifact does not ship native x86_64 support, so typical x86_64 emulators use the instructional landmark fallback.
 - Person Ghost cutout quality, gyro stabilization accuracy, AR anchor behavior, saved-media verification with the overlay enabled and reliable two-person swapping require physical-device testing.
 - Full-body Pose Ghost draws a skeleton from a relaxed-arm preset or a saved Frame Memory reference. Limb orientation is measured in the image plane; incomplete pose evidence is unverified. Physical-device pose guidance and thermal behavior remain unmeasured.
-- Pose Ghost selects and blends captured head angles in Camera2. On API 29+ a generic textured face mesh approximates target angles within 38° of a capture. Hair and ears retain the original photographed outline. Mirrored and mesh views are labelled approximations; larger angular gaps use the nearest captured view. Device rendering and closed-loop yaw accuracy remain unmeasured.
+- Pose Ghost selects and blends captured head angles in CameraX. On API 29+ a generic textured face mesh approximates target angles within 38° of a capture. Hair and ears retain the original photographed outline. Mirrored and mesh views are labelled approximations; larger angular gaps use the nearest captured view. Device rendering and closed-loop yaw accuracy remain unmeasured.
 - Device-specific capabilities determine available camera settings, depth support and visual analysis. Ordinary photo and video capture can operate without ARCore.
 
 ## Privacy
