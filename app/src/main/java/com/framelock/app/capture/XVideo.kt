@@ -20,6 +20,14 @@ internal class QualitySettings {
     var reduced = false
 }
 
+internal fun videoQualityLabel(quality: Quality): String = when (quality) {
+    Quality.UHD -> "4K · Ultra HD"
+    Quality.FHD -> "1080p · Full HD"
+    Quality.HD -> "720p · HD"
+    Quality.SD -> "SD · Standard"
+    else -> "Automatic quality"
+}
+
 internal fun <T> orderedChoices(all: List<T>, selected: T?) =
     if (selected in all) listOfNotNull(selected) + all.filterNot { it == selected } else all
 

@@ -39,6 +39,7 @@ internal fun CameraControls(mode: Mode, stage: Stage, audio: Boolean, permitted:
             if(video && ready) Box(Modifier.weight(1f)) {
                 Action(if(audio) "Mic on" else "Mic off",primary=false,onClick=mic)
             }
+            if(ready && flipLabel!=null) RoundAction(Glyph.FlipCamera,flipLabel,onClick=flip)
             Box(Modifier.weight(1.4f)) {
                 Action(when { recording -> "Stop"; video -> "Record"; else -> "Take photo" },
                     if(recording) Glyph.Stop else Glyph.Camera,enabled=recording || ready && (!video || videoReady),onClick=shutter)
@@ -81,7 +82,7 @@ internal fun CameraControls(mode: Mode, stage: Stage, audio: Boolean, permitted:
             if (ready && flipLabel != null) {
                 Column(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally) {
-                    RoundAction(Glyph.Retry, flipLabel, onClick = flip)
+                    RoundAction(Glyph.FlipCamera, flipLabel, onClick = flip)
                     Text("Flip camera", color = Paper, fontSize = 12.sp)
                 }
             }

@@ -317,12 +317,16 @@ class CaptureActivity : ComponentActivity() {
                                 RoundAction(Glyph.Close,"Exit full screen") { expandedPreview=false }
                             }
                             Box(Modifier.align(Alignment.BottomCenter).padding(22.dp).glass(42.dp).padding(7.dp)) {
+                                val alternate=if(stage==Stage.READY) engine?.alternateCameraId() else null
+                                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                                 val recording=stage==Stage.RECORDING
                                 val name=if(recording) "Stop video" else if(mode==Mode.VIDEO) "Record video" else "Take photo"
                                 Box(Modifier.size(70.dp).background(if(recording) Coral else if(mode==Mode.VIDEO) Lime else Paper,
                                     androidx.compose.foundation.shape.CircleShape).clickable(onClickLabel=name) { trigger() },
                                     contentAlignment=Alignment.Center) {
                                     Symbol(if(recording) Glyph.Stop else if(mode==Mode.VIDEO) Glyph.Play else Glyph.Camera,28.dp,Ink)
+                                }
+                                if(alternate!=null) RoundAction(Glyph.FlipCamera,flipCameraLabel()) { flipCamera(alternate) }
                                 }
                             }
                         }
@@ -511,16 +515,8 @@ class CaptureActivity : ComponentActivity() {
                                 else if (granted(Manifest.permission.RECORD_AUDIO)) audio = true
                                 else microphone.launch(Manifest.permission.RECORD_AUDIO)
                             },
-                            flipLabel = alternate?.let {
-                                if (plan?.mirrored == true) "Switch to rear camera" else "Switch to front camera"
-                            },
-                            flip = {
-                                if (stage == Stage.READY && alternate != null) {
-                                    preferredId = alternate
-                                    option = 0
-                                    restart()
-                                }
-                            }
+                            flipLabel = alternate?.let { flipCameraLabel() },
+                            flip = { alternate?.let(::flipCamera) }
                         )
                     }
                 }
@@ -664,7 +660,7 @@ class CaptureActivity : ComponentActivity() {
                 refresh()
             }
         } else {
-            quality.qualities.forEach { q -> Action(q.toString().substringBefore("("),primary=q==quality.choice) {
+            quality.qualities.forEach { q -> Action(videoQualityLabel(q),primary=q==quality.choice) {
                 quality.choice=q; refresh()
             } }
             if(quality.fastAvailable) Action("60 fps",primary=quality.fast) { quality.fast=!quality.fast; refresh() }
@@ -697,6 +693,15 @@ class CaptureActivity : ComponentActivity() {
         if (value == mode) return
         mode = value
         option = 0
+        restart()
+    }
+
+    private fun flipCameraLabel() = if(plan?.mirrored==true) "Switch to rear camera" else "Switch to front camera"
+
+    private fun flipCamera(cameraId:String) {
+        if(stage!=Stage.READY) return
+        preferredId=cameraId
+        option=0
         restart()
     }
 
