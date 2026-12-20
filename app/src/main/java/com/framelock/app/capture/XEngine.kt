@@ -19,6 +19,8 @@ import java.util.concurrent.Executor
 @androidx.annotation.OptIn(ExperimentalCamera2Interop::class,ExperimentalGetImage::class)
 internal class XEngine(val host: ComponentActivity,val view: PreviewView,val mode: Mode,
     val id: String?,val settings: QualitySettings,
+    val originalAvailable: Boolean,
+    val onDetails: (CaptureDetails) -> Unit,
     val update:(Stage,CameraPlan?,String?,File?)->Unit) {
     private val main=ContextCompat.getMainExecutor(host)
     private val worker=Executor { CaptureQueue.worker.post(it) }
@@ -35,7 +37,39 @@ internal class XEngine(val host: ComponentActivity,val view: PreviewView,val mod
     var camera: Camera?=null
     var analysisAvailable=false
     var feedback="Opening"
-    var recordingNotice:String?=null
+    private val requested = CaptureRequested(
+        camera = id,
+        tier = if (mode == Mode.PHOTO && settings.enhanced) Tier.Enhanced else Tier.Standard,
+        extension = settings.extension?.let(::extensionName).takeIf { mode == Mode.PHOTO && settings.enhanced },
+        jpegQuality = 100.takeIf { mode == Mode.PHOTO },
+        videoQuality = settings.choice?.let(::requestedVideoQuality).takeIf { mode == Mode.VIDEO },
+        fps = 60.takeIf { mode == Mode.VIDEO && settings.fast },
+        hdr = settings.hdr.takeIf { mode == Mode.VIDEO },
+        stabilization = true.takeIf { mode == Mode.VIDEO }
+    )
+    private var requestedPhotoSize: CaptureSize? = null
+    @Volatile private var actual = CaptureActual()
+    private var requestedAudio: Boolean? = null
+    @Volatile private var recordingStarted = false
+    private var lastDetails: CaptureDetails? = null
+    private var lastNotices = emptyList<CaptureNotice>()
+
+    private fun details() = CaptureDetails(
+        requested.copy(photoSize = requestedPhotoSize, audio = requestedAudio), actual
+    )
+
+    private fun publishDetails() {
+        val details = details()
+        if (details == lastDetails) return
+        val notices = buildCaptureNotices(details.requested, details.actual)
+        (notices - lastNotices.toSet()).forEach {
+            CameraDiagnostics.record("${it.severity} ${it.kind} ${it.message}")
+        }
+        CameraDiagnostics.record("Capture requested=${details.requested} actual=${details.actual}")
+        lastNotices = notices
+        lastDetails = details
+        onDetails(details)
+    }
     private val source=Camera2AnalysisSource(VisualAnalysisRuntime.pipeline)
 
     fun open() {
@@ -56,7 +90,9 @@ internal class XEngine(val host: ComponentActivity,val view: PreviewView,val mod
 
     private fun unavailable() {
         close()
-        update(Stage.CLOSED,null,"Camera unavailable. Try Original camera quality.",null)
+        actual = CaptureActual(unavailable = true, originalOffered = originalAvailable)
+        publishDetails()
+        update(Stage.CLOSED,null,"Camera unavailable",null)
     }
 
     private fun retry(error:String) {
@@ -87,10 +123,14 @@ internal class XEngine(val host: ComponentActivity,val view: PreviewView,val mod
             val enhanced=tier==Tier.Enhanced
             val selector=if(enhanced) checkNotNull(manager).getExtensionEnabledCameraSelector(base,checkNotNull(ext)) else base
             val map=interop.getCameraCharacteristic(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
-            settings.maxAvailable=runCatching {
-                (map?.getOutputSizes(256).orEmpty().toList()+map?.getHighResolutionOutputSizes(256).orEmpty())
-                    .any { it.width.toLong()*it.height>50_000_000 }
-            }.getOrDefault(false)
+            val jpegSizes = (map?.getOutputSizes(android.graphics.ImageFormat.JPEG).orEmpty().toList() +
+                runCatching { map?.getHighResolutionOutputSizes(android.graphics.ImageFormat.JPEG).orEmpty() }.getOrDefault(emptyArray()))
+                .map { CaptureSize(it.width,it.height) }
+            settings.maxAvailable = jpegSizes.any { it.pixels > 50_000_000 }
+            if (mode == Mode.PHOTO && requestedPhotoSize == null) {
+                requestedPhotoSize = if (settings.maximum) jpegSizes.maxByOrNull { it.pixels }
+                else jpegSizes.filter { it.pixels <= 50_000_000 }.maxByOrNull { it.pixels }
+            }
             val builder=Preview.Builder()
             if(!safe) builder.setResolutionSelector(ResolutionSelector.Builder()
                 .setResolutionStrategy(ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY).build())
@@ -99,6 +139,23 @@ internal class XEngine(val host: ComponentActivity,val view: PreviewView,val mod
                 override fun onCaptureCompleted(s:CameraCaptureSession,r:CaptureRequest,result:TotalCaptureResult){
                     if(token!=generation) return
                     source.onCaptureResult(result,plan)
+                    val still = r[CaptureRequest.CONTROL_CAPTURE_INTENT] == CaptureRequest.CONTROL_CAPTURE_INTENT_STILL_CAPTURE
+                    val jpegQuality = if (still) result[CaptureResult.JPEG_QUALITY]?.toInt() else null
+                    val stabilization = if (mode == Mode.VIDEO && recordingStarted)
+                        result[CaptureResult.CONTROL_VIDEO_STABILIZATION_MODE]
+                            ?.let { it != CaptureResult.CONTROL_VIDEO_STABILIZATION_MODE_OFF }
+                    else null
+                    val evidence = actual
+                    if (jpegQuality != null && jpegQuality != evidence.jpegQuality ||
+                        stabilization != null && stabilization != evidence.stabilization) {
+                        main.execute {
+                            if (token == generation && (jpegQuality != null || recordingStarted)) {
+                                actual = actual.copy(jpegQuality = jpegQuality ?: actual.jpegQuality,
+                                    stabilization = stabilization ?: actual.stabilization)
+                                publishDetails()
+                            }
+                        }
+                    }
                     if(!logged || r[CaptureRequest.CONTROL_CAPTURE_INTENT]==CaptureRequest.CONTROL_CAPTURE_INTENT_STILL_CAPTURE){
                         logged=true
                         CameraDiagnostics.record("Reported NR=${result[CaptureResult.NOISE_REDUCTION_MODE]} edge=${result[CaptureResult.EDGE_MODE]} stabilization=${result[CaptureResult.CONTROL_VIDEO_STABILIZATION_MODE]}")
@@ -125,6 +182,18 @@ internal class XEngine(val host: ComponentActivity,val view: PreviewView,val mod
                 mirrored=info.lensFacing==CameraSelector.LENS_FACING_FRONT)
             plan=config
             analysisAvailable=analysis!=null
+            val selectedSize = CaptureSize(size.width,size.height)
+            actual = CaptureActual(
+                camera = interop.cameraId, tier = tier,
+                extension = if (enhanced) ext?.let(::extensionName) else null,
+                photoSize = selectedSize.takeIf { mode == Mode.PHOTO },
+                videoSize = selectedSize.takeIf { mode == Mode.VIDEO },
+                fpsTarget = 60.takeIf { video != null && !safe && settings.fast && settings.fastAvailable },
+                fpsDefault = video != null && (safe || !settings.fastAvailable),
+                hdr = video?.let { it.dynamicRange == DynamicRange.HLG_10_BIT },
+                stabilization = video?.let { false.takeIf { safe || !Recorder.getVideoCapabilities(info).isStabilizationSupported } },
+                analysis = analysisAvailable, thermal = hot, reduced = safe
+            )
             analysis?.setAnalyzer(worker) { proxy ->
                 try {
                     if(token==generation) proxy.image?.let { source.accept(it,config.copy(rotation=proxy.imageInfo.rotationDegrees)) }
@@ -143,6 +212,7 @@ internal class XEngine(val host: ComponentActivity,val view: PreviewView,val mod
             view.previewStreamState.observe(host) {
                 if(!ready && token==generation && it==PreviewView.StreamState.STREAMING){
                     ready=true
+                    publishDetails()
                     update(Stage.READY,config,when {
                         enhanced -> "Enhanced · guides off · hold still"
                         hot -> "Standard · cooling down, guides off"
@@ -156,10 +226,21 @@ internal class XEngine(val host: ComponentActivity,val view: PreviewView,val mod
     }
 
     private var cleanup:()->Unit={}
-    private fun complete(media:LocalMedia,ok:Boolean) {
+    private fun complete(media:LocalMedia,ok:Boolean,storageLimited:Boolean = false) {
         worker.execute {
             val saved=if(ok) runCatching { media.finish() }.getOrNull() else null
+            val evidence = saved?.let { readCaptureFile(it) }
             main.execute {
+                recordingStarted = false
+                actual = actual.withFileEvidence(evidence).copy(storage = storageLimited || actual.storage)
+                publishDetails()
+                if (saved != null) {
+                    val summary = details()
+                    worker.execute {
+                        runCatching { ClipRecords.update(saved) { it.copy(captureDetails = summary) } }
+                            .onFailure { CameraDiagnostics.record("Capture details could not be saved: ${it.javaClass.simpleName}") }
+                    }
+                }
                 close()
                 update(Stage.CLOSED,plan,"Capture failed. Try Original camera quality.",saved)
             }
@@ -167,12 +248,17 @@ internal class XEngine(val host: ComponentActivity,val view: PreviewView,val mod
     }
 
     @android.annotation.SuppressLint("MissingPermission")
-    fun shutter(audio:Boolean) {
+    fun shutter(audio:Boolean, intendedAudio:Boolean) {
         if(closed || busy) return
         busy=true
         val media=LocalMedia(host,mode)
+        requestedAudio = intendedAudio.takeIf { mode == Mode.VIDEO }
+        actual = actual.copy(storage = false, audio = null)
         runCatching {
-            check(media.available>RESERVE_BYTES) { "Free up storage before capturing." }
+            if (media.available <= RESERVE_BYTES) {
+                actual = actual.copy(storage = true)
+                error("Free up storage before capturing.")
+            }
             image?.let {
                 it.takePicture(ImageCapture.OutputFileOptions.Builder(media.pending).build(),main,
                     object:ImageCapture.OnImageSavedCallback {
@@ -182,20 +268,29 @@ internal class XEngine(val host: ComponentActivity,val view: PreviewView,val mod
                 return
             }
             val budget=recordingBudget(media.available,40_000_000)
-            check(budget>0) { "Free up space before recording." }
+            if (budget <= 0) {
+                actual = actual.copy(storage = true)
+                error("Free up space before recording.")
+            }
             val options=FileOutputOptions.Builder(media.pending).setFileSizeLimit(budget).build()
             val pending=checkNotNull(video).output.prepareRecording(host,options)
             val sound=audio && runCatching { pending.withAudioEnabled() }.isSuccess
-            recordingNotice=captureNotice(audio,sound,analysisAvailable)
+            actual = actual.copy(audio = sound)
+            publishDetails()
             recording=pending.start(main) { event ->
                 when(event) {
-                    is VideoRecordEvent.Start -> if(!closed) update(Stage.RECORDING,plan,null,null)
+                    is VideoRecordEvent.Start -> if(!closed) {
+                        recordingStarted = true
+                        update(Stage.RECORDING,plan,null,null)
+                    }
                     is VideoRecordEvent.Finalize -> complete(media,!event.hasError() ||
                         event.error==VideoRecordEvent.Finalize.ERROR_FILE_SIZE_LIMIT_REACHED ||
-                        event.error==VideoRecordEvent.Finalize.ERROR_SOURCE_INACTIVE)
+                        event.error==VideoRecordEvent.Finalize.ERROR_SOURCE_INACTIVE,
+                        storageLimited = event.error == VideoRecordEvent.Finalize.ERROR_FILE_SIZE_LIMIT_REACHED ||
+                            event.error == VideoRecordEvent.Finalize.ERROR_INSUFFICIENT_STORAGE)
                 }
             }
-        }.onFailure { busy=false; update(Stage.READY,plan,it.message,null) }
+        }.onFailure { busy=false; publishDetails(); update(Stage.READY,plan,it.message,null) }
     }
 
     fun stop() { recording?.stop() }

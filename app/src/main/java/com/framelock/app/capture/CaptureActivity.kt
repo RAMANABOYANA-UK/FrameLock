@@ -39,13 +39,49 @@ import android.hardware.SensorEventListener
 class CaptureActivity : ComponentActivity() {
     private lateinit var preview: androidx.camera.view.PreviewView
     private val quality=QualitySettings()
-    private val original=OriginalCamera(this) { file ->
-        if(file!=null) openLibrary(file) else {
+    private var captureDetails by mutableStateOf<CaptureDetails?>(null)
+    private var detailsOpen by mutableStateOf(false)
+    private var dismissedNotices by mutableStateOf(emptySet<CaptureNotice>())
+    private var recordingHasAudio by mutableStateOf<Boolean?>(null)
+    private var micDenied = false
+    private var originalRequest = CaptureRequested(tier = Tier.Original, analysis = false)
+    private val original=OriginalCamera(this, onLaunch = {
+        showOriginalDetails(CaptureActual(tier = Tier.Original))
+    }, onLowStorage = {
+        showOriginalDetails(CaptureActual(storage = true))
+    }) { file ->
+        if (file != null) {
+            val request = originalRequest
+            CaptureQueue.worker.post {
+                val actual = CaptureActual(tier = Tier.Original).withFileEvidence(readCaptureFile(file))
+                val summary = CaptureDetails(request,actual)
+                val launchNotices = buildCaptureNotices(request,CaptureActual(tier = Tier.Original))
+                (buildCaptureNotices(request,actual) - launchNotices.toSet()).forEach {
+                    CameraDiagnostics.record("${it.severity} ${it.kind} ${it.message}")
+                }
+                CameraDiagnostics.record("Original capture requested=$request actual=$actual")
+                runCatching { ClipRecords.update(file) { it.copy(captureDetails = summary) } }
+                    .onFailure { CameraDiagnostics.record("Original capture details could not be saved") }
+                runOnUiThread {
+                    if (!isDestroyed) openLibrary(file)
+                }
+            }
+        } else {
             Toast.makeText(this,"No capture returned",Toast.LENGTH_SHORT).show()
             connect()
         }
     }
+    private fun showOriginalDetails(actual: CaptureActual) {
+        captureDetails = CaptureDetails(originalRequest,actual)
+        buildCaptureNotices(originalRequest,actual).forEach {
+            CameraDiagnostics.record("${it.severity} ${it.kind} ${it.message}")
+        }
+    }
+
     private fun launchOriginal(target: Mode) {
+        originalRequest = captureDetails?.takeIf { it.actual.unavailable && target == mode }?.requested
+            ?: CaptureRequested(tier = Tier.Original, analysis = false)
+        dismissedNotices = emptySet()
         optionsVisible=false
         disconnect()
         original.launch(target)
@@ -62,7 +98,6 @@ class CaptureActivity : ComponentActivity() {
     private lateinit var people:PersonGhostController
     private var ghostOn by mutableStateOf(false)
     private var poseReferenceOpen by mutableStateOf(false)
-    private var recordingNotice by mutableStateOf<String?>(null)
     private var analysisAvailable by mutableStateOf(false)
     private var subjectProbe by mutableStateOf<ArFaceProbe?>(null)
     private val framingCue by lazy { intent.getStringExtra("framingCue") }
@@ -148,7 +183,7 @@ class CaptureActivity : ComponentActivity() {
             if (stage != Stage.RECORDING) return
             val seconds = (SystemClock.elapsedRealtime() - started) / 1000
             status = String.format(Locale.US, "● REC   %02d:%02d   ·   %s", seconds / 60, seconds % 60,
-                if (recordingNotice?.contains("Audio unavailable") == true) "Silent" else if (audio) "Mic active" else "Silent")
+                if (recordingHasAudio == true) "Mic active" else "Silent")
             if (coach?.id == "static") {
                 val shot = staticCoachShot
                 val result = com.framelock.core.continuity.ShakeRule.evaluate(com.framelock.core.continuity.RuleContext(com.framelock.core.model.SceneSetup(emptyList()), shot, emptyList(), motionSamples = motion.toList()))
@@ -163,7 +198,15 @@ class CaptureActivity : ComponentActivity() {
     }
     private val microphone = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         audio = it
-        if (!it) Toast.makeText(this, "Microphone denied. Video will be silent.", Toast.LENGTH_LONG).show()
+        micDenied = !it
+        if (!it) captureDetails?.let { details ->
+            val requested = details.requested.copy(audio = true)
+            val actual = details.actual.copy(audio = false)
+            val warning = buildCaptureNotices(requested,actual).filter { notice -> notice.kind == NoticeKind.AUDIO }
+            warning.forEach { notice -> CameraDiagnostics.record("${notice.severity} ${notice.kind} ${notice.message}") }
+            dismissedNotices = dismissedNotices - warning.toSet()
+            captureDetails = CaptureDetails(requested,actual)
+        }
 
     }
 
@@ -200,6 +243,12 @@ class CaptureActivity : ComponentActivity() {
                 if (stage == Stage.CLOSED) finish() else if (memoryVisible) exitRecreate() else if (stage == Stage.RECORDING) trigger()
             }
             if (optionsVisible) Options()
+            if (detailsOpen) captureDetails?.let { details ->
+                val snapshot = if (mode == Mode.VIDEO && details.requested.audio == null &&
+                    details.actual.tier == Tier.Standard)
+                    details.copy(requested = details.requested.copy(audio = audio || micDenied)) else details
+                CaptureDetailsPanel(snapshot) { detailsOpen = false }
+            }
             if (explainGuides) androidx.compose.ui.window.Dialog({ explainGuides = false }) {
                 Pane("Face guides") {
                     Body("With everyone’s permission, follow up to two faces on this phone. Arrows help you frame the shot. Guides stay out of saved photos and videos.")
@@ -282,8 +331,6 @@ class CaptureActivity : ComponentActivity() {
                         }
                         if (!memoryVisible && !scoutOpen) Column(Modifier.align(Alignment.TopEnd).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             if(framingCue!=null && stage!=Stage.RECORDING) Label("AR paused · 2D only",Muted)
-                            if (stage == Stage.RECORDING) recordingNotice?.let { Pane("Recording notice") { Body(it, Coral) } }
-                            else if (stage == Stage.READY && !analysisAvailable) Label("Frame analysis unavailable", Muted)
                         }
                         if (!memoryVisible && !scoutOpen && analysisAvailable && (stage == Stage.READY || stage == Stage.RECORDING)) {
                             val evidence by VisualAnalysisRuntime.hint.collectAsState()
@@ -318,7 +365,7 @@ class CaptureActivity : ComponentActivity() {
                             val leveling = if (profile==Profile.ARCHITECTURE && (kotlin.math.abs(roll ?: 0f)>.05f || kotlin.math.abs(pitch ?: 0f)>.09f)) "Level the phone for straight verticals" else null
                             primaryCue(advice,leveling,alignment,appearance?.advice(LightIntent.BALANCED),
                                 style.tip.takeIf { guides && it.isNotBlank() },if (poseExample) "Optional pose · align shoulders with the outline" else null)?.let { message ->
-                                if (framingCue == null && recordingNotice == null) Box(Modifier.align(Alignment.BottomCenter).padding(bottom=84.dp).glass().padding(8.dp)) { Body(message, Paper) }
+                                if (framingCue == null) Box(Modifier.align(Alignment.BottomCenter).padding(bottom=84.dp).glass().padding(8.dp)) { Body(message, Paper) }
                             }
                         }
                         if (!scoutOpen) Column(Modifier.align(Alignment.BottomCenter).padding(10.dp).glass(18.dp).padding(12.dp)) {
@@ -362,7 +409,14 @@ class CaptureActivity : ComponentActivity() {
                             if (coachHint.isNotBlank() && !memoryVisible && (!guides || coach?.id in listOf("dolly_out","pull_out"))) Body(coachHint, Paper)
                         }
                     }
-                    if(stage==Stage.CLOSED) OriginalOptions()
+                    if (!memoryVisible && !scoutOpen) captureDetails?.let { details ->
+                        val notices = buildCaptureNotices(details.requested,details.actual).filterNot { it in dismissedNotices }
+                        CaptureNoticeBanner(notices,{ detailsOpen = true },{ dismissedNotices = dismissedNotices + notices })
+                    }
+                    if(stage==Stage.CLOSED) {
+                        OriginalOptions()
+                        if (captureDetails != null) Action("Capture details", primary = false) { detailsOpen = true }
+                    }
                     if(stage==Stage.READY && !memoryVisible && !scoutOpen) engine?.camera?.let { cam ->
                         cam.cameraInfo.zoomState.value?.let { zoom ->
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.Center) {
@@ -376,6 +430,7 @@ class CaptureActivity : ComponentActivity() {
                     else if (!scoutOpen) CameraControls(
                         mode, stage, audio, granted(Manifest.permission.CAMERA), plan?.output?.fps != 0,
                         ::select, ::trigger, { arm(false); optionsVisible = true }, {
+                            micDenied = false
                             if (audio) audio = false
                             else if (granted(Manifest.permission.RECORD_AUDIO)) audio = true
                             else microphone.launch(Manifest.permission.RECORD_AUDIO)
@@ -425,6 +480,10 @@ class CaptureActivity : ComponentActivity() {
                             Body("Zebra at 240/255 · Detail shows strong edges, not focus confirmation.")
                             Tool.entries.forEach { item -> Action(item.name,primary=tool==item) { tool=item; optionsVisible=false } }
                         }
+                    }
+                    if (captureDetails != null) Action("Capture details", primary = false) {
+                        optionsVisible = false
+                        detailsOpen = true
                     }
                     QualityOptions()
                     Action("Smart settings · " + (profile?.name ?: "Auto"), Glyph.Settings,false) { toggle("profile") }
@@ -604,7 +663,17 @@ class CaptureActivity : ComponentActivity() {
         }
         waitingSince = 0L
         lateinit var current: XEngine
-        current = XEngine(this,preview,mode,preferredId,quality) { next, config, error, file ->
+        current = XEngine(this,preview,mode,preferredId,quality,original.available(mode), onDetails = { details ->
+            if (engine === current && !isDestroyed) {
+                val active = if (micDenied && mode == Mode.VIDEO && details.requested.audio == null)
+                    CaptureDetails(details.requested.copy(audio = true),details.actual.copy(audio = false))
+                else details
+                val notices = buildCaptureNotices(active.requested,active.actual)
+                dismissedNotices = dismissedNotices.intersect(notices.toSet())
+                captureDetails = active
+                recordingHasAudio = active.actual.audio
+            }
+        }) { next, config, error, file ->
             CaptureQueue.worker.post {
             val metadataError = file?.let { saved ->
                 runCatching {
@@ -619,7 +688,6 @@ class CaptureActivity : ComponentActivity() {
                 if (engine === current && foreground) {
                     stage = next
                     analysisAvailable = current.analysisAvailable
-                    recordingNotice = current.recordingNotice
                     plan = config
                     fitPreview()
                     if (next == Stage.CLOSED) {
@@ -637,7 +705,6 @@ class CaptureActivity : ComponentActivity() {
                         yaw=0f
                         tilt=0f
                         started = SystemClock.elapsedRealtime()
-                        recordingNotice?.let { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
                         motion.clear()
                         if (coach?.id == "static") { gyro.setActive(true); gyro.align(started, SystemClock.elapsedRealtimeNanos()) }
                         coachHint = coach?.movement.orEmpty()
@@ -692,7 +759,8 @@ class CaptureActivity : ComponentActivity() {
                 if(ghostOn) people.pauseForCapture()
                 stage = if (mode == Mode.PHOTO) Stage.SAVING else Stage.STARTING
                 status = if (mode == Mode.PHOTO) "Saving photo…" else "Starting video…"
-                engine?.shutter(audio)
+                dismissedNotices = emptySet()
+                engine?.shutter(audio, audio || micDenied)
             }
             Stage.RECORDING -> {
                 stage = Stage.SAVING

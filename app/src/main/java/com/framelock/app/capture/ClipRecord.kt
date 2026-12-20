@@ -32,7 +32,8 @@ internal data class ClipRecord(
     val width: Int? = null,
     val height: Int? = null,
     val durationMs: Long? = null,
-    val hasAudio: Boolean? = null
+    val hasAudio: Boolean? = null,
+    val captureDetails: CaptureDetails? = null
 )
 
 internal object ClipRecords {
