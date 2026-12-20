@@ -1,5 +1,17 @@
 package com.framelock.app.ar.gl
 
+internal enum class EdgeCue { LEFT, RIGHT, UP, DOWN }
+
+// Clip coordinates before division. Behind the viewer, turn toward the nearer side.
+internal fun edgeCue(x:Float,y:Float,w:Float):EdgeCue? {
+    if (!x.isFinite() || !y.isFinite() || !w.isFinite()) return null
+    if (w<=0f) return if(x<0) EdgeCue.LEFT else EdgeCue.RIGHT
+    if (maxOf(kotlin.math.abs(x),kotlin.math.abs(y))<=w) return null
+    return if(kotlin.math.abs(x)>=kotlin.math.abs(y)) {
+        if(x<0) EdgeCue.LEFT else EdgeCue.RIGHT
+    } else if(y<0) EdgeCue.DOWN else EdgeCue.UP
+}
+
 internal enum class VisualState { PREPARING, TRACKING_UNAVAILABLE, POSITION, ANGLE, FRAMING, EVIDENCE_MISSING, READY }
 internal data class VisualCue(val state:VisualState,val message:String)
 

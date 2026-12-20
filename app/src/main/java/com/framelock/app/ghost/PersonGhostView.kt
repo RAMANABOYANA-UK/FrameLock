@@ -156,6 +156,26 @@ internal class PersonGhostView(context:Context,private val slots:List<GhostSlot>
             paint.style=Paint.Style.STROKE
             val x=slot.cx*width; val y=slot.cy*height
             val h=slot.faceHeight*height/2
+            if (current == null) {
+                // Instructional shoulders and eye line only. Cyan remains reserved for observations.
+                paint.color=0x36ffffff
+                paint.style=Paint.Style.FILL
+                canvas.drawOval(x-h*.65f,y-h,x+h*.65f,y+h,paint)
+                canvas.drawOval(x-1.65f*h,y+h,x+1.65f*h,y+3.4f*h,paint)
+                paint.style=Paint.Style.STROKE
+                paint.color=0xccffffff.toInt()
+                canvas.drawArc(x-1.65f*h,y+h,x+1.65f*h,y+3.4f*h,195f,150f,false,paint)
+                if (!slot.rearView) {
+                    val gaze=x+h*(slot.yawDeg/90f).coerceIn(-.55f,.55f)
+                    canvas.drawLine(gaze-.35f*h,y-.12f*h,gaze+.35f*h,y-.12f*h,paint)
+                    if (slot.yawDeg!=0f) {
+                        val side=if(slot.yawDeg>0) 1 else -1
+                        canvas.drawLine(x+side*.7f*h,y,x+side*1.05f*h,y,paint)
+                        canvas.drawLine(x+side*.9f*h,y-.15f*h,x+side*1.05f*h,y,paint)
+                        canvas.drawLine(x+side*.9f*h,y+.15f*h,x+side*1.05f*h,y,paint)
+                    }
+                }
+            }
             canvas.drawOval(x-h*.65f,y-h,x+h*.65f,y+h,paint)
             paint.style=Paint.Style.FILL
             canvas.drawText(slot.role,x+h*.65f+5f,y-h,paint)

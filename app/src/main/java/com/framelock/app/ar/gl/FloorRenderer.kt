@@ -13,6 +13,8 @@ internal class FloorRenderer {
     private val depth = DepthMask()
     private val view = FloatArray(16)
     private val projection = FloatArray(16)
+    private val identity=FloatArray(16).apply { Matrix.setIdentityM(this,0) }
+    private val clip=FloatArray(4)
     private val vp = FloatArray(16)
     private val vertices = ByteBuffer.allocateDirect(4 * 5 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
     private var program = 0
@@ -92,11 +94,35 @@ internal class FloorRenderer {
                 quad(square(FloorPoint(target, floor), 0.32), 3, 0.35f, 1f, 0.54f, 0.95f)
             }
             for(mark in lightMarks) drawLightMark(mark)
+            route?.let {
+                val goal=(it.rig ?: it.goal.spatial()).position
+                if ((goal-eye).length() >= .40) drawEdgeCue(goal,width,height)
+            }
         } finally {
             glDisable(GL_BLEND)
             glDisableVertexAttribArray(0)
             glDisableVertexAttribArray(1)
         }
+    }
+
+    // Last pass in clip space. The next frame restores the camera matrix and depth mask.
+    private fun drawEdgeCue(goal:Vector3,width:Int,height:Int) {
+        if(width<=0 || height<=0) return
+        Matrix.multiplyMV(clip,0,vp,0,floatArrayOf(goal.x.toFloat(),goal.y.toFloat(),goal.z.toFloat(),1f),0)
+        val direction=edgeCue(clip[0],clip[1],clip[3]) ?: return
+        val dx=when(direction) { EdgeCue.LEFT -> -1; EdgeCue.RIGHT -> 1; else -> 0 }
+        val dy=when(direction) { EdgeCue.DOWN -> -1; EdgeCue.UP -> 1; else -> 0 }
+        val size=minOf(width,height)*.07
+        fun point(back:Int,side:Int)=FloorPoint(Vec2(dx*.84+(-dx*back+dy*side)*size/width,0.0),
+            (dy*.55+(-dy*back+dx*side)*size/height).toFloat())
+        glUniformMatrix4fv(matrix,1,false,identity,0)
+        glUniform1i(uniforms.getValue("occlusion"),0)
+        deviation=true
+        val tip=point(0,0)
+        line(point(1,-1),tip)
+        line(point(1,1),tip)
+        line(point(2,0),tip)
+        deviation=false
     }
 
     private fun drawLightMark(mark:com.framelock.app.vision.SpatialLightMark) {
