@@ -518,11 +518,17 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
         waitingSince = 0L
         lateinit var current: CaptureEngine
         current = CaptureEngine(applicationContext, mode, preferredId, profile, analysisEnabled = { !recreate }) { next, config, error, file ->
+            // Finalization runs on the camera worker, after the original has been published.
+            val metadataError = file?.let { saved ->
+                runCatching {
+                    sceneContext?.let { CaptureSceneContext.save(saved, it) }
+                    inspectCapture(saved)
+                    check(ClipRecords.sidecar(saved).exists())
+                }.exceptionOrNull()
+            }
             runOnUiThread {
-                if (file != null) sceneContext?.let { reference ->
-                    runCatching { CaptureSceneContext.save(file, reference) }
-                        .onFailure { Toast.makeText(applicationContext, "Capture saved; scene reference could not be saved.", Toast.LENGTH_SHORT).show() }
-                }
+                if (metadataError != null) Toast.makeText(applicationContext,
+                    "Capture saved. Some details are unavailable.", Toast.LENGTH_SHORT).show()
                 if (engine === current && foreground) {
                     stage = next
                     analysisAvailable = current.analysisAvailable

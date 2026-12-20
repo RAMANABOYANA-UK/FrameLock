@@ -26,7 +26,7 @@ internal data class CaptureSceneContext(
             runCatching { Json.decodeFromString(serializer(), it) }.getOrNull()
         }
         private fun sidecar(media: File) = File(media.parentFile, media.name + ".scene.json")
-        fun save(media: File, context: CaptureSceneContext) = sidecar(media).writeText(context.encode())
+        @Synchronized fun save(media: File, context: CaptureSceneContext) = sidecar(media).writeAtomic(context.encode())
         fun read(media: File) = runCatching { decode(sidecar(media).readText()) }.getOrNull()
     }
 }
