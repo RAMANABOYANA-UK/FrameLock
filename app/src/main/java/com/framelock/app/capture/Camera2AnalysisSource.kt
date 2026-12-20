@@ -40,6 +40,13 @@ internal class Camera2AnalysisSource(
         var image: Image? = null
         try {
             image = reader.acquireLatestImage() ?: return
+            accept(image,plan,intervalNs)
+        } finally {
+            image?.close()
+        }
+    }
+
+    fun accept(image: Image, plan: CameraPlan, intervalNs: Long = minimumIntervalNs) {
             if (lastImageTimestampNs != Long.MIN_VALUE && image.timestamp >= lastImageTimestampNs &&
                 image.timestamp - lastImageTimestampNs < maxOf(intervalNs,minimumIntervalNs)) return
             lastImageTimestampNs = image.timestamp
@@ -68,9 +75,6 @@ internal class Camera2AnalysisSource(
                     y.rowStride, y.pixelStride),
                 captureMetadata = metadata.take(image.timestamp)
             ))
-        } finally {
-            image?.close()
-        }
     }
 
     fun discard(reader: ImageReader) {
