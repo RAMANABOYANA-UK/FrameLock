@@ -10,7 +10,7 @@ import java.io.File
 import java.util.UUID
 
 internal class OriginalCamera(private val host: ComponentActivity, private val done: (File?) -> Unit) {
-    private val folder = File(host.captureFolder(),"incoming")
+    private val folder by lazy { File(host.captureFolder(),"incoming") }
     private var name: String? = null
     val waiting get() = name != null
     private val photo = host.registerForActivityResult(ActivityResultContracts.TakePicture(),::finish)

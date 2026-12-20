@@ -37,7 +37,8 @@ internal fun inspectCapture(file: File): ClipRecord {
 internal object GalleryExport {
     @Suppress("DEPRECATION")
     @Synchronized fun save(resolver: ContentResolver, file: File, owner: String): ClipRecord = synchronized(ClipRecords) {
-        check(Build.VERSION.SDK_INT >= 29 && file.isFile && file.length() > 0)
+        if (Build.VERSION.SDK_INT < 29) error("Use Share on this Android version")
+        check(file.isFile && file.length() > 0)
         val video = file.extension == "mp4"
         val collection = if (video) MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
             else MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
