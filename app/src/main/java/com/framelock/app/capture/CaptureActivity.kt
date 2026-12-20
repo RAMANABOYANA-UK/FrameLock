@@ -212,6 +212,7 @@ class CaptureActivity : ComponentActivity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        preferredId = state?.getString("preferredCamera")
         mode = if ((state?.getBoolean("video") ?: (coach != null || intent.getBooleanExtra("projectCapture", false)))) Mode.VIDEO else Mode.PHOTO
         profile = when {
             intent.getBooleanExtra("recreate",false) -> Profile.FRAME_MEMORY
@@ -427,15 +428,28 @@ class CaptureActivity : ComponentActivity() {
                         }
                     }
                     if (memoryVisible) AndroidView({ memory.panel }, Modifier.fillMaxWidth().height(310.dp))
-                    else if (!scoutOpen) CameraControls(
-                        mode, stage, audio, granted(Manifest.permission.CAMERA), plan?.output?.fps != 0,
-                        ::select, ::trigger, { arm(false); optionsVisible = true }, {
-                            micDenied = false
-                            if (audio) audio = false
-                            else if (granted(Manifest.permission.RECORD_AUDIO)) audio = true
-                            else microphone.launch(Manifest.permission.RECORD_AUDIO)
-                        }
-                    )
+                    else if (!scoutOpen) {
+                        val alternate = if (stage == Stage.READY) engine?.alternateCameraId() else null
+                        CameraControls(
+                            mode, stage, audio, granted(Manifest.permission.CAMERA), plan?.output?.fps != 0,
+                            ::select, ::trigger, { arm(false); optionsVisible = true }, mic = {
+                                micDenied = false
+                                if (audio) audio = false
+                                else if (granted(Manifest.permission.RECORD_AUDIO)) audio = true
+                                else microphone.launch(Manifest.permission.RECORD_AUDIO)
+                            },
+                            flipLabel = alternate?.let {
+                                if (plan?.mirrored == true) "Switch to rear camera" else "Switch to front camera"
+                            },
+                            flip = {
+                                if (stage == Stage.READY && alternate != null) {
+                                    preferredId = alternate
+                                    option = 0
+                                    restart()
+                                }
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -549,6 +563,7 @@ class CaptureActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         original.save(outState)
         outState.putBoolean("video", mode == Mode.VIDEO)
+        outState.putString("preferredCamera", preferredId)
         super.onSaveInstanceState(outState)
     }
 

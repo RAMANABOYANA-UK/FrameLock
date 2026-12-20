@@ -72,6 +72,16 @@ internal class XEngine(val host: ComponentActivity,val view: PreviewView,val mod
     }
     private val source=Camera2AnalysisSource(VisualAnalysisRuntime.pipeline)
 
+    fun alternateCameraId(): String? {
+        val active = camera?.cameraInfo ?: return null
+        val selector = if (active.lensFacing == CameraSelector.LENS_FACING_FRONT)
+            CameraSelector.DEFAULT_BACK_CAMERA else CameraSelector.DEFAULT_FRONT_CAMERA
+        return runCatching {
+            provider?.availableCameraInfos?.let(selector::filter)?.firstOrNull()
+                ?.let { Camera2CameraInfo.from(it).cameraId }
+        }.getOrNull()
+    }
+
     fun open() {
         view.postDelayed({ if(!closed && generation==0) unavailable() },12000)
         val future=ProcessCameraProvider.getInstance(host)
