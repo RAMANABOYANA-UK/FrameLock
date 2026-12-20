@@ -26,9 +26,9 @@ FrameLock helps creators plan a shot, rehearse camera movement, compose a frame,
 | Shot library | Explore 71 photographic and cinematic techniques with descriptions, visual guides and shooting instructions. |
 | Spatial Director | Place subjects with ARCore anchors, view suggested silhouettes and follow world-space action lines, camera docks and movement tunnels. |
 | Ghost Pacer | Rehearse a movement with a moving gate, adjustable path extent, constant speed, fixed duration, eased, adaptive beginner or manual pacing. |
-| Interactive shot rehearsal | Rotate and replay an illustrated 3D scene, with shot-specific camera position, movement and playback speed. |
+| Interactive shot rehearsal (demo only) | Rotate and replay an illustrated 3D scene, with shot-specific camera position, movement and playback speed. |
 | Continuity engine | Establish an action axis, warn about potential crossings, evaluate camera motion and review tracked takes with explanations. |
-| Camera and video | Capture full-resolution JPEG photographs and H.264 MP4 videos with optional microphone audio, device-aware settings and composition guides. |
+| Camera and video | Capture JPEG photographs up to 12.6 MP where available and H.264 MP4 videos with optional microphone audio, device-aware settings and composition guides. |
 | Frame Memory | Save local reference images and use ghost overlays to recreate a composition. |
 | Person Ghost | Lock transparent subject references, scan real head angles and project a textured face mesh for yaw-aware composition guidance, track up to two people using motion and clothing cues, guide landmark alignment and full-body poses with captured-proportion presets or saved photo skeletons, and place AR-anchored cutout billboards on supported devices. |
 | LightScout and visual intelligence | Compare observed lighting across spatial viewpoints, inspect exposure regions and receive framing guidance from local face and full-body landmarks when visible. |
@@ -55,6 +55,23 @@ FrameLock distinguishes three guidance levels across its shot library.
 
 A check with insufficient evidence is reported as unverified. The continuity review separates its published score from additional advisory checks. A take without scorable evidence is shown as unscored.
 
+
+### Shot guide by library ID
+
+Live checks depend on available evidence. Guide overlays illustrate framing. Reference entries explain the technique. The nine-second café scene, illustrated shot previews and debug CSV walks are demonstrations. They do not supply recorded footage or live tracking evidence.
+
+**LIVE (16)**
+
+over_the_shoulder, high_angle, low_angle, birds_eye, two_shot, master, reverse, static, pan, dolly, dolly_in, dolly_out, arc, push_in, pull_out, handheld
+
+**FRAMING GUIDE (43)**
+
+extreme_wide, wide, full, medium_wide, cowboy, medium, medium_close_up, close_up, extreme_close_up, insert, environmental_portrait, eye_level, dutch, ground_level, worm_eye, profile, three_quarter, rear_view, single, group, pov, reaction, dirty_single, clean_single, cutaway, vertical_safe_zones, square_portrait, photo_4_3, tilt, tracking, pedestal, thirds, centered, symmetry, leading_lines, negative_space, frame_within_frame, golden_ratio, diagonal, layers, headroom, lead_room, horizon
+
+**REFERENCE (12)**
+
+whip_pan, zoom, truck, dolly_zoom, drone_orbit, time_lapse, slow_motion, long_exposure, rack_focus, macro, silhouette, panorama
+
 ## Architecture
 
 | Module | Responsibility |
@@ -62,7 +79,7 @@ A check with insufficient evidence is reported as unverified. The continuity rev
 | `core-model` | Serializable scene, subject, shot, pose and review models, plus the shot library. |
 | `core-continuity` | Pure Kotlin continuity rules, live evaluation, take analysis and script planning. |
 | `app` | Android interface, camera sessions, AR rendering, sensor sampling, local vision analysis, capture, review and export. |
-| `proxy` | Optional script planning endpoint. |
+| `proxy` | Standalone worker source. The app uses offline planning. |
 
 **Technology stack** — Kotlin, Android SDK, Jetpack Compose, Camera2, Google ARCore, OpenGL ES 2.0, MediaPipe Tasks Vision, AndroidX Media3, Kotlin coroutines and serialization, and JUnit.
 
@@ -100,17 +117,16 @@ A previously published prototype is available on the [GitHub Releases page](http
 Run the JVM test suites and build the app:
 
 ```bash
-./gradlew test :app:assembleDebug
+./gradlew :app:testDebugUnitTest :core-continuity:test :app:lintDebug :app:assembleRelease
 ```
 
 | Test suite | Tests | Failures |
 | --- | ---: | ---: |
 | Core continuity | 102 | 0 |
 | Android app (debug JVM) | 182 | 0 |
-| Android app (release JVM) | 182 | 0 |
-| Total | 466 | 0 |
+| Total | 284 | 0 |
 
-The candidate was validated locally using cached Gradle 8.14.9 because the checked-in 8.10.2 wrapper could not resolve the Foojay plugin offline. Five instrumentation tests passed on an API 37 x86_64 emulator via ADB, including recovery of a Gallery export after receipt corruption. [Candidate report](docs/CANDIDATE_RESULTS.md) · [Phone checks](docs/HUMAN_VALIDATION_CHECKLIST.md) · [Stream combinations](docs/CAMERA_COMBINATION_MATRIX.md). GitHub Actions runs the core and debug app unit tests on changes to main and pull requests. [CI workflow](.github/workflows/core-tests.yml).
+The earlier candidate was validated locally using cached Gradle 8.14.9 because the checked-in 8.10.2 wrapper could not resolve the Foojay plugin offline. Five instrumentation tests passed on an API 37 x86_64 emulator via ADB, including recovery of a Gallery export after receipt corruption. [Candidate report](docs/CANDIDATE_RESULTS.md) · [Phone checks](docs/HUMAN_VALIDATION_CHECKLIST.md) · [Stream combinations](docs/CAMERA_COMBINATION_MATRIX.md). GitHub Actions runs the core and debug app unit tests on changes to main and pull requests. [CI workflow](.github/workflows/core-tests.yml).
 
 Emulator trials have exercised photo and video capture, playback, demo-to-camera handoff, LightScout and illustrated movement rehearsal. ARCore session creation failed in the tested emulator, so live world anchoring and real spatial accuracy require compatible physical hardware. Phone-specific recording stability, audio synchronization, thermal performance and sensor accuracy remain to be validated.
 
@@ -127,7 +143,7 @@ Emulator trials have exercised photo and video capture, playback, demo-to-camera
 
 ## Privacy
 
-Photos, videos, reference frames and sensor evidence are processed and stored locally. The optional script-planning proxy receives script text only, and local script parsing supports offline operation. Proxy configuration is injected through local build settings or environment variables. No API credentials are required for ordinary camera and guidance features.
+Photos, videos, reference frames and sensor evidence are processed and stored locally. Script planning runs offline in both variants. Neither a proxy address nor an app token is supplied through BuildConfig.
 
 ## Technical documentation
 
@@ -138,3 +154,6 @@ Photos, videos, reference frames and sensor evidence are processed and stored lo
 - [Person Ghost and validation](docs/person-ghost.md)
 - [Candidate test results](docs/CANDIDATE_RESULTS.md)
 - [Camera combination matrix](docs/CAMERA_COMBINATION_MATRIX.md)
+
+- [Phone validation and current test counts](docs/phone-validation.md)
+- Historical reports on [frontend migration](docs/frontend-verification.md) and [vision analysis](docs/visual-intelligence-audit.md)
