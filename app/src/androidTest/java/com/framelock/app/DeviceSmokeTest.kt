@@ -26,6 +26,13 @@ class DeviceSmokeTest {
     }
 
     @Test fun bundledFaceModelHandlesBlankFrame() {
+        if(!com.framelock.app.vision.NativeVision.supported) {
+            val error=runCatching { MediaPipeEyelineAnalyzer(context).createLandmarker().close() }.exceptionOrNull()
+            assertTrue(error is IllegalStateException)
+            assertTrue(error?.message.orEmpty().contains("unavailable"))
+            android.util.Log.i("FrameLock","Face smoke: native ABI fallback verified")
+            return
+        }
         val bitmap = Bitmap.createBitmap(160, 160, Bitmap.Config.ARGB_8888)
         try {
             val analyzer = MediaPipeEyelineAnalyzer(context)
@@ -35,5 +42,21 @@ class DeviceSmokeTest {
         } finally {
             bitmap.recycle()
         }
+    }
+
+    @Test fun bundledBodyModelHandlesBlankFrame() {
+        if(!com.framelock.app.vision.NativeVision.supported) {
+            val error=runCatching { com.framelock.app.vision.BodyLandmarker(context).close() }.exceptionOrNull()
+            assertTrue(error is IllegalStateException)
+            assertTrue(error?.message.orEmpty().contains("unavailable"))
+            android.util.Log.i("FrameLock","Body smoke: native ABI fallback verified")
+            return
+        }
+        val bitmap=Bitmap.createBitmap(160,160,Bitmap.Config.ARGB_8888)
+        try {
+            com.framelock.app.vision.BodyLandmarker(context).use { model ->
+                assertNull(model.observe(bitmap,0,floatArrayOf(0f,0f,1f,0f,0f,1f)))
+            }
+        } finally { bitmap.recycle() }
     }
 }

@@ -113,38 +113,41 @@ class MediaReviewActivity : ComponentActivity() {
                     if (before != null && reference != null) Action(if (compare) "Show capture" else "Show saved reference", Glyph.Mark, false) {
                         compare = !compare
                     }
-                    Column(Modifier.weight(1f,fill=false).verticalScroll(rememberScrollState())) {
-                    Pane(if (file?.name?.startsWith("film-") == true) "Export complete" else "Take review") {
-                        Body(status)
-                        file?.let { media ->
-                            val reference = remember(media) { CaptureSceneContext.read(media) }
-                            if (reference != null) {
-                                Body("Rehearsal reference · ${reference.shot.title} · ${reference.source}")
-                                if (reference.lockedPosition != null) Body("Planned side: ${reference.shot.legalSide}. Live recorded continuity unverified.")
+                    Column(Modifier.weight(1.25f, fill=false).verticalScroll(rememberScrollState())) {
+                        Pane(if (file?.name?.startsWith("film-") == true) "Export complete" else "Take review") {
+                            Body(status)
+                            file?.let { media ->
+                                val reference = remember(media) { CaptureSceneContext.read(media) }
+                                if (reference != null) {
+                                    Body("Rehearsal reference · ${reference.shot.title} · ${reference.source}")
+                                    if (reference.lockedPosition != null) Body("Planned side: ${reference.shot.legalSide}. Live recorded continuity unverified.")
+                                }
                             }
-                        }
-                        if (file?.extension=="jpg") {
-                            var review by remember(index) { mutableStateOf(false) }
-                            Action("Photography review",Glyph.Info,false) { review=true }
-                            if (review) PhotoReview(file) { review=false }
-                        }
-                        Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                            if (index < files.lastIndex) RoundAction(Glyph.Back, "Previous") { show(index + 1) }
-                            if (playable) RoundAction(if (playing) Glyph.Stop else Glyph.Play, if (playing) "Pause" else "Play", true) {
-                                video?.let { if (it.isPlaying) it.pause() else it.start(); playing = it.isPlaying }
+                            if (file?.extension=="jpg") {
+                                var review by remember(index) { mutableStateOf(false) }
+                                Action("Photography review",Glyph.Info,false) { review=true }
+                                if (review) PhotoReview(file) { review=false }
                             }
-                            if (index > 0) RoundAction(Glyph.Next, "Next") { show(index - 1) }
-                        }
-                        files.getOrNull(index)?.let { file ->
-                            Action("Share", Glyph.Next, false) {
-                                val uri = androidx.core.content.FileProvider.getUriForFile(this@MediaReviewActivity, "$packageName.captures", file)
-                                startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND)
-                                    .setType(if (file.extension == "mp4") "video/mp4" else "image/jpeg")
-                                    .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share capture"))
+                            Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                                if (index < files.lastIndex) RoundAction(Glyph.Back, "Previous") { show(index + 1) }
+                                if (playable) RoundAction(if (playing) Glyph.Stop else Glyph.Play, if (playing) "Pause" else "Play", true) {
+                                    video?.let { if (it.isPlaying) it.pause() else it.start(); playing = it.isPlaying }
+                                }
+                                if (index > 0) RoundAction(Glyph.Next, "Next") { show(index - 1) }
                             }
+                            files.getOrNull(index)?.let { file ->
+                                var manage by remember(file) { mutableStateOf(false) }
+                                Action("Save to Gallery or manage", Glyph.Settings, false) { manage=true }
+                                if (manage) ManageCapture(file) { manage=false }
+                                Action("Share", Glyph.Next, false) {
+                                    val uri = androidx.core.content.FileProvider.getUriForFile(this@MediaReviewActivity, "$packageName.captures", file)
+                                    startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND)
+                                        .setType(if (file.extension == "mp4") "video/mp4" else "image/jpeg")
+                                        .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share capture"))
+                                }
+                            }
+                            Action(if (reference != null) "Back to camera" else if(fromGallery) "Back to gallery" else "Done", Glyph.Check) { leaveViewer() }
                         }
-                        Action(if (reference != null) "Back to camera" else if(fromGallery) "Back to gallery" else "Done", Glyph.Check) { leaveViewer() }
-                    }
                     }
                 }
             }
@@ -155,6 +158,81 @@ class MediaReviewActivity : ComponentActivity() {
                     .sortedByDescending { it.lastModified() }
             }
             if(!browsing) show(files.indexOfFirst { it.name == intent.getStringExtra("selected") }.coerceAtLeast(0))
+        }
+    }
+
+    @Composable
+    private fun ManageCapture(file: File, close: () -> Unit) {
+        var record by remember(file) { mutableStateOf<ClipRecord?>(null) }
+        var busy by remember { mutableStateOf(false) }
+        var confirm by remember { mutableStateOf(false) }
+        var message by remember { mutableStateOf("") }
+        LaunchedEffect(file) { record = withContext(Dispatchers.IO) { inspectCapture(file) } }
+        fun applyChange(action: () -> ClipRecord) {
+            if (busy) return
+            busy=true
+            lifecycleScope.launch {
+                val result=withContext(Dispatchers.IO) { runCatching(action) }
+                result.onSuccess {
+                    record=it
+                    message="Changes saved"
+                }.onFailure { message="Could not save. Check free space and retry." }
+                busy=false
+            }
+        }
+        androidx.compose.ui.window.Dialog({ if (!busy) close() }) {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Pane("Manage capture") {
+                    record?.let { clip ->
+                        Body(if (clip.sceneId==null) "Unclassified · ${clip.verification}" else clip.verification)
+                        if (clip.width!=null && clip.height!=null) Body("${clip.width} × ${clip.height} px")
+                        Body(when (clip.decision) {
+                            Decision.KEEP -> "Kept"
+                            Decision.REJECT -> "Rejected · original retained"
+                            Decision.UNDECIDED -> "No decision yet"
+                        })
+                        if (clip.gallery!=null) Body("Previously saved to Gallery")
+                    }
+                    if (busy) Body("Working…") else if (message.isNotEmpty()) Body(message)
+                    if (confirm) {
+                        Body("Delete this original from FrameLock? This cannot be undone. Gallery copies stay.")
+                        Action("Delete original",primary=false,enabled=!busy) {
+                            busy=true
+                            video?.stopPlayback()
+                            lifecycleScope.launch {
+                                val result=withContext(Dispatchers.IO) {
+                                    runCatching { ClipRecords.removeLocal(filesDir,file) }
+                                }
+                                busy=false
+                                confirm=false
+                                if (result.isSuccess) {
+                                    close()
+                                    allFiles=allFiles-file
+                                    show(index.coerceAtMost(files.lastIndex).coerceAtLeast(0))
+                                } else {
+                                    message="Could not delete. Check whether a film project uses this take."
+                                    show(index)
+                                }
+                            }
+                        }
+                        Action("Cancel",enabled=!busy) { confirm=false }
+                    } else {
+                        if (android.os.Build.VERSION.SDK_INT>=29) {
+                            Action("Save to Gallery",enabled=!busy) {
+                                applyChange { GalleryExport.save(contentResolver,file,packageName) }
+                            }
+                        } else Body("Use Share to save a copy on this Android version.")
+                        Action("Keep",primary=false,enabled=!busy) {
+                            applyChange { ClipRecords.update(file) { it.copy(decision=Decision.KEEP) } }
+                        }
+                        Action("Reject without deleting",primary=false,enabled=!busy) {
+                            applyChange { ClipRecords.update(file) { it.copy(decision=Decision.REJECT) } }
+                        }
+                        Action("Delete…",primary=false,enabled=!busy) { confirm=true }
+                        Action("Done",primary=false,enabled=!busy,onClick=close)
+                    }
+                }
+            }
         }
     }
 

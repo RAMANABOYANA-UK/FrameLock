@@ -20,8 +20,8 @@ internal object ShootingSession {
     var startedAt = 0L
     var timeline = TakeTimeline()
     var review: TakeReview? = null
-    var standingA = true
-    var standingB = true
+    @Volatile var standingA = true
+    @Volatile var standingB = true
 
     fun reset(library: Map<String, ShotType>, next: SubjectMode = mode) {
         mode = next

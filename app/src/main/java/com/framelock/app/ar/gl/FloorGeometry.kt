@@ -12,7 +12,8 @@ internal data class FloorPoint(val position: Vec2, val y: Float) {
 
 internal data class FloorAnchors(val a: FloorPoint, val b: FloorPoint?)
 
-internal data class FloorScene(val anchors: FloorAnchors, val target: Vec2?, val legal: LegalSide?, val route: Route? = null)
+internal data class FloorScene(val anchors: FloorAnchors?, val target: Vec2?, val legal: LegalSide?, val route: Route? = null,
+    val lightMarks: List<com.framelock.app.vision.SpatialLightMark> = emptyList(), val placements:List<PlacementShape> = emptyList())
 
 // Triangle strip order. The two edges run from A to B, preserving both anchor elevations.
 internal data class FloorQuad(val a0: FloorPoint, val b0: FloorPoint, val a1: FloorPoint, val b1: FloorPoint)

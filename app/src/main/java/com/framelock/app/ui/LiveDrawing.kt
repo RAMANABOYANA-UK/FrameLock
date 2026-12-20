@@ -17,7 +17,8 @@ import kotlin.math.*
 internal enum class Tool { OFF, HISTOGRAM, ZEBRA, DETAIL, LIGHT, SAFE }
 
 @Composable
-internal fun LiveDrawing(g:Guide,camera:String,analysis:Boolean,tool:Tool,roll:Float?,rotation:Float?,steady:Boolean?,scouting:Boolean) {
+internal fun LiveDrawing(g:Guide,camera:String,analysis:Boolean,tool:Tool,roll:Float?,rotation:Float?,steady:Boolean?,scouting:Boolean,
+                         subjectGeometryGuide:Boolean=false,subjectGeometryAligned:Boolean?=null) {
     val latest by VisualAnalysisRuntime.scopes.collectAsState()
     val sample=latest?.takeIf { analysis && it.camera==camera }
     var fresh by remember(camera) { mutableStateOf<Scope?>(null) }
@@ -48,7 +49,9 @@ internal fun LiveDrawing(g:Guide,camera:String,analysis:Boolean,tool:Tool,roll:F
         Shape.LEVEL,Shape.LANDSCAPE,Shape.BUILDING,Shape.DUTCH -> alignment(roll?.let { abs(it-if(g.shape==Shape.DUTCH) .26f else 0f) })
         Shape.ROTATE -> alignment(rotation?.let { abs(it-PI.toFloat()/4) })
         Shape.HOLD -> if(steady==null) Alignment.UNKNOWN else if(steady) Alignment.MATCH else Alignment.ADJUST
-        else -> if(subject==null) Alignment.UNKNOWN else if(good) Alignment.MATCH else Alignment.ADJUST
+        else -> if(subjectGeometryGuide && !manual) when(subjectGeometryAligned) {
+            true -> Alignment.MATCH; false -> Alignment.ADJUST; null -> Alignment.UNKNOWN
+        } else if(subject==null) Alignment.UNKNOWN else if(good) Alignment.MATCH else Alignment.ADJUST
     }
     val state=if(g.shape==Shape.ROTATE && g.motion=="tilt") readiness(listOf(measured,alignment(roll?.let { abs(it) })))
         else captureReadiness(g.shape,measured,fresh,steady)
@@ -61,7 +64,7 @@ internal fun LiveDrawing(g:Guide,camera:String,analysis:Boolean,tool:Tool,roll:F
         Shape.DUTCH,Shape.LEVEL,Shape.LANDSCAPE,Shape.BUILDING->"Roll"
         Shape.ROTATE->if(rotation==null) "Rotation example" else "Gyro turn"
         Shape.MOVE,Shape.DEMO->if(subject!=null) "Texture · 2D" else "Example · 2D"
-        else->if(fresh==null) "Guide only" else if(manual) "Texture" else if(subject!=null) "Face center" else "Tap detail"
+        else->if(manual) "Texture" else if(subjectGeometryGuide) "Subject framing" else if(fresh==null) "Guide only" else if(subject!=null) "Face center" else "Tap detail"
     }
     Canvas(Modifier.fillMaxSize().pointerInput(patch) {
         detectTapGestures(onLongPress={ manual=false;subject=null },onTap={ tap ->
@@ -121,12 +124,14 @@ internal fun LiveDrawing(g:Guide,camera:String,analysis:Boolean,tool:Tool,roll:F
         if(scouting) { box(.3f,.3f,.4f,.4f);return@Canvas }
         when(g.shape) {
             Shape.FACE,Shape.PORTRAIT,Shape.BODY -> {
+                if(!subjectGeometryGuide) {
                 val r=when(g.shape){Shape.FACE->.245f;Shape.BODY->.085f;else->.165f}
                 portrait(g.target.x,g.target.y,r)
                 line(.3f,.09f,.7f,.09f)
                 if(g.shape==Shape.BODY) {
                     line(.36f,.44f,.4f,.62f); line(.64f,.44f,.6f,.62f)
                     for(s in listOf(-1,1)) line(.5f+s*.1f,.62f,.5f+s*.13f,.92f)
+                }
                 }
             }
             Shape.PAIR->{ portrait(.33f,.35f,.11f);portrait(.67f,.35f,.11f) }
@@ -163,8 +168,8 @@ internal fun LiveDrawing(g:Guide,camera:String,analysis:Boolean,tool:Tool,roll:F
             roll?.let { val d=Offset(cos(it),sin(it))*w*.29f;drawLine(ink,center-d,center+d,stroke*2) }
         }
         val goal=at(g.target.x,g.target.y)
-        drawCircle(ink,11.dp.toPx(),goal,style=Stroke(stroke))
-        subject?.let {
+        if(!subjectGeometryGuide || manual) drawCircle(ink,11.dp.toPx(),goal,style=Stroke(stroke))
+        subject?.takeIf { !subjectGeometryGuide || manual }?.let {
             val current=at(it.x,it.y)
             drawLine(ink,current,goal,stroke)
             box(it.x-.055f,it.y-.045f,.11f,.09f,ink)

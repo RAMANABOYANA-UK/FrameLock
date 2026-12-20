@@ -22,6 +22,9 @@ internal class CaptureState {
     }
 }
 
+internal fun CaptureState.canCapture(mode: Mode, fps: Int) =
+    stage == Stage.READY && (mode == Mode.PHOTO || fps > 0)
+
 internal data class Format(val width: Int, val height: Int, val fps: Int, val bitrate: Int) {
     val ratio get() = width.toDouble() / height
     val pixels get() = width.toLong() * height
@@ -43,6 +46,14 @@ internal fun recordingBudget(freeBytes: Long, bitrate: Int): Long {
     // Allow room for at least five seconds of video plus audio and MP4 overhead.
     return if (usable < (bitrate.toLong() + 256_000) * 5 / 8) 0 else usable
 }
+
+internal fun selectAeRange(fps: Int, ranges: List<IntRange>): IntRange? =
+    ranges.filter { fps in it }.minWithOrNull(
+        compareBy<IntRange> { it.last }.thenByDescending { it.first }
+    )
+
+internal fun stillProcessingMode(available: IntArray?, wanted: Int): Int? =
+    wanted.takeIf { available?.contains(it) == true }
 
 /** Enumerate only camera-advertised sizes and verify each candidate against an AVC encoder. */
 internal fun adaptiveVideoOptions(

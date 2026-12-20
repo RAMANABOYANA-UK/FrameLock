@@ -12,7 +12,7 @@ internal enum class LightIntent(val title: String, val level: Double, val separa
 
 internal data class Appearance(
     val center: Double, val background: Double, val side: Double, val highlights: Double,
-    val shadows: Double, val detail: Double, val clutter: Double
+    val shadows: Double, val detail: Double, val clutter: Double, val leftMinusRight:Double?=null
 ) {
     fun penalty(intent: LightIntent) = abs(center-intent.level) +
         .55*abs(center-background-intent.separation) + .45*abs(side-intent.side) +
@@ -21,6 +21,9 @@ internal data class Appearance(
     fun advice(intent: LightIntent): String? = when {
         highlights > .17 -> "Check bright areas for lost detail"
         shadows > .45 && intent !in listOf(LightIntent.SILHOUETTE,LightIntent.LOW) -> "Try more light on the subject"
+        center < .32 && background-center > .25 &&
+            intent in listOf(LightIntent.SOFT,LightIntent.BALANCED,LightIntent.PRODUCT) ->
+            "The centre is dark against the background. Try turning toward the light."
         detail < .012 -> "Check focus or choose a more textured area"
         clutter > .13 && clutter > detail*1.6 -> "Try a simpler background"
         abs(center-background) < .035 -> "Try more separation from the background"
@@ -62,12 +65,44 @@ internal fun measure(image: GrayAnalysisImage, rotation: Int = 0): Appearance? {
         }
     }
     if (l==0 || n==l || m==0) return null
-    return Appearance(center/n,outside/m,abs(left/l-(center-left)/(n-l)),
-        white.toDouble()/(n+m),black.toDouble()/(n+m),detail/n,clutter/m)
+    val difference=left/l-(center-left)/(n-l)
+    val signed=if((rotation+360)%360 in listOf(90,180)) -difference else difference
+    return Appearance(center/n,outside/m,abs(difference),
+        white.toDouble()/(n+m),black.toDouble()/(n+m),detail/n,clutter/m,signed)
+}
+
+internal data class LightPatch(val center:Mark,val highlight:Boolean,val shadow:Boolean)
+
+/** Summarize observed pixels in rotated image coordinates. This does not estimate incident lighting. */
+internal fun lightGrid(image:GrayAnalysisImage,rotation:Int):List<LightPatch> {
+    if(min(image.width,image.height)<12) return emptyList()
+    return (0 until 36).mapNotNull { i ->
+        val col=i%6; val row=i/6
+        val x0=col*image.width/6; val x1=(col+1)*image.width/6
+        val y0=row*image.height/6; val y1=(row+1)*image.height/6
+        var bright=0; var dark=0; var count=0
+        for(y in y0 until y1 step 2) for(x in x0 until x1 step 2) {
+            val value=image.pixels[y*image.width+x].toInt() and 255
+            if(value>=240) bright++
+            if(value<=15) dark++
+            count++
+        }
+        if(count==0) return@mapNotNull null
+        val u=(col+.5f)/6
+        val v=(row+.5f)/6
+        val point=when((rotation+360)%360) {
+            90 -> Mark(1-v,u); 180 -> Mark(1-u,1-v); 270 -> Mark(v,1-u); else -> Mark(u,v)
+        }
+        LightPatch(point,bright.toDouble()/count>.25,dark.toDouble()/count>.5)
+    }
 }
 
 internal data class Observation(val image: Appearance, val pose: GuidePose?, val camera: String,
-    val time: Long, val exposure: Double?, val epoch: String, val wb: Int? = null, val focus: Int? = null)
+    val time: Long, val exposure: Double?, val epoch: String, val wb: Int? = null, val focus: Int? = null,
+    val captureTimestampNs: Long? = null,val lightingGrid:List<LightPatch> = emptyList())
+
+internal data class SpatialLightMark(val pose: GuidePose, val index: Int, val preferred: Boolean,
+    val clipped: Boolean, val dark: Boolean,val epoch:String)
 
 internal class LightScout {
     val samples = mutableListOf<Observation>()
@@ -93,6 +128,16 @@ internal class LightScout {
             val a = sample.image
             a.copy(center=(a.center*scale).coerceIn(0.0,1.0),background=(a.background*scale).coerceIn(0.0,1.0),
                 side=a.side*scale).penalty(intent)
+        }
+    }
+
+    /** Only previously observed views from this tracking session. Color reflects processed image evidence. */
+    fun spatialMarks(epoch:String,intent:LightIntent):List<SpatialLightMark> {
+        if(epoch.isEmpty()) return emptyList()
+        val preferred=best(intent)
+        return samples.mapIndexedNotNull { index,sample ->
+            val pose=sample.pose?.takeIf { sample.epoch==epoch } ?: return@mapIndexedNotNull null
+            SpatialLightMark(pose,index+1,index==preferred,sample.image.highlights>.17,sample.image.shadows>.45,sample.epoch)
         }
     }
 }

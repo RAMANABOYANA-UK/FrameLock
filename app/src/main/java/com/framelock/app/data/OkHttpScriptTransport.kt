@@ -1,6 +1,6 @@
 package com.framelock.app.data
 
-import com.framelock.app.BuildConfig
+
 import com.framelock.core.continuity.ScriptModelTransport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -26,8 +26,8 @@ import java.util.concurrent.TimeUnit
  * - Without FRAMELOCK_SCRIPT_PROXY_URL configured, throws so ScriptParser falls back offline.
  */
 class OkHttpScriptTransport(
-    private val proxyUrl: String = BuildConfig.SCRIPT_PROXY_URL,
-    private val appToken: String = BuildConfig.APP_TOKEN,
+    private val proxyUrl: String = "",
+    private val appToken: String = "",
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)

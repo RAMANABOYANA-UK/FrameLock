@@ -372,7 +372,7 @@ class StudioActivity : ComponentActivity() {
                             val state = live.state.value
                             val target = state.lockedTargets[state.shot.shotNumber]
                             val spatialRoute = state.spatialRoute(anchors.a.position)
-                            com.framelock.app.ar.gl.FloorScene(anchors,target,state.shot.legalSide.takeIf { state.hasLock },spatialRoute)
+                            com.framelock.app.ar.gl.FloorScene(anchors,target,state.shot.legalSide.takeIf { state.hasLock && !state.shot.intentionalLineCross },spatialRoute)
                         }
                     },
                     onError = { error -> runOnUiThread { if (running) showError(error) } }

@@ -4,6 +4,11 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CapturePolicyTest {
+    @Test fun stillQualityModesAreSelectedOnlyWhenAdvertised() {
+        assertEquals(2,stillProcessingMode(intArrayOf(0,1,2),2))
+        assertNull(stillProcessingMode(intArrayOf(0,1),2))
+        assertNull(stillProcessingMode(null,2))
+    }
     @Test fun videoStartAndStopOccurOnceAndOnlyAfterPreview() {
         val s = CaptureState()
         assertFalse(s.transition(Stage.STARTING))

@@ -1,5 +1,9 @@
 # FrameLock
 
+## Camera quality
+
+Camera settings offer **Enhanced** photos on devices with supported extensions. Choose **Standard** by switching Enhanced off for live analysis and face guides. Select supported video qualities, HDR or 60 fps where available. **Original camera quality** opens an installed camera handler and imports its output into Review or Projects. The handler controls processing and may offer fewer options than its standalone app. See the [device comparison procedure](docs/CAMERA_COMBINATION_MATRIX.md).
+
 ## Studio navigation in 1.5
 
 Use the bottom bar on Home and Gallery for **Home**, **Camera**, **AI Coach** or **Gallery**. The coach shortcut opens the style picker once the camera is ready. Choose **Camera** and tap the expand icon on the right for an unobstructed view with a floating shutter. Exit with the close button. The preview preserves the camera aspect ratio.
@@ -28,7 +32,7 @@ Choose **Open camera** for photos and videos. The four Studio tools are Projects
 
 - **Open camera** starts the rear camera without an AR scan. Allow camera access. Choose Photo or Video and use the round shutter. Video starts silent unless you tap Mic off and grant microphone permission. Stop to review, play or share.
 - **Face guides** follows up to two visible faces in the camera preview. Ask permission before using it. The phone checks downscaled preview images and discards them. Framing arrows and tips stay out of the recording. This does not establish identity or world coordinates.
-- **Gallery** reopens local photos, clips and exported films. Share important work before uninstalling or clearing app data.
+- **Gallery** reopens local photos, clips and exported films. Choose **Save to Gallery or manage** to keep or reject a take, confirm deletion, or export a copy on Android 10+. On older versions use Share. Private originals are lost on uninstall or clearing app data.
 - **Projects** lets you choose a template and record shots or insert existing videos. Use Edit shot to choose and trim takes. Select Create My Film and Export MP4. Use Switch or create project to return to a previous timeline.
 - **Shot ideas** opens the technique library, guided practice, settings and Frame Memory. For matching an earlier composition, use Frame Memory in Photo mode.
 - **Watch the 9s demo** illustrates a conversation cut using a mirrored still. Tap Watch the fix to compare a safer camera path.
@@ -46,12 +50,14 @@ FrameLock helps creators plan a shot, rehearse camera movement, compose a frame,
 | Feature | What it does |
 | --- | --- |
 | Shot library | Explore 71 photographic and cinematic techniques with descriptions, visual guides and shooting instructions. |
-| Spatial Director | Place subjects with ARCore anchors, rehearse a camera position and follow world-space action lines, camera docks and movement tunnels. |
-| Interactive shot rehearsal | Rotate and replay an illustrated 3D scene to understand supported camera movements before shooting. |
+| Spatial Director | Place subjects with ARCore anchors, view suggested silhouettes and follow world-space action lines, camera docks and movement tunnels. |
+| Ghost Pacer | Rehearse a movement with a moving gate, adjustable path extent, constant speed, fixed duration, eased, adaptive beginner or manual pacing. |
+| Interactive shot rehearsal (demo only) | Rotate and replay an illustrated 3D scene, with shot-specific camera position, movement and playback speed. |
 | Continuity engine | Establish an action axis, warn about potential crossings, evaluate camera motion and review tracked takes with explanations. |
-| Camera and video | Capture full-resolution JPEG photographs and H.264 MP4 videos with optional microphone audio, device-aware settings and composition guides. |
+| Camera and video | Capture high-quality JPEG photos, optional Ultra HDR and supported video formats with CameraX. Available settings depend on the camera and stream configuration. |
 | Frame Memory | Save local reference images and use ghost overlays to recreate a composition. |
-| LightScout and visual intelligence | Compare observed lighting, inspect exposure and receive supported framing and stability guidance using local sensor and image evidence. |
+| Person Ghost | Lock transparent subject references, scan real head angles and project a textured face mesh for yaw-aware composition guidance, track up to two people using motion and clothing cues, guide landmark alignment and full-body poses with captured-proportion presets or saved photo skeletons, and place AR-anchored cutout billboards on supported devices. |
+| LightScout and visual intelligence | Compare observed lighting across spatial viewpoints, inspect exposure regions and receive framing guidance from local face and full-body landmarks when visible. |
 | Cinematic projects | Organize takes, trim and reorder clips, review advisory cut-boundary comparisons and export a portrait or landscape rough cut with Media3. |
 | Replay | Rehearse a dialogue scene using repeatable sample trajectories, including a line-crossing scenario. |
 
@@ -75,6 +81,23 @@ FrameLock distinguishes three guidance levels across its shot library.
 
 A check with insufficient evidence is reported as unverified. The continuity review separates its published score from additional advisory checks. A take without scorable evidence is shown as unscored.
 
+
+### Shot guide by library ID
+
+Live checks depend on available evidence. Guide overlays illustrate framing. Reference entries explain the technique. The nine-second café scene, illustrated shot previews and debug CSV walks are demonstrations. They do not supply recorded footage or live tracking evidence.
+
+**LIVE (16)**
+
+over_the_shoulder, high_angle, low_angle, birds_eye, two_shot, master, reverse, static, pan, dolly, dolly_in, dolly_out, arc, push_in, pull_out, handheld
+
+**FRAMING GUIDE (43)**
+
+extreme_wide, wide, full, medium_wide, cowboy, medium, medium_close_up, close_up, extreme_close_up, insert, environmental_portrait, eye_level, dutch, ground_level, worm_eye, profile, three_quarter, rear_view, single, group, pov, reaction, dirty_single, clean_single, cutaway, vertical_safe_zones, square_portrait, photo_4_3, tilt, tracking, pedestal, thirds, centered, symmetry, leading_lines, negative_space, frame_within_frame, golden_ratio, diagonal, layers, headroom, lead_room, horizon
+
+**REFERENCE (12)**
+
+whip_pan, zoom, truck, dolly_zoom, drone_orbit, time_lapse, slow_motion, long_exposure, rack_focus, macro, silhouette, panorama
+
 ## Architecture
 
 | Module | Responsibility |
@@ -82,7 +105,7 @@ A check with insufficient evidence is reported as unverified. The continuity rev
 | `core-model` | Serializable scene, subject, shot, pose and review models, plus the shot library. |
 | `core-continuity` | Pure Kotlin continuity rules, live evaluation, take analysis and script planning. |
 | `app` | Android interface, camera sessions, AR rendering, sensor sampling, local vision analysis, capture, review and export. |
-| `proxy` | Optional script planning endpoint. |
+| `proxy` | Standalone worker source. The app uses offline planning. |
 
 **Technology stack** — Kotlin, Android SDK, Jetpack Compose, Camera2, Google ARCore, OpenGL ES 2.0, MediaPipe Tasks Vision, AndroidX Media3, Kotlin coroutines and serialization, and JUnit.
 
@@ -120,29 +143,43 @@ A previously published prototype is available on the [GitHub Releases page](http
 Run the JVM test suites and build the app:
 
 ```bash
-./gradlew test :app:assembleDebug
+./gradlew :app:testDebugUnitTest :core-continuity:test :app:lintDebug :app:assembleRelease
 ```
 
 | Test suite | Tests | Failures |
 | --- | ---: | ---: |
 | Core continuity | 102 | 0 |
-| Android app (debug JVM) | 129 | 0 |
-| Android app (release JVM) | 129 | 0 |
-| Total | 360 | 0 |
+| Android app (debug JVM) | 186 | 0 |
+| Total | 288 | 0 |
 
-The latest local build completed successfully. GitHub Actions runs the core and debug app unit tests on changes to main and pull requests. [CI workflow](.github/workflows/core-tests.yml).
+The earlier candidate was validated locally using cached Gradle 8.14.9 because the checked-in 8.10.2 wrapper could not resolve the Foojay plugin offline. Five instrumentation tests passed on an API 37 x86_64 emulator via ADB, including recovery of a Gallery export after receipt corruption. [Candidate report](docs/CANDIDATE_RESULTS.md) · [Phone checks](docs/HUMAN_VALIDATION_CHECKLIST.md) · [Stream combinations](docs/CAMERA_COMBINATION_MATRIX.md). GitHub Actions runs the core and debug app unit tests on changes to main and pull requests. [CI workflow](.github/workflows/core-tests.yml).
 
 Emulator trials have exercised photo and video capture, playback, demo-to-camera handoff, LightScout and illustrated movement rehearsal. ARCore session creation failed in the tested emulator, so live world anchoring and real spatial accuracy require compatible physical hardware. Phone-specific recording stability, audio synchronization, thermal performance and sensor accuracy remain to be validated.
 
+## Current limitations
+
+- AR rehearsal and clean CameraX capture currently use separate camera sessions. Spatial tracking pauses during clean photo and video capture. Available shot and lock metadata can be preserved locally, while continuous spatial scoring of the recorded clip remains unavailable.
+- Movement tunnels represent an intended optical-center trajectory and an instructional tolerance that widens for uncertain measurements. They provide no verified obstacle clearance.
+- Face and cut-boundary checks are limited to available framing, head-angle and exposure evidence. Subject identity across cuts is unverified.
+- Subject landmarks are image-space estimates. Metric body placement and calibrated depth or light-source direction require additional evidence. The face and body models suppress ambiguous or low-confidence observations. The pinned MediaPipe artifact does not ship native x86_64 support, so typical x86_64 emulators use the instructional landmark fallback.
+- Person Ghost cutout quality, gyro stabilization accuracy, AR anchor behavior, saved-media verification with the overlay enabled and reliable two-person swapping require physical-device testing.
+- Full-body Pose Ghost draws a skeleton from a relaxed-arm preset or a saved Frame Memory reference. Limb orientation is measured in the image plane; incomplete pose evidence is unverified. Physical-device pose guidance and thermal behavior remain unmeasured.
+- Pose Ghost selects and blends captured head angles in CameraX. On API 29+ a generic textured face mesh approximates target angles within 38° of a capture. Hair and ears retain the original photographed outline. Mirrored and mesh views are labelled approximations; larger angular gaps use the nearest captured view. Device rendering and closed-loop yaw accuracy remain unmeasured.
+- Device-specific capabilities determine available camera settings, depth support and visual analysis. Ordinary photo and video capture can operate without ARCore.
+
 ## Privacy
 
-Photos, videos, reference frames and sensor evidence are processed and stored locally. The optional script-planning proxy receives script text only, and local script parsing supports offline operation. Proxy configuration is injected through local build settings or environment variables. No API credentials are required for ordinary camera and guidance features.
+Photos, videos, reference frames and sensor evidence are processed and stored locally. Script planning runs offline in both variants. Neither a proxy address nor an app token is supplied through BuildConfig.
 
 ## Technical documentation
 
 - [Device compatibility and performance](docs/compatibility.md)
-- [Physical-device validation checklist](docs/phone-validation.md)
+- [Physical-device validation checklist](docs/HUMAN_VALIDATION_CHECKLIST.md)
 - [Visual Director and camera guides](docs/visual-director.md)
 - [Frame Memory](docs/frame-memory.md)
-- [Visual intelligence audit](docs/visual-intelligence-audit.md)
-- [Frontend verification](docs/frontend-verification.md)
+- [Person Ghost and validation](docs/person-ghost.md)
+- [Candidate test results](docs/CANDIDATE_RESULTS.md)
+- [Camera combination matrix](docs/CAMERA_COMBINATION_MATRIX.md)
+
+- [Phone validation and current test counts](docs/phone-validation.md)
+- Historical reports on [frontend migration](docs/frontend-verification.md) and [vision analysis](docs/visual-intelligence-audit.md)

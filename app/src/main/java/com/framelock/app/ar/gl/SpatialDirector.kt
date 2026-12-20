@@ -14,15 +14,18 @@ internal fun wrapAngle(angle: Double) = atan2(sin(angle),cos(angle))
 internal data class Route(val path: List<GuidePose>, val goal: GuidePose, val progress: Double, val hint: String, val sightLine: List<GuidePose> = emptyList(),
     val traveled:List<GuidePose> = emptyList(), val deviating:Boolean=false, val pivot:Vec2?=null, val aligned:Boolean=false,
     val rig:Pose6?=null, val subjectTarget:Vector3?=null, val sceneAnchors:List<Vector3> = emptyList(),
-    val opticalPath: List<GuidePose> = path)
+    val opticalPath: List<GuidePose> = path, val corridorRadius: Double = .25,
+    val pacerFraction: Double? = null)
 
-internal fun route(id: String, start: GuidePose, now: GuidePose, subject: Vec2?, override: GuidePose? = null, sweep:Double=PI/4, swept:Double?=null): Route? {
+internal fun route(id: String, start: GuidePose, now: GuidePose, subject: Vec2?, override: GuidePose? = null, sweep:Double=PI/4, swept:Double?=null,
+                   pathScale:Double=1.0): Route? {
     val dx = now.x-start.x
     val dz = now.z-start.z
     val forward = dx*sin(start.yaw)-dz*cos(start.yaw)
     val sideways = dx*cos(start.yaw)+dz*sin(start.yaw)
     val orbit = id=="arc" || id=="orbit"
-    val turn = if(orbit) sweep else PI/4
+    val scale=pathScale.coerceIn(.25,1.0)
+    val turn = (if(orbit) sweep else PI/4)*scale
     var correction: String? = null
     val path: List<GuidePose>
     val goal: GuidePose
@@ -70,19 +73,19 @@ internal fun route(id: String, start: GuidePose, now: GuidePose, subject: Vec2?,
             val direction = if (id in listOf("dolly_out","pull_out")) -1 else 1
             val lateral = id == "tracking" || id=="truck"
             val up = id == "pedestal"
-            val length = if (direction < 0 || subject == null) 1.0 else
-                (hypot(start.x-subject.x,start.z-subject.z)-.65).coerceIn(0.0,1.0)
+            val length = (if (direction < 0 || subject == null) 1.0 else
+                (hypot(start.x-subject.x,start.z-subject.z)-.65).coerceIn(0.0,1.0))*scale
             if (!up && !lateral && length < .2 && id in listOf("dolly","dolly_in","push_in")) return null
             path = samples { t -> when {
-                up -> start.copy(y=start.y+.45*t)
-                lateral -> start.copy(x=start.x+cos(start.yaw)*t,z=start.z+sin(start.yaw)*t)
+                up -> start.copy(y=start.y+.45*t*scale)
+                lateral -> start.copy(x=start.x+cos(start.yaw)*t*scale,z=start.z+sin(start.yaw)*t*scale)
                 id in listOf("dolly","dolly_in","push_in","dolly_out","pull_out") -> start.forward(direction*t*length)
                 else -> start
             } }
             goal = path.last()
             progress = when {
-                up -> (now.y-start.y)/.45
-                lateral -> sideways
+                up -> (now.y-start.y)/(.45*scale)
+                lateral -> sideways/scale
                 goal == start -> 1-now.distance(start)
                 else -> forward*direction/length
             }

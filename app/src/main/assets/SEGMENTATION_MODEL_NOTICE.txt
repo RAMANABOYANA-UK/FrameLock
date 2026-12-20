@@ -1,0 +1,6 @@
+MediaPipe Selfie Multiclass Segmenter, 256 x 256, float32 version 1.
+Unmodified Google MediaPipe model, Apache License 2.0.
+The full license text is included in POSE_MODEL_LICENSE.txt.
+https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/1/selfie_multiclass_256x256.tflite
+https://huggingface.co/litert-community/MediaPipe-ImageSegmenter-Selfie-Multiclass
+SHA-256: c6748b1253a99067ef71f7e26ca71096cd449baefa8f101900ea23016507e0e0

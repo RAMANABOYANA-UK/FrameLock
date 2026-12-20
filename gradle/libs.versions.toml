@@ -1,4 +1,5 @@
 [versions]
+camerax = "1.5.3"
 agp = "9.5.3"
 kotlin = "2.3.21"
 kotlinxSerialization = "1.7.3"
@@ -13,6 +14,12 @@ mediapipeTasksVision = "1.5.0"
 okhttp = "4.12.0"
 
 [libraries]
+camerax-core = { module = "androidx.camera:camera-core", version.ref = "camerax" }
+camerax-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camerax" }
+camerax-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }
+camerax-view = { module = "androidx.camera:camera-view", version.ref = "camerax" }
+camerax-video = { module = "androidx.camera:camera-video", version.ref = "camerax" }
+camerax-extensions = { module = "androidx.camera:camera-extensions", version.ref = "camerax" }
 media3-transformer = "androidx.media3:media3-transformer:1.11.1"
 media3-effect = "androidx.media3:media3-effect:1.11.1"
 test-runner = "androidx.test:runner:1.7.0"

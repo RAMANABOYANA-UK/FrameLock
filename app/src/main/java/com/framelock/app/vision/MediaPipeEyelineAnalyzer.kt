@@ -35,7 +35,6 @@ class MediaPipeEyelineAnalyzer(
          * +1.0 assumes positive atan2(r02, r22) means looking toward frame-right.
          * Flip to -1.0 if physical right/left calibration clips read reversed.
          */
-        private const val YAW_SIGN = 1.0
     }
 
     internal fun createLandmarker() = createModel(Delegate.CPU)
@@ -63,7 +62,7 @@ class MediaPipeEyelineAnalyzer(
         }
     }
 
-    internal fun createModel(delegate: Delegate, model: ByteBuffer? = null): FaceLandmarker {
+    internal fun createModel(delegate: Delegate, model: ByteBuffer? = null): FaceLandmarker = NativeVision.create {
         val base = BaseOptions.builder().setDelegate(delegate)
         if (model == null) base.setModelAssetPath(modelAssetPath)
         else base.setModelAssetBuffer(model)
@@ -74,7 +73,7 @@ class MediaPipeEyelineAnalyzer(
             .setOutputFacialTransformationMatrixes(true)
             .build()
 
-        return FaceLandmarker.createFromOptions(context, options)
+        FaceLandmarker.createFromOptions(context, options)
     }
 
     internal fun detect(landmarker: FaceLandmarker, bitmap: Bitmap, timed: ((Long) -> Unit)? = null) =
@@ -171,10 +170,7 @@ class MediaPipeEyelineAnalyzer(
      * +yaw = subject looking screen-right (LEFT_TO_RIGHT),
      * -yaw = subject looking screen-left (RIGHT_TO_LEFT).
      */
-    private fun extractHeadYawDegrees(matrix4x4: FloatArray): Double? {
-        if (matrix4x4.size < 16) return null
-        val r02 = matrix4x4[8].toDouble()
-        val r22 = matrix4x4[10].toDouble()
-        return Math.toDegrees(atan2(r02, r22)) * YAW_SIGN
+    internal fun extractHeadYawDegrees(matrix4x4: FloatArray): Double? {
+        return extractHeadYaw(matrix4x4)
     }
 }

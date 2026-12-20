@@ -1,3 +1,5 @@
+> Historical reference from 85443b0. Feature descriptions and counts below apply to that revision. See [current verification](phone-validation.md).
+
 # Phase 3 audit and P3.1 camera analysis pipeline
 
 ## Audit of the current app

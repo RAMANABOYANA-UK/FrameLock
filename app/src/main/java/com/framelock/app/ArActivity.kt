@@ -88,6 +88,30 @@ class ArActivity : ComponentActivity() {
     private var masterEnabled by mutableStateOf(false)
     private var replayEnabled by mutableStateOf(false)
     private var setupOpen by mutableStateOf(false)
+    private var showPlacement by mutableStateOf(true)
+    private var arGhostOn by mutableStateOf(false)
+    @Volatile private var arGhost:com.framelock.app.ghost.PersonGhostController?=null
+    private val ghostAnchors=com.framelock.app.ghost.ArGhostAnchors()
+    private var nextGhostFrame=0L
+    private var nextGhostProjection=0L
+
+    private fun closeArGhost() {
+        arGhost?.let { it.close(); content.removeView(it.view) }
+        arGhost=null
+        arGhostOn=false
+        preview?.queueEvent { ghostAnchors.clear() }
+    }
+
+    private fun toggleArGhost() {
+        if(arGhostOn) { closeArGhost(); return }
+        val shot=coordinator.currentShot()
+        val controller=com.framelock.app.ghost.PersonGhostController(this,shot.shotTypeId,shot.legalSide,true)
+        if(!controller.setActive(true)) {
+            Toast.makeText(this,controller.status,Toast.LENGTH_SHORT).show(); controller.close(); return
+        }
+        arGhost=controller; arGhostOn=true
+        content.addView(controller.view,1,FrameLayout.LayoutParams(-1,-1))
+    }
     private var hint by mutableStateOf("")
     private var timer by mutableStateOf("")
     private val tick = object : Runnable {
@@ -121,11 +145,15 @@ class ArActivity : ComponentActivity() {
     private var foreground = false
     private val waitForCapture = Runnable { startCamera() }
     private lateinit var miniMap: MiniMapView
+    private var mapExpanded by mutableStateOf(false)
     private val border = GradientDrawable().apply { setColor(android.graphics.Color.TRANSPARENT) }
     private var warning by mutableStateOf<LineWarning?>(null)
     private var crossing = CrossingFeedback()
     private var haptics by mutableStateOf(true)
     private var scoutOpen by mutableStateOf(false)
+    private var scoutHistory=com.framelock.app.vision.LightScout()
+    private var scoutEpoch=""
+    @Volatile private var scoutMarks:List<com.framelock.app.vision.SpatialLightMark> = emptyList()
     private var epoch by mutableStateOf("")
     private var recommendation by mutableStateOf<Observation?>(null)
     private var spatialHint by mutableStateOf("")
@@ -138,18 +166,30 @@ class ArActivity : ComponentActivity() {
     @Volatile private var calibration:Calibration?=null
     private var locked6: Pose6? = null
     private var lockedBasis: SceneBasis? = null
-    private var pacerMeters=0.0
-    private var pacerLastNs=0L
-    private var pacerStartedNs: Long? = null
+    private val pacer = GhostPacer()
+    private var pacerMode by mutableStateOf(PacerMode.BEGINNER)
+    private var pacerSeconds by mutableIntStateOf(6)
+    private var pathScale by mutableStateOf(1.0)
+    private var pacerProgress by mutableStateOf<Float?>(null)
+    private var pacerDetails by mutableStateOf("")
     private var pacerAvailable by mutableStateOf(false)
     private var pacerEnabled by mutableStateOf(false)
     private lateinit var collar:DockCollarView
+    private lateinit var subjectOverlay:com.framelock.app.vision.SubjectGeometryView
     private var dockDiagnostics by mutableStateOf("")
+    private val guidanceArbiter=GuidanceArbiter()
     private var faceProbe:com.framelock.app.vision.ArFaceProbe?=null
 
     @Volatile private var displayRoll:Double?=null
     private val travel=Travel()
     private var sweep by mutableIntStateOf(90)
+    private fun resetScout() {
+        scoutOpen=false
+        scoutHistory=com.framelock.app.vision.LightScout()
+        scoutEpoch=session.frameMemorySessionId
+        scoutMarks=emptyList()
+        miniMap.lightMarks=emptyList()
+    }
     private fun clearRoute() {
         travel.clear()
         miniMap.route=null
@@ -158,19 +198,25 @@ class ArActivity : ComponentActivity() {
         progress = null
         recommendation = null
         spatialHint = ""
-        pacerStartedNs=null
+        guidanceArbiter.reset()
+        pacer.reset()
+        pacerProgress=null
+        pacerDetails=""
         pacerEnabled=false
         pacerAvailable=false
         if(::collar.isInitialized) collar.error=null
+        if(::subjectOverlay.isInitialized) subjectOverlay.update(null,null)
         dockDiagnostics=""
         faceProbe?.enabled=false
     }
 
     private fun direct(pose: CameraPose) {
+        if(scoutEpoch!=session.frameMemorySessionId) resetScout()
         if (epoch != session.frameMemorySessionId || pose.trackingState != TrackingState.TRACKING) {
             clearRoute()
             epoch = session.frameMemorySessionId
             if (pose.trackingState != TrackingState.TRACKING) {
+                if(scoutOpen || scoutMarks.isNotEmpty()) resetScout()
                 spatialHint = "Move slowly over a textured, well-lit floor."
                 return
             }
@@ -198,9 +244,12 @@ class ArActivity : ComponentActivity() {
             guidance = null
             progress = null
             collar.error=null
+            subjectOverlay.update(null,null)
             pacerAvailable=false
             pacerEnabled=false
-            pacerStartedNs=null
+            pacer.reset()
+            pacerProgress=null
+            pacerDetails=""
             dockDiagnostics=""
             faceProbe?.enabled=false
             spatialHint = when {
@@ -214,25 +263,24 @@ class ArActivity : ComponentActivity() {
         val start = origin ?: (if (target == null) masterPose ?: now else now).copy(x=if (target == null) lock!!.x else now.x,z=if (target == null) lock!!.z else now.z).also { origin = it }
         val swept=travel.add(now,anchors?.a?.position,start)
         val next = route(if (target == null) shot.shotTypeId else "reference",start,now,anchors?.a?.position,target,
-            Math.toRadians(sweep.toDouble()),swept)?.copy(traveled=travel.snapshot())
+            Math.toRadians(sweep.toDouble()),swept,pathScale)?.copy(traveled=travel.snapshot())
         val checked=if (shot.shotTypeId=="tilt" && target==null && kotlin.math.abs(displayRoll ?: 1.0)>.09)
             next?.copy(aligned=false,deviating=true,hint="Keep the phone level while tilting") else next
         val current=measured6?.takeIf { it.frame==epoch && it.tracked && kotlin.math.abs(it.timestampNs/1_000_000-pose.timestampMs)<=100 }
         val rig=checked?.let { r ->
-            val moving=shot.shotTypeId in setOf("dolly","dolly_in","dolly_out","push_in","pull_out","arc","orbit","tracking","truck","pedestal")
-            pacerAvailable=moving && target==null && r.path.size>=2
-            val path=if(pacerAvailable) CinematicPath(r.path.map { it.spatial() }) else null
-            val started=pacerStartedNs
-            val goal=if (pacerEnabled && started!=null && path!=null && path.length>.05 && current!=null)
-                {
-                    val (along,off)=path.nearest(current.position)
-                    val dt=((current.timestampNs-pacerLastNs)/1e9).coerceIn(0.0,.1)
-                    pacerLastNs=current.timestampNs
-                    val speed=if(off>.15) 0.0 else (.3+(along-pacerMeters)*.8).coerceIn(.08,.55)
-                    pacerMeters=(pacerMeters+speed*dt).coerceAtMost(path.length)
-                    path.timed(pacerMeters,path.duration(1.0),Pacing.CONSTANT)
-                }
-            else r.goal.spatial()
+            val moving=shot.shotTypeId in setOf("dolly","dolly_in","dolly_out","push_in","pull_out","arc","orbit","tracking","truck","pedestal","pan","tilt","whip_pan")
+            pacerAvailable=moving && target==null && r.opticalPath.size>=2 && current!=null
+            val path=if(pacerAvailable) CinematicPath(r.opticalPath.map { it.spatial() }) else null
+            val subjectDistance=anchors?.let { kotlin.math.hypot(now.x-it.a.position.x,now.z-it.a.position.z) }
+            val tolerance=corridorRadius(current?.uncertaintyM,subjectDistance,session.depthEnabled)
+            val paced=if(pacerEnabled && path!=null && current!=null)
+                pacer.update(path,current,r.progress,pacerMode,pacerSeconds.toDouble(),tolerance) else null
+            pacerProgress=paced?.fraction?.toFloat()
+            pacerDetails=paced?.let {
+                val speed=it.desiredSpeedMps?.let { value -> String.format(Locale.US," · target %.2f m/s",value) }.orEmpty()
+                String.format(Locale.US,"Gate %.0f%% · observed %.0f%% · lateral %.2f m",it.fraction*100,it.observedFraction*100,it.crossTrackM)+speed
+            }.orEmpty()
+            val goal=paced?.target ?: r.goal.spatial()
             val referenceOrientation=when {
                 recreate -> memory.spatialTarget(epoch)?.quaternion?.let { q -> Quaternion(q[0],q[1],q[2],q[3]).normalized() }
                 !moving && shot.shotTypeId !in setOf("pan","tilt","whip_pan") && target==null -> locked6?.rotation
@@ -242,13 +290,11 @@ class ArActivity : ComponentActivity() {
             val error=current?.let { dockError(final,it) }
             val subject=anchors?.let { if(it.b==null) it.a.vector() else (it.a.vector()+it.b.vector())*.5 }
             val sight=subject?.let { Vector3(it.x,final.position.y,it.z) } // explicit height of the locked camera, not facial geometry
-            val correction=if(pacerEnabled && path!=null && current!=null && started!=null) {
-                val (distance,cross)=path.nearest(current.position)
-                val expected=pacerMeters
-                when { cross>.15 -> "Return to the path"; distance-expected>.15 -> "Slow down"; expected-distance>.15 -> "Follow the moving collar"; else -> error?.correction() }
-            } else if(r.progress>=.98 || r.goal.distance(now)<.25) error?.correction() else null
+            val correction=paced?.cue ?: if(r.progress>=.98 || r.goal.distance(now)<.25) error?.correction() else null
             r.copy(rig=final,subjectTarget=sight,sceneAnchors=listOfNotNull(anchors?.a?.vector(),anchors?.b?.vector()),aligned=error?.verified==true,
-                hint=correction ?: if(r.aligned) "Close to target · precision unverified" else r.hint)
+                deviating=paced?.let { it.alignment!=PathAlignment.FOLLOWING } ?: r.deviating,
+                hint=correction ?: if(r.aligned) "Close to target · precision unverified" else r.hint,
+                corridorRadius=tolerance,pacerFraction=paced?.fraction)
         }
         miniMap.route=rig
         guidance = rig
@@ -256,10 +302,17 @@ class ArActivity : ComponentActivity() {
         collar.error=error?.takeIf { it.local.length()<.40 && !recreate }
         val visual=com.framelock.app.vision.guideFor(shot.shotTypeId)
         val faceRequired=visual.shape in setOf(com.framelock.app.vision.Shape.FACE,com.framelock.app.vision.Shape.PORTRAIT,com.framelock.app.vision.Shape.BODY)
-        faceProbe?.enabled=faceRequired && error!=null && error.local.length()<.4 && !recreate
-        val face=faceProbe?.latest?.takeIf { it.epoch==epoch && current!=null &&
-            current.timestampNs-it.timestampNs in 0..1_500_000_000L }?.center
-        val composition=face?.let { kotlin.math.hypot((it.x-visual.target.x).toDouble(),(it.y-visual.target.y).toDouble())<.08 }
+        val subjectActive=faceRequired && error!=null && error.local.length()<.4 && !recreate
+        faceProbe?.enabled=subjectActive
+        val fullBody=visual.shape==com.framelock.app.vision.Shape.BODY
+        faceProbe?.bodyEnabled=subjectActive && (fullBody || visual.shape==com.framelock.app.vision.Shape.PORTRAIT)
+        val subjectEvidence=faceProbe?.latest?.takeIf { subjectActive && it.epoch==epoch && current!=null &&
+            current.timestampNs-it.timestampNs in 0..1_500_000_000L }
+        val targetRegion=(if(fullBody) com.framelock.app.vision.targetBodyRegion(visual)
+            else com.framelock.app.vision.targetFaceRegion(visual)).takeIf { subjectActive }
+        subjectOverlay.update(subjectEvidence?.geometry,targetRegion,subjectEvidence?.body,fullBody)
+        val measuredRegion=if(fullBody) subjectEvidence?.body?.fullBounds else subjectEvidence?.geometry?.bounds
+        val composition=com.framelock.app.vision.subjectAlignment(measuredRegion,targetRegion)
         val readiness=rigReadiness(error,compositionRequired=faceRequired,compositionAligned=composition)
         dockDiagnostics=error?.let {
             String.format(Locale.US,"Estimated Δ %.2f m · yaw %.0f° · pitch %.0f° · roll %.0f° · %s",
@@ -273,9 +326,15 @@ class ArActivity : ComponentActivity() {
                 } } ?: "")
         }.orEmpty()
         progress = rig?.progress?.toFloat()
-        spatialHint = if(faceRequired && error!=null && error.local.length()<.15 && composition==false)
-            "Adjust framing to align the face with the guide" else rig?.hint ?: "Step back if clear and reset your starting mark."
-        if(faceRequired && face!=null) faceDepth?.takeIf { it.first==faceProbe?.latest?.timestampNs }?.let {
+        val cue=visualCue(current!=null,error,faceRequired,composition,
+            rig?.hint?.takeIf { !pacerEnabled && rig.progress>=.98 })
+        val primary=if(pacerEnabled && rig?.pacerFraction!=null && error!=null)
+            VisualCue(VisualState.POSITION,rig.hint) else if(rig!=null && rig.progress<.98 && error!=null)
+            VisualCue(VisualState.POSITION,rig.hint) else cue
+        val supportedCue=if(faceRequired && !com.framelock.app.vision.NativeVision.supported &&
+            primary.state==VisualState.EVIDENCE_MISSING) VisualCue(VisualState.EVIDENCE_MISSING,"Subject guide · landmark measurement unavailable") else primary
+        spatialHint=guidanceArbiter.update(supportedCue,pose.timestampMs).message
+        if(faceRequired && subjectEvidence?.geometry!=null) faceDepth?.takeIf { it.first==faceProbe?.latest?.timestampNs }?.let {
             spatialHint+=" · Face area ~%.2f m".format(it.second)
         }
     }
@@ -297,6 +356,7 @@ class ArActivity : ComponentActivity() {
     private val poseTimeout = Runnable {
         currentPose = null
         clearRoute()
+        resetScout()
         masterEpoch = null
         shotPanel.showLight(AmbientLight.UNAVAILABLE)
         status = "Waiting for camera pose…"
@@ -333,6 +393,8 @@ class ArActivity : ComponentActivity() {
         }
         content.foreground = border
         miniMap = MiniMapView(this)
+        subjectOverlay=com.framelock.app.vision.SubjectGeometryView(this)
+        content.addView(subjectOverlay,FrameLayout.LayoutParams(-1,-1))
         collar=DockCollarView(this)
         val collarSize=(220*resources.displayMetrics.density).toInt()
         content.addView(collar,FrameLayout.LayoutParams(collarSize,collarSize,Gravity.CENTER))
@@ -345,8 +407,10 @@ class ArActivity : ComponentActivity() {
                         Box(Modifier.weight(1f)) { Label(warningLabel, androidx.compose.ui.graphics.Color(warning?.color ?: LineWarning.GREY.color)) }
                         if (!buttons.stop) {
                             RoundAction(Glyph.Mark, "Recreate") {
-                                if (cameraReady) enterRecreate() else Toast.makeText(this@ArActivity, "Open Frame Memory from Create for visual matching.", Toast.LENGTH_SHORT).show()
+                                if (cameraReady) { closeArGhost(); enterRecreate() } else Toast.makeText(this@ArActivity, "Open Frame Memory from Create for visual matching.", Toast.LENGTH_SHORT).show()
                             }
+                            if(com.framelock.app.ghost.slotsFor(illustratedShotId).isNotEmpty() && cameraReady)
+                                RoundAction(Glyph.Mark,"Person Ghost",arGhostOn) { toggleArGhost() }
                             RoundAction(Glyph.Camera, "Photo or video") { val shot = coordinator.currentShot()
                                 val entry = library[shot.shotTypeId]
                                 val locked = coordinator.lockedSpotForShot(shot.shotNumber) != null
@@ -361,17 +425,32 @@ class ArActivity : ComponentActivity() {
                                     .putExtra("framingCue", cue + "\n" + (entry?.let { recipe(it).prepare } ?: ""))) }
                         }
                     }
-                    if (experience() == Experience.PRO) Row {
-                        Box(Modifier.weight(1f)) { Body(status) }
-                        AndroidView({ miniMap }, Modifier.size(115.dp).glass(18.dp))
+                    if(arGhostOn) arGhost?.let { ghost ->
+                        Body(ghost.status,Paper)
+                        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                            Box(Modifier.weight(1f)) { Action("Clear",primary=false) { ghost.clear() } }
+                            ghost.slotRoles.forEach { role ->
+                                Box(Modifier.weight(1f)) { Action("Replace $role",primary=false) { ghost.replace(role) } }
+                            }
+                        }
+                    }
+                    if (experience() == Experience.PRO) {
+                        Row(verticalAlignment=Alignment.CenterVertically) {
+                            Box(Modifier.weight(1f)) { Body(status) }
+                            RoundAction(Glyph.Mark,if(mapExpanded) "Collapse scene" else "Expand scene",mapExpanded) { mapExpanded=!mapExpanded }
+                        }
+                        AndroidView({ miniMap },Modifier.fillMaxWidth().height(if(mapExpanded) 245.dp else 115.dp).glass(18.dp))
+                        if(mapExpanded) Action("Recenter scene",primary=false) { miniMap.recenter() }
                     }
                     if(experience()==Experience.PRO && dockDiagnostics.isNotBlank()) Body(dockDiagnostics)
+                    if(experience()==Experience.PRO && pacerDetails.isNotBlank()) Body(pacerDetails)
                     if (status.startsWith("AR unavailable") || status.contains("denied") || currentPose?.trackingState == TrackingState.PAUSED) {
                         if (experience() != Experience.PRO && currentPose == null) Body(status)
                         Label("Illustrated rehearsal · Camera opens Photo / Video", Lime)
                         val id = illustratedShotId
                         key(id) {
-                            if (id in spatialPracticeIds) AndroidView({ HolographicPreviewView(it,id) }, Modifier.fillMaxWidth().height(145.dp))
+                            val visual=library[id]?.let { com.framelock.app.vision.visualRecipe(it) }
+                            if (visual?.spatialInstruction==true) AndroidView({ HolographicPreviewView(it,id,visual) }, Modifier.fillMaxWidth().height(145.dp))
                             else AndroidView({ ShotIllustrationView(it,id) }, Modifier.fillMaxWidth().height(98.dp))
                         }
                     }
@@ -390,6 +469,7 @@ class ArActivity : ComponentActivity() {
     }
 
     private fun bindShot() {
+        if(arGhostOn) closeArGhost()
         clearRoute()
         crossing = CrossingFeedback()
         val shot = coordinator.currentShot()
@@ -449,6 +529,10 @@ class ArActivity : ComponentActivity() {
             updateWarning()
             return
         }
+        if(pacerEnabled && sourceKind==TakeSource.LIVE) {
+            pacer.reset()
+            pacerProgress=0f
+        }
         gyro.setActive(needsGyro(sourceKind, recording = true, liveShot = false), retry = true)
         if(saveClip && active===live && cameraReady) {
             filming=clip.start(session.activeSession)
@@ -474,6 +558,10 @@ class ArActivity : ComponentActivity() {
             switchSource(null)
         }
         val review = coordinator.stopTakeAndAnalyze(emptyList())
+        pacerEnabled=false
+        pacer.reset()
+        pacerProgress=null
+        pacerDetails=""
         content.removeCallbacks(tick)
         timer = ""
         updateWarning()
@@ -553,7 +641,13 @@ class ArActivity : ComponentActivity() {
         setupOpen = coordinator.lockedSpots.value.isEmpty()
         guideControls = ComposeView(this).apply {
             setContent {
-                if (scoutOpen) ScoutDialog(epoch,session.frameMemoryCameraId,{ scoutOpen=false }) {
+                if (scoutOpen) ScoutDialog(epoch,session.frameMemoryCameraId,{ scoutOpen=false },
+                    history=scoutHistory,currentTimestamp={ measured6?.takeIf { it.tracked && it.frame==epoch }?.timestampNs },
+                    onMarks={ marks ->
+                        val valid=marks.filter { it.epoch==session.frameMemorySessionId }
+                        scoutMarks=valid
+                        miniMap.lightMarks=valid
+                    }) {
                     travel.clear()
                     recommendation = it
                     origin = null
@@ -570,16 +664,30 @@ class ArActivity : ComponentActivity() {
                     Body(if (warning == LineWarning.RED) "Return to the original side" else spatialHint.ifBlank { hint },Paper)
                     progress?.let { Meter(it) }
                     if (pacerAvailable && !recording) {
-                        Action(if(pacerEnabled) "Stop ghost pacer" else "Ghost pacer · adaptive", primary=false) {
-                            pacerMeters=0.0
-                            pacerLastNs=0L
+                        if (!pacerEnabled) {
+                            Action("Movement size · ${(pathScale*100).toInt()}%",primary=false) {
+                                pathScale=if(pathScale<=.25) 1.0 else pathScale-.25
+                                travel.clear()
+                            }
+                            Action("Pacing · ${pacerMode.title}", primary=false) {
+                                pacerMode=PacerMode.entries[(pacerMode.ordinal+1)%PacerMode.entries.size]
+                            }
+                            if(pacerMode in setOf(PacerMode.FIXED,PacerMode.EASED,PacerMode.BEGINNER)) {
+                                Action("Duration · ${pacerSeconds}s",primary=false) { pacerSeconds=if(pacerSeconds>=12) 4 else pacerSeconds+2 }
+                            }
+                        }
+                        Action(if(pacerEnabled) "Stop rehearsal" else "Follow the moving gate", primary=false) {
                             pacerEnabled=!pacerEnabled
-                            pacerStartedNs=if(pacerEnabled) measured6?.timestampNs else null
+                            pacer.reset()
+                            pacerProgress=null
+                            pacerDetails=""
                         }
                     }
+                    if(pacerEnabled && pacerMode==PacerMode.MANUAL) Action("Advance gate",primary=false) { pacer.step() }
+                    if(pacerEnabled) pacerProgress?.let { Meter(it) }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (buttons.reset && epoch.isNotEmpty()) RoundAction(Glyph.Mark,"LightScout", recommendation!=null) {
-                            if (recommendation != null) clearRoute() else scoutOpen = true
+                            scoutOpen = true
                         }
                         if (buttons.reset) RoundAction(Glyph.Settings, "Setup", setupOpen) { setupOpen = !setupOpen }
                         if (BuildConfig.DEBUG && experience() == Experience.PRO && replayEnabled) {
@@ -657,6 +765,9 @@ class ArActivity : ComponentActivity() {
                         if (actor == "A") ShootingSession.standingA = standing else ShootingSession.standingB = standing
                     }
                 }
+            }
+            Action(if(showPlacement) "Suggested subject outline · On" else "Suggested subject outline · Off",primary=false) {
+                showPlacement=!showPlacement
             }
             Action(if (haptics) "Crossing vibration on" else "Crossing vibration off", primary = false) {
                 haptics = !haptics
@@ -882,7 +993,7 @@ class ArActivity : ComponentActivity() {
                     VisualAnalysisRuntime.epoch = session.frameMemorySessionId
                     if (BuildConfig.DEBUG) arFrames++
                     if (recreate) memory.trackingEpoch(session.frameMemorySessionId)
-                    if (active === live && !recreate) {
+                    if (active === live && !recreate && arGhost==null) {
                         session.activeSession?.let {
                             analysisSource.onFrame(frame, it, surface.display?.rotation ?: 0,
                                 session.sensorOrientationDegrees)
@@ -908,6 +1019,23 @@ class ArActivity : ComponentActivity() {
                             ?.let { probe.timestampNs to it.metres } else null
                     live.onFrame(frame, session.depthEnabled)
                     val now = SystemClock.elapsedRealtime()
+                    val ghost=arGhost
+                    if(ghost!=null && !recreate && now>=nextGhostProjection) {
+                        nextGhostProjection=now+33
+                        val pose=frame.measuredPose6(session.frameMemorySessionId)
+                        val projection=FloatArray(16).also { frame.camera.getProjectionMatrix(it,0,.1f,30f) }
+                        val depth=live.depth?.takeIf { (it.confidence ?: 0.0)>=.75 && it.metres>0 }?.metres
+                        val context=pose?.let { com.framelock.app.ghost.GhostWorldFrame(it,projection,depth) }
+                        val copy=if(context!=null && now>=nextGhostFrame && ghost.canCopyWorldFrame()) {
+                            nextGhostFrame=now+250
+                            runCatching { frame.copyReference(session.frameMemorySessionId,session.frameMemoryCameraId,surface.width,surface.height,null,480) }.getOrNull()
+                        } else null
+                        runOnUiThread {
+                            if(arGhost===ghost) {
+                                if(copy!=null && context!=null) ghost.offer(context,deferred=true) { copy().bitmap }
+                            }
+                        }
+                    }
                     if (now >= nextLightMs) {
                         nextLightMs = now + 200
                         calibration=frame.imageCalibration()
@@ -927,13 +1055,29 @@ class ArActivity : ComponentActivity() {
                     }
                 },
                 onError = { runOnUiThread { showError(it) } },
+                ghostDraw={ frame,renderer ->
+                    val ghost=arGhost
+                    val activeSession=session.activeSession
+                    if(ghost==null || activeSession==null || recreate || testActors) {
+                        ghostAnchors.clear(); renderer.clear()
+                    } else {
+                        val anchors=ghostAnchors.update(activeSession,ghost.worldBillboards,session.frameMemorySessionId)
+                        ghost.drawWorld(frame,renderer,anchors)
+                    }
+                },
                 floorScene = {
                     val route = guidance?.takeIf { epoch == session.frameMemorySessionId }
+                    val marks=scoutMarks.filter { it.epoch==session.frameMemorySessionId && active===live && !recreate && !testActors }
                     actors.floorAnchors?.takeUnless { recreate }?.let { anchors ->
                         val shot = coordinator.currentShot()
                         val target = coordinator.lockedSpotForShot(shot.shotNumber)?.takeIf { validLock(masterEpoch,session.frameMemorySessionId,true) }
-                        FloorScene(anchors, target, if (target != null) shot.legalSide else null,route)
-                    } ?: route?.takeIf { recreate || recommendation!=null }?.let { FloorScene(FloorAnchors(it.goal.point(),null),null,null,it) }
+                        val shapes=if(showPlacement && !recording && !actors.positions.refining && !testActors) {
+                            val product=com.framelock.app.vision.guideFor(shot.shotTypeId).shape==com.framelock.app.vision.Shape.PRODUCT
+                            listOf(if(product) PlacementShape.PRODUCT else if(ShootingSession.standingA) PlacementShape.STANDING else PlacementShape.SEATED,
+                                if(ShootingSession.standingB) PlacementShape.STANDING else PlacementShape.SEATED)
+                        } else emptyList()
+                        FloorScene(anchors, target, if (target != null && !shot.intentionalLineCross) shot.legalSide else null,route,marks,shapes)
+                    } ?: if(route!=null || marks.isNotEmpty()) FloorScene(null,null,null,route,marks) else null
                 }
             ))
             preview = surface
@@ -955,9 +1099,10 @@ class ArActivity : ComponentActivity() {
         saveClip=false
         if(filming) { filming=false;clip.stop() }
         faceDepth=null
+        if(arGhostOn) closeArGhost()
         foreground = false
         clearRoute()
-        scoutOpen = false
+        resetScout()
         voiceReady = false
         speech?.stop()
         speech?.shutdown()

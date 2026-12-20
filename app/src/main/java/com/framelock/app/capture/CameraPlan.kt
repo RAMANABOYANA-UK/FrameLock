@@ -53,7 +53,9 @@ internal fun CameraManager.plan(mode: Mode, display: Int, option: Int, preferred
                 }.getOrNull()
             }
         CameraDiagnostics.record("camera=$id recorderSizes=${sizes.joinToString()} profiles=$profiles AVC=${encoders.map { it.first }}")
-        adaptiveVideoOptions(profiles, sizes.map { it.width to it.height }.toSet(),
+        val advertised = ranges.map { it.lower..it.upper }
+        val compatible = profiles.filter { advertised.isEmpty() || selectAeRange(it.fps, advertised) != null }
+        adaptiveVideoOptions(compatible, sizes.map { it.width to it.height }.toSet(),
             listOf(30, 25, 24, 20, 15).filter { fps -> ranges.any { fps in it } }) { format ->
             val size = Size(format.width, format.height)
             val minimum = runCatching { map.getOutputMinFrameDuration(MediaRecorder::class.java, size) }.getOrDefault(0L)
@@ -93,8 +95,8 @@ internal fun CameraManager.plan(mode: Mode, display: Int, option: Int, preferred
             analysis.width, analysis.height
         )
     } else null
-    val range = info[C.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES].orEmpty()
-        .filter { it.upper == format.fps }.maxByOrNull { it.lower }
+    val ranges = info[C.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES].orEmpty()
+    val range = selectAeRange(format.fps,ranges.map { it.lower..it.upper })?.let { Range(it.first,it.last) }
     return CameraPlan(id, preview, format, outputRotation(checkNotNull(info[C.SENSOR_ORIENTATION]), if (info[C.LENS_FACING] == C.LENS_FACING_FRONT) -display else display),
         range, option + 1 < formats.size, analysis, intrinsics, info[C.LENS_FACING]==C.LENS_FACING_FRONT)
 }

@@ -96,8 +96,8 @@ internal class CaptureEngine(
             request[CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE]?.let { it == result[CaptureResult.CONTROL_VIDEO_STABILIZATION_MODE] }
         )
         verified = controlsEnabled && actual.isNotEmpty() && actual.all { it }
-        feedback = if (verified) "Camera confirmed requested modes" else "Automatic fallback · settings unverified"
-        if (verified) CameraDiagnostics.record("$feedback after ${(System.nanoTime()-configuredAt)/1000000} ms")
+        feedback = if (verified) "Camera confirmed sampled controls" else "Automatic fallback · settings unverified"
+        if (verified) CameraDiagnostics.record("Reported AE=${result[CaptureResult.CONTROL_AE_TARGET_FPS_RANGE]} $feedback after ${(System.nanoTime()-configuredAt)/1000000} ms")
     }
 
     private var camera: CameraDevice? = null
@@ -260,22 +260,7 @@ internal class CaptureEngine(
                         feedback = "Automatic fallback · settings unverified"
                         session.setRepeatingRequest(original,callback,handler)
                     }
-                    if(!recording && android.os.Build.VERSION.SDK_INT>=30) {
-                        updateZoom={ value ->
-                            val range=characteristics?.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE)
-                            if(!cancelled && generation==configurationGeneration && range?.contains(value)==true) {
-                                try {
-                                    request.set(CaptureRequest.CONTROL_ZOOM_RATIO,value)
-                                    session.setRepeatingRequest(request.build(),callback,handler)
-                                    zoomRatio=value
-                                } catch(e:Exception) {
-                                    request.set(CaptureRequest.CONTROL_ZOOM_RATIO,zoomRatio)
-                                    feedback="Zoom unavailable"
-                                }
-                            }
-                        }
-                    }
-                    CameraDiagnostics.record("Stream ${plan?.id} ${plan?.output} analysis=$includeAnalysis startup ${(System.nanoTime()-openedAt)/1000000} ms")
+                    CameraDiagnostics.record("Configured camera=${plan?.id} preview=${plan?.preview} requested=${plan?.output} AE=${plan?.fpsRange} YUV=${if(includeAnalysis) plan?.analysis else null} analysis=$includeAnalysis startup ${(System.nanoTime()-openedAt)/1000000} ms")
                     analysisAvailable = includeAnalysis && analysisReader != null
                     if (recording) {
                         checkNotNull(recorder).start()
@@ -306,22 +291,40 @@ internal class CaptureEngine(
         handler.post {
             guarded {
                 if (cancelled || state.stage != Stage.READY) return@guarded
+                if (!state.canCapture(mode, checkNotNull(plan).output.fps)) {
+                    update(Stage.READY, plan, "No supported video setting was found. Switch to Photo or try another device.", null)
+                    return@guarded
+                }
                 check(media.available > RESERVE_BYTES) { "Free up storage before capturing." }
                 handler.postDelayed(timeout, 10000)
                 if (mode == Mode.PHOTO) {
                     check(state.transition(Stage.SAVING))
                     val request = checkNotNull(camera).createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE)
+                    val info=checkNotNull(characteristics)
+                    request.set(CaptureRequest.JPEG_QUALITY,95.toByte())
+                    fun setQuality(key:CaptureRequest.Key<Int>,available:IntArray?,wanted:Int,label:String) {
+                        val selected=stillProcessingMode(available,wanted)
+                        if(selected!=null) request.set(key,selected)
+                        CameraDiagnostics.record("Still $label=${selected ?: "unsupported"}")
+                    }
+                    setQuality(CaptureRequest.NOISE_REDUCTION_MODE,info[CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES],CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY,"NR")
+                    setQuality(CaptureRequest.EDGE_MODE,info[CameraCharacteristics.EDGE_AVAILABLE_EDGE_MODES],CaptureRequest.EDGE_MODE_HIGH_QUALITY,"edge")
+                    setQuality(CaptureRequest.COLOR_CORRECTION_ABERRATION_MODE,info[CameraCharacteristics.COLOR_CORRECTION_AVAILABLE_ABERRATION_MODES],CaptureRequest.COLOR_CORRECTION_ABERRATION_MODE_HIGH_QUALITY,"aberration")
+                    setQuality(CaptureRequest.HOT_PIXEL_MODE,info[CameraCharacteristics.HOT_PIXEL_AVAILABLE_HOT_PIXEL_MODES],CaptureRequest.HOT_PIXEL_MODE_HIGH_QUALITY,"hotPixel")
+                    request.set(CaptureRequest.CONTROL_AE_MODE,CaptureRequest.CONTROL_AE_MODE_ON)
+                    request.set(CaptureRequest.CONTROL_AWB_MODE,CaptureRequest.CONTROL_AWB_MODE_AUTO)
                     request.addTarget(checkNotNull(jpeg).surface)
                     configureIntent(request)
                     request.set(CaptureRequest.JPEG_ORIENTATION, checkNotNull(plan).rotation)
-                    checkNotNull(stream).capture(request.build(), null, handler)
+                    val expectedNr=request[CaptureRequest.NOISE_REDUCTION_MODE]
+                    val expectedEdge=request[CaptureRequest.EDGE_MODE]
+                    checkNotNull(stream).capture(request.build(),object:CameraCaptureSession.CaptureCallback() {
+                        override fun onCaptureCompleted(session:CameraCaptureSession,request:CaptureRequest,result:TotalCaptureResult) {
+                            CameraDiagnostics.record("Still selected NR=$expectedNr actual=${result[CaptureResult.NOISE_REDUCTION_MODE]} EDGE=$expectedEdge actual=${result[CaptureResult.EDGE_MODE]}")
+                        }
+                    },handler)
                 } else {
                     check(state.transition(Stage.STARTING))
-                    if (checkNotNull(plan).output.fps == 0) {
-                        state.transition(Stage.READY)
-                        update(Stage.READY, plan, "No supported video setting was found. Switch to Photo or try another device.", null)
-                        return@guarded
-                    }
                     intendedAudio = audio
                     requestedAudio = audio
                     recordingNotice = null
