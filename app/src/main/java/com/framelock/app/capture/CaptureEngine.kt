@@ -87,8 +87,8 @@ internal class CaptureEngine(
             request[CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE]?.let { it == result[CaptureResult.CONTROL_VIDEO_STABILIZATION_MODE] }
         )
         verified = controlsEnabled && actual.isNotEmpty() && actual.all { it }
-        feedback = if (verified) "Camera confirmed requested modes" else "Automatic fallback · settings unverified"
-        if (verified) CameraDiagnostics.record("$feedback after ${(System.nanoTime()-configuredAt)/1000000} ms")
+        feedback = if (verified) "Camera confirmed sampled controls" else "Automatic fallback · settings unverified"
+        if (verified) CameraDiagnostics.record("Reported AE=${result[CaptureResult.CONTROL_AE_TARGET_FPS_RANGE]} $feedback after ${(System.nanoTime()-configuredAt)/1000000} ms")
     }
 
     private var camera: CameraDevice? = null
@@ -249,7 +249,7 @@ internal class CaptureEngine(
                         feedback = "Automatic fallback · settings unverified"
                         session.setRepeatingRequest(original,callback,handler)
                     }
-                    CameraDiagnostics.record("Stream ${plan?.id} ${plan?.output} analysis=$includeAnalysis startup ${(System.nanoTime()-openedAt)/1000000} ms")
+                    CameraDiagnostics.record("Configured camera=${plan?.id} preview=${plan?.preview} requested=${plan?.output} AE=${plan?.fpsRange} YUV=${if(includeAnalysis) plan?.analysis else null} analysis=$includeAnalysis startup ${(System.nanoTime()-openedAt)/1000000} ms")
                     analysisAvailable = includeAnalysis && analysisReader != null
                     if (recording) {
                         checkNotNull(recorder).start()

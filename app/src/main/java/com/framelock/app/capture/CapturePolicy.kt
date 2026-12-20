@@ -47,6 +47,11 @@ internal fun recordingBudget(freeBytes: Long, bitrate: Int): Long {
     return if (usable < (bitrate.toLong() + 256_000) * 5 / 8) 0 else usable
 }
 
+internal fun selectAeRange(fps: Int, ranges: List<IntRange>): IntRange? =
+    ranges.filter { fps in it }.minWithOrNull(
+        compareBy<IntRange> { it.last }.thenByDescending { it.first }
+    )
+
 /** Enumerate only camera-advertised sizes and verify each candidate against an AVC encoder. */
 internal fun adaptiveVideoOptions(
     profiles: List<Format>,
