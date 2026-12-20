@@ -9,11 +9,11 @@ internal data class Similarity(val scale:Float,val angle:Float,val dx:Float,val 
 
 internal fun headPose(matrix:FloatArray):HeadPose? {
     if(matrix.size<16 || matrix.any { !it.isFinite() }) return null
-    val yaw=atan2(matrix[8],matrix[10])
+    val yaw=com.framelock.app.vision.extractHeadYaw(matrix) ?: return null
     val pitch=atan2(-matrix[9],hypot(matrix[8],matrix[10]))
     val roll=atan2(matrix[1],matrix[5])
     fun degrees(x:Float)=Math.toDegrees(x.toDouble()).toFloat()
-    return HeadPose(degrees(yaw),degrees(pitch),degrees(roll))
+    return HeadPose(yaw.toFloat(),degrees(pitch),degrees(roll))
 }
 
 /** Closed-form least-squares similarity, in aspect-corrected normalized image coordinates. */

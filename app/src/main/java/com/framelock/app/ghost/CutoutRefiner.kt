@@ -41,10 +41,10 @@ internal fun temporalMask(current:FloatArray,previous:FloatArray?,motion:Float):
     if(previous==null || previous.size!=current.size || motion>.05f) current.copyOf()
     else FloatArray(current.size) { .6f*current[it]+.4f*previous[it] }
 
-internal fun lockQuality(face:FaceBox,blur:Double,clipped:Float):String? = when {
-    face.pose==null || face.blink==null || face.jaw==null -> "Wait for clear face measurements"
-    kotlin.math.abs(face.pose.yaw)>25 || kotlin.math.abs(face.pose.pitch)>25 -> "Face the camera for the cutout"
-    face.blink>=.4f -> "Open your eyes"
+internal fun lockQuality(face:FaceBox,blur:Double,clipped:Float,maxYaw:Float=25f):String? = when {
+    face.pose==null || face.jaw==null || (kotlin.math.abs(face.pose.yaw)<=40 && face.blink==null) -> "Wait for clear face measurements"
+    kotlin.math.abs(face.pose.yaw)>maxYaw || kotlin.math.abs(face.pose.pitch)>25 -> if(maxYaw==25f) "Face the camera for the cutout" else "Face the requested angle for the cutout"
+    kotlin.math.abs(face.pose.yaw)<=40 && (face.blink ?: 1f)>=.4f -> "Open your eyes"
     face.jaw>=.3f -> "Relax your mouth"
     blur<35.0 -> "Hold steady for a sharper image"
     clipped>.25f -> "Adjust the light"

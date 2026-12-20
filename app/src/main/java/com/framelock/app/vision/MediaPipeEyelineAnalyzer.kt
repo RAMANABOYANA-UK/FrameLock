@@ -35,7 +35,6 @@ class MediaPipeEyelineAnalyzer(
          * +1.0 assumes positive atan2(r02, r22) means looking toward frame-right.
          * Flip to -1.0 if physical right/left calibration clips read reversed.
          */
-        private const val YAW_SIGN = 1.0
     }
 
     internal fun createLandmarker() = createModel(Delegate.CPU)
@@ -172,9 +171,6 @@ class MediaPipeEyelineAnalyzer(
      * -yaw = subject looking screen-left (RIGHT_TO_LEFT).
      */
     internal fun extractHeadYawDegrees(matrix4x4: FloatArray): Double? {
-        if (matrix4x4.size < 16) return null
-        val r02 = matrix4x4[8].toDouble()
-        val r22 = matrix4x4[10].toDouble()
-        return Math.toDegrees(atan2(r02, r22)) * YAW_SIGN
+        return extractHeadYaw(matrix4x4)
     }
 }

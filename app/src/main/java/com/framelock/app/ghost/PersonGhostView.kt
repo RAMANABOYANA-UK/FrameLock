@@ -15,7 +15,7 @@ internal data class LockedPerson(val index:Int,val image:Bitmap,val anchorX:Floa
     val lastFace:LiveFace?,val lastSeenMs:Long,val matchSinceMs:Long?=null,val matched:Boolean=false,
     val track:TrackState?=null,val landmarks:List<GhostPoint> = emptyList(),val errors:List<Float> = emptyList(),
     val world:WorldBillboard?=null,val mask:FloatArray?=null,val capturedFace:LiveFace?=null,
-    val body:BodySignature?=null)
+    val body:BodySignature?=null,val views:List<ViewCapture> = emptyList())
 
 /** This view is composed over the TextureView. It is never a Camera2 output surface. */
 internal class PersonGhostView(context:Context,private val slots:List<GhostSlot>,private val onTap:(Float,Float)->Unit):View(context) {
@@ -28,6 +28,7 @@ internal class PersonGhostView(context:Context,private val slots:List<GhostSlot>
     var backgroundLuma=emptyMap<Int,Float>()
     var homography:FloatArray?=null
     var spatial=false
+    var scanFilled:Set<Int>?=null
 
     init { visibility=GONE; isClickable=true; contentDescription="Person Ghost. Tap a visible face to lock it." }
 
@@ -41,9 +42,28 @@ internal class PersonGhostView(context:Context,private val slots:List<GhostSlot>
             val slot=slots.getOrNull(person.index) ?: continue
             if(person.image.isRecycled) continue
             if(spatial) continue // The GL renderer owns the world-space texture.
-            val placement=ghostPlacement(slot,width.toFloat(),height.toFloat(),person.image.width,person.image.height,
-                person.anchorX,person.anchorY,person.faceHeightPx) ?: continue
-            val rect=RectF(placement.left,placement.top,placement.right,placement.bottom)
+            val views=person.views
+            val choice=chooseViews(views.map { it.yaw },slot.yawDeg)
+            val primary=choice?.let { views[it.primary] }
+            val secondary=choice?.secondary?.let { views[it] }
+            val source=primary?.image ?: person.image
+            val flip=choice?.primaryMirrored==true
+            fun rect(v:ViewCapture?,mirrored:Boolean):RectF? {
+                val image=v?.image ?: person.image
+                val anchor=v?.anchorX ?: person.anchorX
+                return ghostPlacement(slot,width.toFloat(),height.toFloat(),image.width,image.height,
+                    if(mirrored) 1-anchor else anchor,v?.anchorY ?: person.anchorY,v?.faceHeightPx ?: person.faceHeightPx)
+                    ?.let { RectF(it.left,it.top,it.right,it.bottom) }
+            }
+            val rect=rect(primary,flip) ?: continue
+            fun draw(image:Bitmap,r:RectF,mirror:Boolean) {
+                canvas.save()
+                if(mirror) canvas.scale(-1f,1f,r.centerX(),r.centerY())
+                canvas.drawBitmap(image,null,r,paint)
+                canvas.restore()
+            }
+            fun points(v:ViewCapture,r:RectF,mirror:Boolean)=(if(mirror) mirrorLandmarks(v.landmarks) else v.landmarks)
+                .map { GhostPoint(r.left+it.x*r.width(),r.top+it.y*r.height()) }
             val luminance=backgroundLuma[person.index] ?: .5f
             paint.style=Paint.Style.FILL
             // A colored alpha silhouette behind the bitmap produces a visible edge cue.
@@ -52,14 +72,39 @@ internal class PersonGhostView(context:Context,private val slots:List<GhostSlot>
                 paint.alpha=if(person.matched) 220 else 90
                 val offset=2f*resources.displayMetrics.density
                 for((dx,dy) in listOf(-offset to 0f,offset to 0f,0f to -offset,0f to offset)) {
-                    canvas.save(); canvas.translate(dx,dy); canvas.drawBitmap(person.image,null,rect,paint); canvas.restore()
+                    canvas.save(); canvas.translate(dx,dy); draw(source,rect,flip); canvas.restore()
                 }
             }
             paint.colorFilter=if(slot.rearView) PorterDuffColorFilter(0xffc0c7c9.toInt(),PorterDuff.Mode.SRC_IN) else null
-            paint.alpha=if(luminance>.65f) 155 else if(luminance<.25f) 95 else 120
-            canvas.drawBitmap(person.image,null,rect,paint)
+            val opacity=if(luminance>.65f) 155 else if(luminance<.25f) 95 else 120
+            val secondaryRect=secondary?.let { rect(it,choice?.secondaryMirrored==true) }
+            val transform=if(primary!=null && secondary!=null && secondaryRect!=null)
+                similarity(points(secondary,secondaryRect,choice?.secondaryMirrored==true),points(primary,rect,flip)) else null
+            paint.alpha=if(transform!=null) (opacity*(choice?.weight ?: 1f)).toInt() else opacity
+            draw(source,rect,flip)
+            if(transform!=null && secondary!=null && secondaryRect!=null) {
+                canvas.save()
+                val c=kotlin.math.cos(transform.angle)*transform.scale
+                val s=kotlin.math.sin(transform.angle)*transform.scale
+                canvas.concat(android.graphics.Matrix().apply { setValues(floatArrayOf(c,-s,transform.translationX,s,c,transform.translationY,0f,0f,1f)) })
+                paint.alpha=(opacity*(1-(choice?.weight ?: 1f))).toInt()
+                draw(secondary.image,secondaryRect,choice?.secondaryMirrored==true)
+                canvas.restore()
+            }
             paint.colorFilter=null
             paint.alpha=255
+            if(choice!=null && (choice.deltaDeg>15 || choice.primaryMirrored || choice.secondaryMirrored)) {
+                paint.color=0xffe8ecee.toInt()
+                paint.textSize=TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP,11f,resources.displayMetrics)
+                val label=if(choice.deltaDeg>15) "Closest captured angle: ${kotlin.math.round(choice.nearestYaw).toInt()}°" else "Captured view"
+                canvas.drawText(label+if(choice.primaryMirrored || choice.secondaryMirrored) " · mirrored" else "",rect.left.coerceAtLeast(8f),rect.top.coerceAtLeast(24f),paint)
+            }
+            person.lastFace?.yawDeg?.let { yaw ->
+                paint.color=cyan; paint.style=Paint.Style.STROKE; paint.strokeWidth=2f
+                val x=slot.cx*width; val y=slot.cy*height; val r=slot.faceHeight*height*.6f
+                canvas.drawArc(x-r,y-r,x+r,y+r,180f+yaw,slot.yawDeg-yaw,false,paint)
+                paint.style=Paint.Style.FILL
+            }
         }
         paint.strokeWidth=2f*resources.displayMetrics.density
         paint.color=0xffe8ecee.toInt()
@@ -76,6 +121,16 @@ internal class PersonGhostView(context:Context,private val slots:List<GhostSlot>
             canvas.drawText(slot.role,x+h*.65f+5f,y-h,paint)
         }
         canvas.restore()
+        scanFilled?.let { filled ->
+            paint.style=Paint.Style.FILL
+            val r=24f*resources.displayMetrics.density
+            val cx=width*.5f; val cy=r+12f
+            scanBins.forEachIndexed { i,bin ->
+                val angle=i*2*Math.PI/scanBins.size-Math.PI/2
+                paint.color=if(bin in filled) lime else 0xff7e8585.toInt()
+                canvas.drawCircle(cx+(r*kotlin.math.cos(angle)).toFloat(),cy+(r*kotlin.math.sin(angle)).toFloat(),5f*resources.displayMetrics.density,paint)
+            }
+        }
         paint.color=cyan
         paint.style=Paint.Style.STROKE
         for(face in faces) canvas.drawRect(face.left*width,face.top*height,face.right*width,face.bottom*height,paint)

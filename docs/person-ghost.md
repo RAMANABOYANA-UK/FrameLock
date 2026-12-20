@@ -60,3 +60,22 @@ AR guide offers the Person Ghost toggle for supported person shots. A lock uses 
 The full JVM build passed 102 core tests and 153 app tests per variant, 408 executions with zero failures. Six advanced regression tests cover crossover and ambiguous assignment, mask filtering, lock-quality rejection, similarity, head angles, timestamp gating, synthetic pan sign, billboard reprojection and continuity mirroring. The debug APK assembled successfully.
 
 Real body inference, segmented subject quality, mask boundary accuracy, two-person re-identification through occlusion, physical gyro calibration and pan error, anchor drift, render performance, thermal behavior and clean saved-media inspection on the three phones remain pending. The x86_64 emulator uses the existing native-ABI fallback; an ARM device is required for actual MediaPipe inference. No physical performance numbers or accuracy guarantees are asserted.
+
+## Pose Ghost — real-view scan
+
+After a normal Camera2 lock, the optional scan tracks the same subject and requests head turns into 0°, ±30° and ±60° bins with an 8° tolerance. Two consecutive quality-accepted observations trigger the existing high-resolution crop and segmentation on the next accepted frame. The scan allows yaw up to 70° with the blink gate relaxed beyond 40°. Frontal locks retain their original quality thresholds. A frontal capture and one 30° side capture satisfy the basic scan; the remaining bins are optional. Skip keeps the captured views, and Rescan lets the user repeat the scan for either slot. The thermal gate pauses the scan and its timeout rather than accepting stale observations.
+
+Each view stores its own cutout, crop-space landmarks, mask, face anchor, height and measured yaw/pitch. The initial bitmap is retained, additional views are capped to 720 px long side, and the controller retains at most five views per subject within a 24 MiB bitmap budget across both slots. Redundant yaw views are evicted first. Mirroring is a Canvas transform with reflected anchors and swapped landmark pairs, avoiding duplicate mirrored bitmaps. Clear, replace, rescan, lifecycle close and discarded results recycle the owned bitmap references. No capture is written to disk.
+
+The Camera2 overlay chooses the closest useful real or mirrored capture, prefers an actual view when its angular error is within 8° of the mirror, and uses linear interpolation for bracketing views. Five crop landmarks align the secondary image to the primary before a crossfade. A closest-angle label appears when the selected angle is more than 15° from the target, and mirrored selections carry a label. A yaw arc shows the remaining head turn. These are flat photographic approximations and may exhibit ghosting or imperfect contours. The existing spatial AR billboard still uses its original cutout; the new scan applies to the Camera2 person guide.
+
+The pose and eyeline code share the same head-yaw extraction function. Five additional JVM tests cover view selection, mirroring and landmarks, memory eviction with fake resource handles, scan gating and timeout, and synthetic yaw matrices for -80° through +80°.
+
+| Measurement | Result |
+| --- | --- |
+| Scan completion time and bin acceptance rates | Not measured — pending phone validation |
+| Head-angle accuracy and crossfade quality | Not measured — pending phone validation |
+| Draw latency, bitmap peak memory and thermal session | Not measured — pending phone validation |
+| Robustness with hair, glasses, backlight and multiple subjects | Not measured — pending phone validation |
+
+Debug unit tests and the APK build passed using the cached Gradle distribution. The textured face mesh, reference skeleton and neural experiment are subsequent checkpoints; no device performance or mesh quality measurement has been performed.

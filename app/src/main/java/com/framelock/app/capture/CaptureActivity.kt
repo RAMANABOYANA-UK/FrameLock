@@ -298,6 +298,10 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
                         if (!scoutOpen) Column(Modifier.align(Alignment.BottomCenter).padding(10.dp).glass(18.dp).padding(12.dp)) {
                             if(ghostOn) {
                                 Body(people.status,Paper)
+                                if(people.scanActive) {
+                                    Body(people.scanProgress,Paper)
+                                    Action("Skip scan",primary=false) { people.skipScan() }
+                                }
                                 if(stage==Stage.READY) Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                                     Box(Modifier.weight(1f)) { Action("Clear",primary=false) { people.clear() } }
                                     people.slotRoles.forEach { role ->
@@ -307,6 +311,11 @@ class CaptureActivity : ComponentActivity(), TextureView.SurfaceTextureListener 
                                 if(stage==Stage.READY) Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                                     people.slotRoles.forEach { role ->
                                         Box(Modifier.weight(1f)) { Action("Refresh $role",primary=false) { people.refresh(role) } }
+                                    }
+                                }
+                                if(stage==Stage.READY && !people.scanActive) Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                    people.slotRoles.forEach { role ->
+                                        Box(Modifier.weight(1f)) { Action("Rescan $role",primary=false) { people.rescan(role) } }
                                     }
                                 }
                             }
