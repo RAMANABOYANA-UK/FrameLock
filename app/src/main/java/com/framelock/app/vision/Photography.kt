@@ -21,6 +21,9 @@ internal data class Appearance(
     fun advice(intent: LightIntent): String? = when {
         highlights > .17 -> "Check bright areas for lost detail"
         shadows > .45 && intent !in listOf(LightIntent.SILHOUETTE,LightIntent.LOW) -> "Try more light on the subject"
+        center < .32 && background-center > .25 &&
+            intent in listOf(LightIntent.SOFT,LightIntent.BALANCED,LightIntent.PRODUCT) ->
+            "The centre is dark against the background. Try turning toward the light."
         detail < .012 -> "Check focus or choose a more textured area"
         clutter > .13 && clutter > detail*1.6 -> "Try a simpler background"
         abs(center-background) < .035 -> "Try more separation from the background"

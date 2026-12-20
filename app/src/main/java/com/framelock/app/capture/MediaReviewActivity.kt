@@ -81,39 +81,41 @@ class MediaReviewActivity : ComponentActivity() {
                     if (before != null && reference != null) Action(if (compare) "Show capture" else "Show saved reference", Glyph.Mark, false) {
                         compare = !compare
                     }
-                    Pane(if (file?.name?.startsWith("film-") == true) "Export complete" else "Take review") {
-                        Body(status)
-                        file?.let { media ->
-                            val reference = remember(media) { CaptureSceneContext.read(media) }
-                            if (reference != null) {
-                                Body("Rehearsal reference · ${reference.shot.title} · ${reference.source}")
-                                if (reference.lockedPosition != null) Body("Planned side: ${reference.shot.legalSide}. Live recorded continuity unverified.")
+                    Column(Modifier.weight(1.25f, fill=false).verticalScroll(rememberScrollState())) {
+                        Pane(if (file?.name?.startsWith("film-") == true) "Export complete" else "Take review") {
+                            Body(status)
+                            file?.let { media ->
+                                val reference = remember(media) { CaptureSceneContext.read(media) }
+                                if (reference != null) {
+                                    Body("Rehearsal reference · ${reference.shot.title} · ${reference.source}")
+                                    if (reference.lockedPosition != null) Body("Planned side: ${reference.shot.legalSide}. Live recorded continuity unverified.")
+                                }
                             }
-                        }
-                        if (file?.extension=="jpg") {
-                            var review by remember(index) { mutableStateOf(false) }
-                            Action("Photography review",Glyph.Info,false) { review=true }
-                            if (review) PhotoReview(file) { review=false }
-                        }
-                        Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                            if (index < files.lastIndex) RoundAction(Glyph.Back, "Previous") { show(index + 1) }
-                            if (playable) RoundAction(if (playing) Glyph.Stop else Glyph.Play, if (playing) "Pause" else "Play", true) {
-                                video?.let { if (it.isPlaying) it.pause() else it.start(); playing = it.isPlaying }
+                            if (file?.extension=="jpg") {
+                                var review by remember(index) { mutableStateOf(false) }
+                                Action("Photography review",Glyph.Info,false) { review=true }
+                                if (review) PhotoReview(file) { review=false }
                             }
-                            if (index > 0) RoundAction(Glyph.Next, "Next") { show(index - 1) }
-                        }
-                        files.getOrNull(index)?.let { file ->
-                            var manage by remember(file) { mutableStateOf(false) }
-                            Action("Save to Gallery or manage", Glyph.Settings, false) { manage=true }
-                            if (manage) ManageCapture(file) { manage=false }
-                            Action("Share", Glyph.Next, false) {
-                                val uri = androidx.core.content.FileProvider.getUriForFile(this@MediaReviewActivity, "$packageName.captures", file)
-                                startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND)
-                                    .setType(if (file.extension == "mp4") "video/mp4" else "image/jpeg")
-                                    .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share capture"))
+                            Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                                if (index < files.lastIndex) RoundAction(Glyph.Back, "Previous") { show(index + 1) }
+                                if (playable) RoundAction(if (playing) Glyph.Stop else Glyph.Play, if (playing) "Pause" else "Play", true) {
+                                    video?.let { if (it.isPlaying) it.pause() else it.start(); playing = it.isPlaying }
+                                }
+                                if (index > 0) RoundAction(Glyph.Next, "Next") { show(index - 1) }
                             }
+                            files.getOrNull(index)?.let { file ->
+                                var manage by remember(file) { mutableStateOf(false) }
+                                Action("Save to Gallery or manage", Glyph.Settings, false) { manage=true }
+                                if (manage) ManageCapture(file) { manage=false }
+                                Action("Share", Glyph.Next, false) {
+                                    val uri = androidx.core.content.FileProvider.getUriForFile(this@MediaReviewActivity, "$packageName.captures", file)
+                                    startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND)
+                                        .setType(if (file.extension == "mp4") "video/mp4" else "image/jpeg")
+                                        .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share capture"))
+                                }
+                            }
+                            Action(if (reference != null) "Back to camera" else "Done", Glyph.Check) { finish() }
                         }
-                        Action(if (reference != null) "Back to camera" else "Done", Glyph.Check) { finish() }
                     }
                 }
             }
@@ -141,7 +143,7 @@ class MediaReviewActivity : ComponentActivity() {
                 val result=withContext(Dispatchers.IO) { runCatching(action) }
                 result.onSuccess {
                     record=it
-                    message="Saved"
+                    message="Changes saved"
                 }.onFailure { message="Could not save. Check free space and retry." }
                 busy=false
             }
@@ -152,7 +154,11 @@ class MediaReviewActivity : ComponentActivity() {
                     record?.let { clip ->
                         Body(if (clip.sceneId==null) "Unclassified · ${clip.verification}" else clip.verification)
                         if (clip.width!=null && clip.height!=null) Body("${clip.width} × ${clip.height} px")
-                        Body("Decision · ${clip.decision}")
+                        Body(when (clip.decision) {
+                            Decision.KEEP -> "Kept"
+                            Decision.REJECT -> "Rejected · original retained"
+                            Decision.UNDECIDED -> "No decision yet"
+                        })
                         if (clip.gallery!=null) Body("Previously saved to Gallery")
                     }
                     if (busy) Body("Working…") else if (message.isNotEmpty()) Body(message)
@@ -278,7 +284,7 @@ class MediaReviewActivity : ComponentActivity() {
         }
         val date = DateFormat.getDateTimeInstance().format(Date(file.lastModified()))
         title = "${index + 1} / ${files.size}    ·    $date"
-        status = "Saved on this phone · No coaching feedback was collected."
+        status = "Saved on this phone · Spatial tracking was off."
         if (file.extension == "mp4") {
             val player = VideoView(this)
             video = player
@@ -287,7 +293,7 @@ class MediaReviewActivity : ComponentActivity() {
             player.setOnPreparedListener {
                 if (generation == token) {
                     playable = true
-                    status = "${it.duration / 1000.0} s  ·  Saved on this phone · No coaching feedback was collected."
+                    status = "${it.duration / 1000.0} s  ·  Saved on this phone · Spatial tracking was off."
                     player.seekTo(1)
                 }
             }
