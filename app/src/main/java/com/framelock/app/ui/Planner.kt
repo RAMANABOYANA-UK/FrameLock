@@ -16,13 +16,10 @@ import kotlinx.coroutines.withContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.framelock.app.BuildConfig
 import com.framelock.app.ScenePlanner
-import com.framelock.app.data.OkHttpScriptTransport
 import com.framelock.core.continuity.DemoSceneProvider
 import com.framelock.core.continuity.ScriptParser
 import com.framelock.core.model.*
-import kotlinx.coroutines.launch
 
 @Composable
 internal fun Planner(onBack: () -> Unit, onSave: (ScenePlan) -> Unit) {
@@ -34,14 +31,11 @@ internal fun Planner(onBack: () -> Unit, onSave: (ScenePlan) -> Unit) {
     var error by remember { mutableStateOf("") }
     var pending by remember { mutableStateOf<ScenePlan?>(null) }
     var library by remember { mutableStateOf(false) }
-    var loading by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
     val keyboard = LocalFocusManager.current
     val valid = name.isNotBlank() && a.isNotBlank() && b.isNotBlank() &&
         !a.trim().equals(b.trim(), true) && shots.isNotEmpty()
 
     fun accept(plan: ScenePlan?) {
-        loading = false
         if (plan == null) {
             error = "Use two speaker names on separate uppercase lines or before a colon. You can also fill in the names manually."
         } else {
@@ -78,30 +72,9 @@ internal fun Planner(onBack: () -> Unit, onSave: (ScenePlan) -> Unit) {
                 label = { Text("Script (optional)") }, minLines = 2, maxLines = 5,
                 placeholder = { Text("RIYA: Wait.\nKABIR: What happened?") })
             if (script.isNotBlank()) {
-                Action("Build offline plan", Glyph.Slate, primary = false, enabled = !loading) {
+                Action("Build offline plan", Glyph.Slate, primary = false) {
                     keyboard.clearFocus()
                     accept(ScenePlanner.fromScript(script))
-                }
-                if (BuildConfig.SCRIPT_PROXY_URL.startsWith("https://") && BuildConfig.APP_TOKEN.isNotBlank()) {
-                    Body(ScriptParser.PRIVACY_STATEMENT)
-                    Action(if (loading) "Planning…" else "Send script for cloud planning", enabled = !loading) {
-                        keyboard.clearFocus()
-                        val input = script
-                        loading = true
-                        scope.launch {
-                            val result = ScriptParser(OkHttpScriptTransport()).parseScript(input)
-                            loading = false
-                            if (result.usedFallback) {
-                                val local = ScenePlanner.fromScript(input)
-                                if (local == null) error = "Cloud planning unavailable. Enter the speaker names to create an offline plan."
-                                else {
-                                    accept(local)
-                                    error = "Cloud planning unavailable. Using your offline script plan."
-                                }
-                            }
-                            else accept(result.scenePlan)
-                        }
-                    }
                 }
             }
             if (error.isNotEmpty()) Body(error, Coral)
@@ -132,9 +105,9 @@ internal fun Planner(onBack: () -> Unit, onSave: (ScenePlan) -> Unit) {
                 }
             }
             Action("Add from shot library", Glyph.Slate, primary = false,
-                enabled = !loading && shots.size < ScriptParser.MAX_SHOTS) { library = true }
+                enabled = shots.size < ScriptParser.MAX_SHOTS) { library = true }
             if (!valid) Body("Enter a title, two distinct names and at least one shot.")
-            Action("Review plan", Glyph.Next, enabled = valid && !loading) {
+            Action("Review plan", Glyph.Next, enabled = valid) {
                 pending = ScenePlanner.create(name, a, b, shots)
             }
             Action("Restore café demo", primary = false) { pending = DemoSceneProvider.cafeScene() }
