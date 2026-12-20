@@ -138,23 +138,6 @@ The generated APK is available at `app/build/outputs/apk/debug/app-debug.apk`. I
 
 A previously published prototype is available on the [GitHub Releases page](https://github.com/RAMANABOYANA-UK/FrameLock/releases). Build from the current source for the latest changes.
 
-## Testing and validation
-
-Run the JVM test suites and build the app:
-
-```bash
-./gradlew :app:testDebugUnitTest :core-continuity:test :app:lintDebug :app:assembleRelease
-```
-
-| Test suite | Tests | Failures |
-| --- | ---: | ---: |
-| Core continuity | 102 | 0 |
-| Android app (debug JVM) | 186 | 0 |
-| Total | 288 | 0 |
-
-The earlier candidate was validated locally using cached Gradle 8.14.9 because the checked-in 8.10.2 wrapper could not resolve the Foojay plugin offline. Five instrumentation tests passed on an API 37 x86_64 emulator via ADB, including recovery of a Gallery export after receipt corruption. [Candidate report](docs/CANDIDATE_RESULTS.md) · [Phone checks](docs/HUMAN_VALIDATION_CHECKLIST.md) · [Stream combinations](docs/CAMERA_COMBINATION_MATRIX.md). GitHub Actions runs the core and debug app unit tests on changes to main and pull requests. [CI workflow](.github/workflows/core-tests.yml).
-
-Emulator trials have exercised photo and video capture, playback, demo-to-camera handoff, LightScout and illustrated movement rehearsal. ARCore session creation failed in the tested emulator, so live world anchoring and real spatial accuracy require compatible physical hardware. Phone-specific recording stability, audio synchronization, thermal performance and sensor accuracy remain to be validated.
 
 ## Current limitations
 
@@ -162,10 +145,7 @@ Emulator trials have exercised photo and video capture, playback, demo-to-camera
 - Movement tunnels represent an intended optical-center trajectory and an instructional tolerance that widens for uncertain measurements. They provide no verified obstacle clearance.
 - Face and cut-boundary checks are limited to available framing, head-angle and exposure evidence. Subject identity across cuts is unverified.
 - Subject landmarks are image-space estimates. Metric body placement and calibrated depth or light-source direction require additional evidence. The face and body models suppress ambiguous or low-confidence observations. The pinned MediaPipe artifact does not ship native x86_64 support, so typical x86_64 emulators use the instructional landmark fallback.
-- Person Ghost cutout quality, gyro stabilization accuracy, AR anchor behavior, saved-media verification with the overlay enabled and reliable two-person swapping require physical-device testing.
-- Full-body Pose Ghost draws a skeleton from a relaxed-arm preset or a saved Frame Memory reference. Limb orientation is measured in the image plane; incomplete pose evidence is unverified. Physical-device pose guidance and thermal behavior remain unmeasured.
-- Pose Ghost selects and blends captured head angles in CameraX. On API 29+ a generic textured face mesh approximates target angles within 38° of a capture. Hair and ears retain the original photographed outline. Mirrored and mesh views are labelled approximations; larger angular gaps use the nearest captured view. Device rendering and closed-loop yaw accuracy remain unmeasured.
-- Device-specific capabilities determine available camera settings, depth support and visual analysis. Ordinary photo and video capture can operate without ARCore.
+
 
 ## Privacy
 
