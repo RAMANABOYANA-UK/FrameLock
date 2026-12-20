@@ -20,7 +20,8 @@ import com.framelock.app.ui.*
 
 @Composable
 internal fun CameraControls(mode: Mode, stage: Stage, audio: Boolean, permitted: Boolean, videoReady: Boolean,
-                            choose: (Mode) -> Unit, shutter: () -> Unit, settings: () -> Unit, mic: () -> Unit) {
+                            choose: (Mode) -> Unit, shutter: () -> Unit, settings: () -> Unit, mic: () -> Unit,
+                            flipLabel: String?, flip: () -> Unit) {
     val recording = stage == Stage.RECORDING
     val ready = stage == Stage.READY
     val video = mode == Mode.VIDEO
@@ -76,21 +77,30 @@ internal fun CameraControls(mode: Mode, stage: Stage, audio: Boolean, permitted:
         }
         val enabled = recording || ready && (!video || videoReady)
         val diameter by animateDpAsState(if (recording) 29.dp else 57.dp, label = "Shutter")
-        Column(Modifier.clip(RoundedCornerShape(20.dp)).clickable(enabled = enabled, role = Role.Button, onClick = shutter)
-            .padding(horizontal = 16.dp, vertical = 5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(66.dp).border(2.dp, if (!enabled) Muted else if (recording) Coral else Lime, CircleShape), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(diameter)
-                    .background(if (!enabled) Muted else if (video) Coral else Paper,
-                        if (recording) RoundedCornerShape(7.dp) else CircleShape))
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            if (ready && flipLabel != null) {
+                Column(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    RoundAction(Glyph.Retry, flipLabel, onClick = flip)
+                    Text("Flip camera", color = Paper, fontSize = 12.sp)
+                }
             }
-            Spacer(Modifier.height(4.dp))
-            Text(when {
-                recording -> "Stop"
-                !ready -> "Please wait…"
-                video && !videoReady -> "Video unavailable"
-                video -> "Record video"
-                else -> "Take photo"
-            }, color = Paper, fontSize = 13.sp)
+            Column(Modifier.clip(RoundedCornerShape(20.dp)).clickable(enabled = enabled, role = Role.Button, onClick = shutter)
+                .padding(horizontal = 16.dp, vertical = 5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.size(66.dp).border(2.dp, if (!enabled) Muted else if (recording) Coral else Lime, CircleShape), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(diameter)
+                        .background(if (!enabled) Muted else if (video) Coral else Paper,
+                            if (recording) RoundedCornerShape(7.dp) else CircleShape))
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(when {
+                    recording -> "Stop"
+                    !ready -> "Please wait…"
+                    video && !videoReady -> "Video unavailable"
+                    video -> "Record video"
+                    else -> "Take photo"
+                }, color = Paper, fontSize = 13.sp)
+            }
         }
     }
 }

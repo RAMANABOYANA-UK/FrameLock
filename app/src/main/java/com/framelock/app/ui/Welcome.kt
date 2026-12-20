@@ -25,7 +25,10 @@ internal val Orange = Color(0xFFFF9D1C)
 internal val Outline = Color(0xFFE4E1DB)
 
 @Composable
-internal fun Welcome(history: () -> Unit, watch: () -> Unit, live: () -> Unit, explore: () -> Unit) {
+internal fun Welcome(
+    history: () -> Unit, watch: () -> Unit, live: () -> Unit, explore: () -> Unit,
+    availability: com.framelock.app.ar.ArAvailability, installInProgress: Boolean, installAr: () -> Unit
+) {
     LightStatusBar()
     val context = androidx.compose.ui.platform.LocalContext.current
     fun open(type: Class<*>) = context.startActivity(android.content.Intent(context, type))
@@ -93,12 +96,19 @@ internal fun Welcome(history: () -> Unit, watch: () -> Unit, live: () -> Unit, e
             }
             Spacer(Modifier.height(12.dp))
             Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                ToolTile("Shot planner", "Plan a scene", Glyph.Planner, Modifier.weight(1f), explore)
-                ToolTile("AR guide", "Place the camera", Glyph.Mark, Modifier.weight(1f), live)
+                ToolTile("Shot planner", "Plan a scene", Glyph.Planner, Modifier.weight(1f), click = explore)
+                ToolTile("AR guide", availability.reason, Glyph.Mark, Modifier.weight(1f),
+                    enabled = availability.canOpen && !installInProgress, click = live)
+            }
+            if (availability.canInstall) {
+                Spacer(Modifier.height(8.dp))
+                ToolTile(if (installInProgress) "Waiting for AR services" else "Install / update AR services",
+                    "Opens Google Play Services for AR", Glyph.Launch, Modifier.fillMaxWidth(),
+                    enabled = !installInProgress, click = installAr)
             }
             Spacer(Modifier.height(18.dp))
             Column(Modifier.clip(RoundedCornerShape(22.dp)).background(Graphite)) {
-                PracticeRow("Watch the 9s demo", Glyph.Play, watch)
+                PracticeRow("Rehearse without AR", Glyph.Play, watch)
                 Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp).height(1.dp).background(Color.White.copy(.16f)))
                 PracticeRow("AR history", Glyph.Reviews, history)
             }
@@ -109,15 +119,16 @@ internal fun Welcome(history: () -> Unit, watch: () -> Unit, live: () -> Unit, e
 }
 
 @Composable
-private fun ToolTile(name: String, subtitle: String, icon: Glyph, modifier: Modifier, click: () -> Unit) {
+private fun ToolTile(name: String, subtitle: String, icon: Glyph, modifier: Modifier,
+    enabled: Boolean = true, click: () -> Unit) {
     val shape = RoundedCornerShape(21.dp)
     Column(modifier.fillMaxHeight().clip(shape).background(Color.White).border(1.dp, Outline, shape)
-        .clickable(role = Role.Button, onClick = click).padding(12.dp)) {
+        .clickable(enabled = enabled, role = Role.Button, onClick = click).padding(12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Box(Modifier.size(36.dp).background(Color(0xFFFFE6C2), CircleShape), contentAlignment = Alignment.Center) {
                 Symbol(icon, 20.dp, Graphite)
             }
-            Symbol(Glyph.Launch, 16.dp, Graphite)
+            if (enabled) Symbol(Glyph.Launch, 16.dp, Graphite)
         }
         Spacer(Modifier.height(12.dp))
         Text(name, color = Graphite, fontWeight = FontWeight.Bold, fontSize = 17.sp, lineHeight = 21.sp, letterSpacing = (-.4).sp)

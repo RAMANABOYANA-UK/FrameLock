@@ -9,7 +9,10 @@ import androidx.core.content.FileProvider
 import java.io.File
 import java.util.UUID
 
-internal class OriginalCamera(private val host: ComponentActivity, private val done: (File?) -> Unit) {
+internal class OriginalCamera(private val host: ComponentActivity,
+    private val onLaunch: () -> Unit,
+    private val onLowStorage: () -> Unit,
+    private val done: (File?) -> Unit) {
     private val folder by lazy { File(host.captureFolder(),"incoming") }
     private var name: String? = null
     val waiting get() = name != null
@@ -24,13 +27,17 @@ internal class OriginalCamera(private val host: ComponentActivity, private val d
     fun launch(mode: Mode) {
         runCatching {
             folder.mkdirs()
-            check(folder.usableSpace>RESERVE_BYTES)
+            if (folder.usableSpace <= RESERVE_BYTES) {
+                onLowStorage()
+                error("Free up storage before capturing.")
+            }
             val filename=UUID.randomUUID().toString()+if(mode==Mode.PHOTO) ".jpg" else ".mp4"
             name=filename
             val output=File(folder,filename)
             check(output.createNewFile())
             val uri=FileProvider.getUriForFile(host,host.packageName+".captures",output)
             if(mode==Mode.PHOTO) photo.launch(uri) else video.launch(uri)
+            onLaunch()
         }.onFailure { finish(false) }
     }
 

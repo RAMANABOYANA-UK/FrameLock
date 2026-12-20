@@ -136,6 +136,20 @@ class MediaReviewActivity : ComponentActivity() {
                                 if (index > 0) RoundAction(Glyph.Next, "Next") { show(index - 1) }
                             }
                             files.getOrNull(index)?.let { file ->
+                                var details by remember(file) { mutableStateOf<CaptureDetails?>(null) }
+                                var detailsOpen by remember(file) { mutableStateOf(false) }
+                                var dismissed by remember(file) { mutableStateOf(false) }
+                                LaunchedEffect(file) {
+                                    details = withContext(Dispatchers.IO) { ClipRecords.read(file).captureDetails }
+                                }
+                                details?.let { summary ->
+                                    if (!dismissed) CaptureNoticeBanner(
+                                        buildCaptureNotices(summary.requested,summary.actual),
+                                        { detailsOpen = true }, { dismissed = true }
+                                    )
+                                    Action("Capture details", primary = false) { detailsOpen = true }
+                                    if (detailsOpen) CaptureDetailsPanel(summary) { detailsOpen = false }
+                                }
                                 var manage by remember(file) { mutableStateOf(false) }
                                 Action("Save to Gallery or manage", Glyph.Settings, false) { manage=true }
                                 if (manage) ManageCapture(file) { manage=false }

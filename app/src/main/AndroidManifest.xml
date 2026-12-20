@@ -46,7 +46,7 @@
 
         <activity android:name=".CreativeActivity" android:exported="false" android:theme="@style/FrameLockTheme" />
         <activity android:name=".ArActivity" android:exported="false" android:theme="@style/FrameLockTheme" />
-        <!-- Clean Camera2 capture remains available without Play Services for AR. -->
+        <!-- Clean capture remains available without Play Services for AR. -->
         <meta-data
             android:name="com.google.ar.core"
             android:value="optional" />

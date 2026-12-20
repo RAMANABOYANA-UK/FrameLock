@@ -108,6 +108,7 @@ internal fun CreativeLibrary(shots: List<ShotType>, initial: ShotCategory?, rece
                         Text(friendlyDescription(shot),fontSize=13.sp,lineHeight=18.sp,color=Graphite.copy(.76f),maxLines=3,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         Label(guidanceLabel(shot), Color(0xFFA04A00), 10)
                         Label(shotDifficulty(shot), Graphite, 10)
+                        ShotInstructionVoice(shot.id,shot.howToShoot)
                     }
                 }
             }
@@ -156,14 +157,16 @@ internal fun CreativeGuide(shot: ShotType, onBack: () -> Unit, onCapture: () -> 
                     }
                 }
                 Body(when (shot.guidanceLevel) {
-                    GuidanceLevel.LIVE -> "Phone movement guidance is available."
+                    GuidanceLevel.LIVE -> "Live checks require supported measurements."
                     GuidanceLevel.FRAMING_GUIDE -> "Use the visual guide while composing."
                     GuidanceLevel.REFERENCE -> "This technique is educational and cannot be checked by your phone."
                 })
                 Action("Learn more", Glyph.Info, primary = false, onClick = onDetails)
             }
             Action("Try this shot", Glyph.Camera, onClick = onCapture)
-            if (shot.id in com.framelock.app.spatialPracticeIds) Action("Spatial Director · Practice", Glyph.Mark, primary = false, onClick = onPractice)
+            if (shot.id in spatialPracticeIds) {
+                Action("Spatial Director · AR practice", Glyph.Mark, primary = false, onClick = onPractice)
+            }
             Spacer(Modifier.height(8.dp))
         }
     }
